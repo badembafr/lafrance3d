@@ -1,5 +1,12 @@
 [
   {
+    "id": "75-paris/paris/boulevard-de-la-villette",
+    "name": "Boulevard de la Villette",
+    "place": "Paris (75)",
+    "x": 654,
+    "y": 6864
+  },
+  {
     "id": "93-seine-saint-denis/saint-denis/canal",
     "name": "Canal Saint-Denis",
     "place": "Saint-Denis (93)",

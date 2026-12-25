@@ -4,6 +4,12 @@ Written by `npm run report`: do not edit it.
 
 A folder is always `department/town/district`. `npm run district` chooses it by itself from the official address database, and gives the district the name of its monument, its station, its square or its longest street. Nobody types a folder name.
 
+## Paris (75)
+
+| District | Detailed | Of what is worth doing | First thing to improve |
+|---|---|---|---|
+| [Boulevard de la Villette](75-paris/paris/boulevard-de-la-villette/PROGRESS.md) | 64% | 96% | Rue Henri Turot, near Avenue Mathurin Moreau |
+
 ## Saint-Denis (93)
 
 | District | Detailed | Of what is worth doing | First thing to improve |
