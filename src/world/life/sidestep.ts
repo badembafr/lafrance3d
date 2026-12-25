@@ -1,8 +1,9 @@
 /** Something to walk around: [x, z, radius]. */
 export type Body = readonly [number, number, number];
 
-/** Half the width of someone who walks, with a little room. */
+/** Half the width of someone who walks, with a little room, then when they turn their shoulders to pass. */
 const SELF = 0.36;
+export const SQUEEZED = 0.24;
 /** People see what is in their way from this far, in meters. */
 export const LOOK = 3.6;
 /** Nobody goes farther than this from their path. */
@@ -24,7 +25,7 @@ export interface Step {
  * Sideways position that passes beside everything in the way, or null if nothing does.
  * People choose the smallest detour, and keep to their right when both sides are as good: two of them never dodge the same way.
  */
-export function sidestep(m: Step, bodies: Iterable<Body>, free: (side: number) => boolean): number | null {
+export function sidestep(m: Step, bodies: Iterable<Body>, free: (side: number) => boolean, self = SELF): number | null {
   const [c, s] = [Math.cos(m.heading), Math.sin(m.heading)];
   const taken: [number, number][] = [];
   for (const [x, z, r] of bodies) {
@@ -32,7 +33,7 @@ export function sidestep(m: Step, bodies: Iterable<Body>, free: (side: number) =
     const ahead = (dx * c + dz * s) * m.way;
     if (ahead < -r - 0.2 || ahead > LOOK + r) continue;
     const side = dz * c - dx * s;
-    if (Math.abs(side) < WIDEST + r + SELF) taken.push([side - r - SELF, side + r + SELF]);
+    if (Math.abs(side) < WIDEST + r + self) taken.push([side - r - self, side + r + self]);
   }
   if (!taken.length) return m.wish;
   const clear = (p: number) => taken.every(([a, b]) => p <= a || p >= b);

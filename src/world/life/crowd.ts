@@ -8,7 +8,7 @@ import { rand } from "../../shared/random.ts";
 import type { Line } from "../street/network.ts";
 import { type Attitude, Frozen, Human, PEDESTRIANS } from "./human.ts";
 import { type Exit, type Passage, passages, TRAM_GAP } from "./passages.ts";
-import { type Body, LOOK, sidestep } from "./sidestep.ts";
+import { type Body, LOOK, SQUEEZED, sidestep } from "./sidestep.ts";
 import { type Place, sidewalks } from "./sidewalks.ts";
 
 export interface Walker {
@@ -117,6 +117,10 @@ export class Crowd {
       if (m.follow) {
         const { line, s, v, pause, pace, passage, side, shifted } = m.follow;
         Object.assign(m, { line, s, v, pause, pace, passage, side: m.shifted + side - shifted });
+        // Two people side by side walk one behind the other where the sidewalk is too narrow.
+        const q = line.en(s);
+        const beside: V2 = [q.x - Math.sin(q.heading) * m.side, q.z + Math.cos(q.heading) * m.side];
+        if (!passage?.road && this.place.road(...beside) > 0.35) Object.assign(m, { side, s: clamp(s - Math.sign(v) * 0.95, 0, line.L) });
       } else {
         if (this.first || (!m.listening && this.offscreen(m, focus, camera, seen))) this.replace(m, focus, seen);
         this.walk(m, dt);
@@ -292,10 +296,15 @@ export class Crowd {
             (onRoad || road(...p) < 0.5) && !walls.pushOut({ x: p[0], z: p[1] }, 0.24).hit && !trams.some((l) => l.chainage(p).d < TRAM_GAP - 0.3)
           );
         });
-      const step = { ...q, way, now: m.side, wish: m.shifted } as const;
+      const step = { ...q, way, now: m.side, wish: room(m.shifted, !!m.passage?.road) ? m.shifted : 0 } as const;
       const others = [...this.others(m, [q.x, q.z])];
       // A car across the sidewalk leaves no choice but the edge of the road.
-      const aim = sidestep(step, others, (p) => room(p, !!m.passage?.road)) ?? sidestep(step, others, (p) => room(p, true));
+      const crossing = !!m.passage?.road;
+      const wide = others.some(([, , r]) => r > 0.6);
+      const aim =
+        sidestep(step, others, (p) => room(p, crossing)) ??
+        sidestep(step, others, (p) => room(p, crossing), SQUEEZED) ??
+        (wide ? sidestep(step, others, (p) => room(p, true)) : null);
       m.stuck = aim === null ? m.stuck + dt * 6 : 0;
       if (aim !== null) m.aim = aim;
       if (m.stuck > 1.6) {

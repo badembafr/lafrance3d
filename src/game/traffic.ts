@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Zone } from "../data/zone.ts";
 import { type Box, touch } from "../shared/boxes.ts";
-import type { Frame, V2 } from "../shared/coordinates.ts";
+import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../shared/geometry.ts";
 import { type Shape, TINTS, type TrafficCar, trafficCar } from "../world/life/cars/traffic-cars.ts";
 import type { Tramset } from "../world/life/tram.ts";
@@ -26,6 +26,8 @@ const FLEET: (Shape & { tint?: number })[] = [
   { kind: "van", long: 0.86, tall: 0.86, wide: 0.94, wheels: 0.92, tint: 0xd8c25a },
 ];
 const FLEET_SIZE = { phone: 5, computer: FLEET.length };
+/** Meters of street per moving car: more of them would only make a traffic jam. */
+const METERS_PER_CAR = 140;
 const CYCLISTS: [string, number][] = [
   ["man2", 0x2d4a78],
   ["woman3", 0x8c2f2a],
@@ -108,7 +110,9 @@ export class Traffic {
   ) {
     const { zone, walls } = street;
     const around = (angle: number, part: number): V2 => onEllipse(zone.frame, angle, part);
-    FLEET.slice(0, FLEET_SIZE[mobile ? "phone" : "computer"]).forEach((shape, i) => {
+    const streets = zone.roads.filter((r) => r.level === 0 && r.name).reduce((sum, r) => sum + inside(r.pts, zone.frame), 0);
+    const count = clamp(Math.round(streets / METERS_PER_CAR), 3, FLEET_SIZE[mobile ? "phone" : "computer"]);
+    FLEET.slice(0, count).forEach((shape, i) => {
       const options = { seed: SEEDS.cars + i * 31, length: 3000, bike: false, margin: 6, departure: around(i * 2.1, 0.5) };
       const itinerary = new Itinerary(zone, walls, options);
       if (itinerary.length <= 30) return;
@@ -359,6 +363,9 @@ const stopping = (d: number) => (d <= 0 ? 0 : Math.sqrt(2 * BRAKING * d));
 const tramBox = (m: THREE.Object3D): Box => ({ x: m.position.x, z: m.position.z, heading: -m.rotation.y, half: 3.6, wide: 1.35 });
 
 const along = (o: THREE.Object3D, k: number): V2 => [o.position.x + Math.cos(o.rotation.y) * k, o.position.z - Math.sin(o.rotation.y) * k];
+
+/** Length of a street inside the district, in meters. */
+const inside = (pts: V2[], frame: Frame) => pts.reduce((sum, p, i) => (i && inFrame(p, frame) ? sum + d2(pts[i - 1], p) : sum), 0);
 
 /** Starting point spread around the center of the zone. */
 function onEllipse(c: Frame, angle: number, part: number): V2 {
