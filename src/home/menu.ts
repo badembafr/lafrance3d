@@ -43,7 +43,9 @@ export function menuRows(zone: Entry, on: { district: () => void; timeOfDay: (t:
   const paint = el("output", {}, chosen.name);
 
   const settings = readSettings(mobile);
-  const graphics = choice("graphics", PRESETS, presetOf(settings), (name) => keep({ ...readSettings(mobile), ...preset(name) }));
+  // "Ultra" only makes a phone hot.
+  const presets = mobile ? PRESETS.filter(([name]) => name !== "ultra") : PRESETS;
+  const graphics = choice("graphics", presets, presetOf(settings), (name) => keep({ ...readSettings(mobile), ...preset(name) }));
   const advised = PRESETS.find(([name]) => name === recommended(mobile))![1];
   const time = choice<TimeOfDay>("time", TIMES_OF_DAY, timeOfDay(), (t) => {
     storage.write("timeOfDay", t);

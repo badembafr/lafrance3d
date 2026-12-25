@@ -15,6 +15,8 @@ addEventListener("beforeinstallprompt", (e) => {
 
 const installed = () =>
   matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches || ("standalone" in navigator && navigator.standalone === true);
+/** Phones of Apple have no full screen for a page: only the icon on the home screen gives it. */
+export const needsIcon = () => !document.fullscreenEnabled && !installed() && self === top;
 const onApple = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.userAgent.includes("Mac") && navigator.maxTouchPoints > 1);
 
 /** A small window with one thing to read. */
@@ -28,7 +30,8 @@ function sheet(title: string, ...content: (Node | string)[]) {
   dialog.showModal();
 }
 
-async function install() {
+/** Explains how to get the icon that opens the game in full screen, or does it at once where the browser allows it. */
+export async function install() {
   if (offer) {
     await offer.prompt().catch(() => {});
     offer = null;
@@ -38,7 +41,7 @@ async function install() {
     ? [
         "Touche le bouton Partager du navigateur (le carré avec une flèche).",
         "Choisis « Sur l'écran d'accueil ».",
-        "Lance le jeu depuis son icône : il prend tout l'écran.",
+        "Lance le jeu depuis son icône : il prend tout l'écran. Tiens ton téléphone couché, c'est encore mieux.",
       ]
     : [
         "Ouvre le menu du navigateur (les trois points).",
@@ -66,7 +69,7 @@ export function shareButtons(name: string, id: string): HTMLElement {
     b.addEventListener("click", action);
     return b;
   };
-  const add = button("Plein écran, sur l'écran d'accueil", "install", () => void install());
+  const add = button("Mettre sur l'écran d'accueil", "install", () => void install());
   const useful = () => (add.hidden = installed() || (!offer && !matchMedia("(pointer: coarse)").matches));
   useful();
   offered = useful;

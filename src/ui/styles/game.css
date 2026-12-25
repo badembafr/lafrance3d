@@ -434,6 +434,9 @@
   width: 54px;
   height: 54px;
 }
+.thumbs .handbrake {
+  grid-column: 2;
+}
 .thumbs .gas {
   width: 64px;
   height: 64px;
@@ -554,6 +557,11 @@
     left: var(--edge);
     justify-items: start;
   }
+  /* Horn, change of car and view: useful once in a while, so behind the three dots. */
+  .scene:not(.more) .thumbs .bell,
+  .scene[data-mode="car"]:not(.more) .prompts {
+    display: none;
+  }
   .prompts button {
     height: 27px;
     padding: 0 10px;
@@ -590,9 +598,13 @@
     bottom: 28px;
   }
   .thumbs {
-    grid-template-columns: repeat(4, auto);
+    grid-auto-flow: column;
+    grid-template-columns: none;
     right: calc(var(--edge) + 10px);
     bottom: 22px;
+  }
+  .thumbs .handbrake {
+    grid-column: auto;
   }
   .prompts {
     top: calc(max(10px, env(safe-area-inset-top)) + 72px);

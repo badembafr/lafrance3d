@@ -48,7 +48,7 @@ export class Home {
       "click",
       (e) => {
         e.preventDefault();
-        actions.enter();
+        this.play(actions.enter);
       },
       { signal },
     );
@@ -56,7 +56,7 @@ export class Home {
     find("[data-anywhere]").addEventListener(
       "click",
       (e) => {
-        if (this.part >= 1 && !(e.target as Element).closest(CONTROLS)) actions.enter();
+        if (this.part >= 1 && !(e.target as Element).closest(CONTROLS)) this.play(actions.enter);
       },
       { signal },
     );
@@ -67,6 +67,13 @@ export class Home {
     this.busy(false);
     this.advance(0);
     void this.show(timeOfDay());
+  }
+
+  /** On a phone, the game takes the whole screen where the browser allows it: only a touch can ask for it. */
+  private play(enter: () => void) {
+    if (matchMedia("(pointer: coarse)").matches && document.fullscreenEnabled && !document.fullscreenElement)
+      void document.documentElement.requestFullscreen().catch(() => {});
+    enter();
   }
 
   /** The plan of the district has arrived: it is drawn while the real one is built, with something to read. */

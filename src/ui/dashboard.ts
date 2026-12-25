@@ -1,5 +1,6 @@
 import type { Zone } from "../data/zone.ts";
 import type { Mode } from "../game/state.ts";
+import { install, needsIcon } from "../home/install.ts";
 import { SHARED_CREDITS } from "../project.ts";
 import { el } from "../shared/dom.ts";
 import { Gauge } from "./gauge.ts";
@@ -104,6 +105,8 @@ export class Dashboard {
   private noticeUntil = 0;
   private place = "";
   private helping = 0;
+  /** The advice to hold the phone sideways was given. */
+  private advised = false;
 
   constructor(
     zone: Zone,
@@ -166,7 +169,9 @@ export class Dashboard {
         this.soundButton,
         this.timeButton,
         button("Photo", "photo", actions.photo),
-        ...(document.fullscreenEnabled ? [button(this.mobile ? "Plein écran" : "Plein écran (F)", "screen", () => void this.fillScreen())] : []),
+        ...(document.fullscreenEnabled || (this.mobile && needsIcon())
+          ? [button(this.mobile ? "Plein écran" : "Plein écran (F)", "screen", () => void this.fillScreen())]
+          : []),
         button("Réglages", "settings", actions.settings),
         button(this.mobile ? "Masquer les boutons" : "Masquer les boutons (U)", "eye", actions.toggleInterface),
         ...(this.mobile ? [button("Plus de boutons", "more", () => this.scene.classList.toggle("more"), { class: "more" })] : []),
@@ -207,6 +212,11 @@ export class Dashboard {
   /** What to do with the keys or the thumbs, for a few seconds. */
   private explain(mode: Mode) {
     const { keys, finger } = HINTS[mode];
+    // Upright works too, but sideways shows twice as much street: said once.
+    if (this.mobile && mode !== "flyover" && !this.advised && matchMedia("(orientation: portrait)").matches) {
+      this.advised = true;
+      return this.hint(["Couche ton téléphone : on voit bien mieux la rue."]);
+    }
     this.hint(this.mobile ? [finger] : keys.map(([key, what]) => el("span", {}, el("kbd", {}, key), what)));
   }
 
@@ -225,11 +235,9 @@ export class Dashboard {
 
   /** Browsers only accept it right after a key or a touch. */
   async fillScreen() {
-    if (!document.fullscreenEnabled) return;
+    if (!document.fullscreenEnabled) return needsIcon() ? install() : undefined;
     if (document.fullscreenElement) return document.exitFullscreen();
     await document.documentElement.requestFullscreen().catch(() => {});
-    const { orientation } = screen as unknown as { orientation?: { lock?: (way: string) => Promise<void> } };
-    await orientation?.lock?.("landscape").catch(() => {}); // some browsers refuse: the player turns the phone alone
   }
 
   timeOfDay(name: string, night: boolean) {

@@ -63,7 +63,9 @@ export class SettingsPanel {
     return [
       group(
         "Graphismes",
-        choice("preset", PRESETS, presetOf(r), (name) => this.actions.change({ ...r, ...preset(name) })),
+        choice("preset", this.mobile ? PRESETS.filter(([name]) => name !== "ultra") : PRESETS, presetOf(r), (name) =>
+          this.actions.change({ ...r, ...preset(name) }),
+        ),
         el("p", { class: "label" }, this.advice(r)),
       ),
       this.details(
