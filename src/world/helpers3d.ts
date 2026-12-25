@@ -27,6 +27,9 @@ export interface Pose {
   z: number;
   heading?: number;
   e?: number;
+  /** Scale of the height, then of the width, on top of `e`. */
+  h?: number;
+  w?: number;
   tint?: number /** Camber, in radians. */;
   tilt?: number;
 }
@@ -45,7 +48,7 @@ export function repeat(geometry: THREE.BufferGeometry, m: THREE.Material | THREE
         p.tilt
           ? rotation.setFromEuler(new THREE.Euler(p.tilt, -(p.heading ?? 0), p.tilt * 0.7, "YZX"))
           : rotation.setFromAxisAngle(Y, -(p.heading ?? 0)),
-        new THREE.Vector3().setScalar(p.e ?? 1),
+        new THREE.Vector3(p.w ?? 1, p.h ?? 1, p.w ?? 1).multiplyScalar(p.e ?? 1),
       ),
     );
     if (p.tint !== undefined) instances.setColorAt(i, color2.set(p.tint));

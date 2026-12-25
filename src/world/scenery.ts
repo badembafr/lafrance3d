@@ -20,6 +20,7 @@ import { type Plantation, plantTrees } from "./nature/trees.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
 import { loadFurniture } from "./street/furniture.ts";
 import { segments } from "./street/low-walls.ts";
+import { buildPalings } from "./street/palings.ts";
 import { inRamp } from "./street/relief.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
 import { platforms } from "./street/tram-stop.ts";
@@ -136,6 +137,9 @@ export async function buildScenery(
   const railway = buildRailway(zone, land, groundEverywhere, { x0: span[0], z0: span[1], x1: span[2], z1: span[3] });
   scene.add(railway.group);
   walls.addWalls(railway.walls);
+  const palings = buildPalings(zone, city.lawns, city.ground, city.road, city.palings);
+  scene.add(palings.group);
+  walls.addWalls(palings.walls);
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
   city.cars = city.cars.filter(([x, z]) => offRails(x, z));

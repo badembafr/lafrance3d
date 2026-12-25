@@ -9,6 +9,7 @@ export interface Actions {
   photo: () => void;
   nextTimeOfDay: () => void;
   map: () => void;
+  fillScreen: () => void;
   /** A panel is open over the game. Returns true if it was closed. */
   closePanel: () => boolean;
   ringBell: () => void;
@@ -30,7 +31,7 @@ export interface Actions {
   pose: (x: number, y: number) => void;
 }
 
-const USEFUL = /^(Key[WASDQZHEXNPMCGVU]|Arrow|Space|Shift|Escape)/;
+const USEFUL = /^(Key[WASDQZHEXNPMCGVUF]|Arrow|Space|Shift|Escape)/;
 // Physical codes: the same keys on a French keyboard (ZQSD) and on an English one (WASD).
 const ADVANCE = ["KeyW", "ArrowUp"];
 const BRAKE = ["KeyS", "ArrowDown"];
@@ -164,6 +165,7 @@ export class Controls {
       return;
     }
     if (e.code === "KeyM" && unique) return actions.map();
+    if (e.code === "KeyF" && unique) return actions.fillScreen();
     if (e.code === "KeyU" && unique) return actions.toggleInterface();
     if (e.code === "KeyN" && unique) return actions.nextTimeOfDay();
     if (actions.mode() === "flyover") {

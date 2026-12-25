@@ -24,7 +24,10 @@ interface Bat {
   polys: P[][][];
 }
 export interface Survey {
+  /** Usual facade it starts from: `recipes.ts`. */
+  recipe?: string;
   wall?: string;
+  /** stone, brick, or sharp for a smooth plaster. */
   materialMap?: string;
   accent?: string;
   style?: number;
@@ -128,11 +131,12 @@ export const near = (panel: Panel, points: P[], d: number) => points.some((q) =>
 
 /** Balconies: [x, y (altitude), z, angle, width, depth, color index]. */
 export function balconies(panel: Panel, style: Style, bat: Survey | undefined, origin: { x: number; y: number }, color: number): number[][] {
-  if (style.style !== 3 && !(style.style === 4 && !bat)) return [];
+  if (style.style !== 3 && style.style !== 4) return [];
   const nb = Math.floor(panel.L / style.baySpan);
   if (nb < 2 || panel.s > 0.01 || dist(panel.a, panel.b) < panel.L * 0.97) return [];
   const w = panel.L / nb;
-  const pattern = bat?.balconies ?? (style.style === 3 ? (nb >= 7 ? "BBB..BB." : nb >= 3 ? ".B." : "") : "B..B");
+  // Nobody invents a balcony: without a survey, the facade stays flat.
+  const pattern = bat?.balconies;
   if (!pattern) return [];
   const d: P = [(panel.b[0] - panel.a[0]) / panel.L, (panel.b[1] - panel.a[1]) / panel.L];
   const n: P = [d[1], -d[0]];

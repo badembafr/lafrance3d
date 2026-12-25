@@ -1654,12 +1654,8 @@
     "balconies": ""
   },
   "BATIMENT0000000243401114": {
-    "style": 3,
-    "wall": "#6f4c3a",
-    "accent": "#d9d5cb",
-    "baySpan": 2.9,
-    "balconies": "",
-    "note": "Brique marron, matériau déclaré : brique ; toit plat à bord blanc visible sur la BD ORTHO."
+    "recipe": "smooth-plaster",
+    "note": "Immeuble d'angle à enduit clair, sans balcon : signalé par un joueur le 25/12/2026 ; il était inversé avec la tour voisine."
   },
   "BATIMENT0000000243400855": {
     "style": 5,
@@ -1792,5 +1788,13 @@
     "baySpan": 3.4,
     "roofing": "#4d423b",
     "note": "Rive opposée : murs blancs, toit brun foncé, lucarnes ; photos du 29/09/2026 prises depuis le quai."
+  },
+  "BATIMENT0000000243401113": {
+    "recipe": "brick-tower",
+    "note": "Tour de brique rouge à fenêtres serrées, sans balcon : signalé par un joueur le 25/12/2026. Teinte à préciser sur une photo libre."
+  },
+  "BATIMENT0000000243401112": {
+    "recipe": "cut-stone",
+    "note": "Bâtiment en pierre de taille, sans balcon : signalé par un joueur le 25/12/2026. Travées à préciser sur une photo libre."
   }
 }

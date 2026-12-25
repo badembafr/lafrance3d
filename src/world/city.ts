@@ -16,6 +16,7 @@ import { buildGround } from "./street/ground.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
+import type { Side } from "./street/palings.ts";
 import { rampWalls } from "./street/ramps.ts";
 import type { Ramp } from "./street/relief.ts";
 import { steps } from "./street/steps.ts";
@@ -49,7 +50,7 @@ interface Data {
       axes?: { name: string; pts: number[][] }[];
       cars?: number[][];
       cobbleBond?: { west: number; south: number; scale: number };
-      tram?: { destSigns: string[] };
+      tram?: { destSigns: string[]; palings?: Side };
     };
   pedestrianAreas?: number[];
   marks?: number[][];
@@ -76,9 +77,13 @@ export interface City {
   /** Side walls of the car park ramps. */
   rampWalls: [V2, V2][];
   ramps: Ramp[];
+  /** Stretches of tram track laid in grass. */
+  lawns: V2[][];
   isFree: (x: number, z: number) => boolean /** Picks the shadow model of each block by distance. */;
   shadows: (here: THREE.Vector3) => void;
   supports: Support[] /** Slab joints where grass grows. */;
+  /** Side of the tram tracks with a wooden fence, if it was seen. */
+  palings?: Side;
   grassed: Stroke[] /** Tram lines and destinations, surveyed by hand. */;
   destSigns: string[];
 }
@@ -482,12 +487,14 @@ export async function loadCity(
   group.add(buildDetails(built));
   return {
     destSigns: v.structures?.tram?.destSigns ?? [],
+    palings: v.structures?.tram?.palings,
     people: v.structures?.people ?? [],
     group,
     ground: groundHeight,
     pots: potFoliage(built),
     road: grounds.road,
     ramps: grounds.ramps,
+    lawns: grounds.lawns,
     rampWalls: grounds.ramps.flatMap(rampWalls),
     grass: grounds.grass,
     panels: v.panels,

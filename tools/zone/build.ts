@@ -13,11 +13,12 @@ import { lighting } from "./lighting.ts";
 import { lowObjects } from "./low-objects.ts";
 import { markings } from "./markings.ts";
 import { PointCloud, readPointCloud } from "./point-cloud.ts";
+import { withRecipes } from "./recipes.ts";
 import { type Building3D, hollowOut, modelRoof, type Panel } from "./roofs.ts";
 import { download, throughProxy } from "./sources/cache.ts";
 import { altitudes, read } from "./sources/ign.ts";
 import { erase, nearWall, quays, reaches, type Structures, supports, toMap } from "./structures.ts";
-import { balconies, near, type Style, type Survey, sharedWall, styleOf } from "./style.ts";
+import { balconies, near, type Style, sharedWall, styleOf } from "./style.ts";
 import { band, canopies, detectBushes, detectTrees, type FlowerBed, plant, type Tree } from "./trees.ts";
 import { findZone } from "./zone-index.ts";
 
@@ -229,7 +230,7 @@ const batches: number[][] = [];
 const panels: number[][] = [];
 const balcony: number[][] = [];
 // Photo surveys, then a style derived from the IGN attributes. Shops: real OpenStreetMap points.
-const surveys: Record<string, Survey> = JSON.parse(await readFile(path.join(FOLDERS.surveys, id, "facades.json"), "utf8").catch(() => "{}"));
+const surveys = withRecipes(JSON.parse(await readFile(path.join(FOLDERS.surveys, id, "facades.json"), "utf8").catch(() => "{}")));
 const stores: P[] = z.osm
   .filter((o: any) => o.pts.length === 1 && (o.tags.shop || /restaurant|cafe|bar|fast_food|pharmacy|bank/.test(o.tags.amenity ?? "")))
   .map((o: any) => o.pts[0]);

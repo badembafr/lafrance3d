@@ -161,7 +161,7 @@ export class Dashboard {
         this.soundButton,
         this.timeButton,
         button("Photo", "photo", actions.photo),
-        ...(this.mobile && document.fullscreenEnabled ? [button("Plein écran", "screen", () => void this.fillScreen())] : []),
+        ...(document.fullscreenEnabled ? [button(this.mobile ? "Plein écran" : "Plein écran (F)", "screen", () => void this.fillScreen())] : []),
         button("Réglages", "settings", actions.settings),
         button(this.mobile ? "Masquer les boutons" : "Masquer les boutons (U)", "eye", actions.toggleInterface),
         ...(this.mobile ? [button("Plus de boutons", "more", () => this.scene.classList.toggle("more"), { class: "more" })] : []),
@@ -217,7 +217,9 @@ export class Dashboard {
     this.helping = window.setTimeout(() => this.help.classList.add("gone"), HELP_DURATION);
   }
 
-  private async fillScreen() {
+  /** Browsers only accept it right after a key or a touch. */
+  async fillScreen() {
+    if (!document.fullscreenEnabled) return;
     if (document.fullscreenElement) return document.exitFullscreen();
     await document.documentElement.requestFullscreen().catch(() => {});
     const { orientation } = screen as unknown as { orientation?: { lock?: (way: string) => Promise<void> } };

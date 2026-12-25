@@ -206,6 +206,7 @@ export class PlayerCar {
 
   /** Changes the car, in the same place. The file is only read once. */
   async become(model: Model) {
+    if (model === this.model && this.wheels.length) return;
     if (!this.files.has(model.id)) this.files.set(model.id, readJSON<BodyFile>(`models/cars/${model.id}.json`));
     const { size, wheels, eye, lamps, parts } = await this.files.get(model.id)!;
     this.model = model;

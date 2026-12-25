@@ -3,6 +3,7 @@ import { decode, type MeshData } from "../../data/mesh.ts";
 import { bytes, readJSON } from "../../data/reading.ts";
 import { bend } from "../../game/bike.ts";
 import { applyLighting, shared } from "../../rendering/atmosphere.ts";
+import { clamp } from "../../shared/geometry.ts";
 
 /** Realistic people: MakeHuman meshes (CC0) with a reduced skeleton, written by tools/models/people.py. The front faces +x, the left faces -z. */
 interface FactSheet extends MeshData {
@@ -31,16 +32,8 @@ const X = V(1);
 const Y = V(0, 1);
 const Z = V(0, 0, 1);
 /** Angles of a walk cycle then a run cycle, every 10% (degrees): hip, knee, ankle. Phase 0: heel strike. */
-const WALK = [
-  [25, 22, 14, 5, -4, -10, -6, 12, 24, 28],
-  [5, 15, 16, 9, 5, 11, 36, 60, 50, 18],
-  [0, -4, 3, 7, 10, 7, -16, -9, 0, 2],
-];
-const RUN = [
-  [38, 32, 18, 3, -9, -6, 12, 34, 46, 44],
-  [18, 38, 42, 26, 18, 48, 88, 100, 72, 30],
-  [6, 16, 22, 8, -20, -14, -4, 0, 4, 6],
-];
+const WALK = [25, 22, 14, 5, -4, -10, -6, 12, 24, 28];
+const RUN = [38, 32, 18, 3, -9, -6, 12, 34, 46, 44];
 const curve = (t: number[], f: number) => {
   const u = (((f % 1) + 1) % 1) * 10;
   const i = Math.floor(u);
@@ -186,10 +179,13 @@ export class Human {
   private dir: THREE.Vector3[];
   private phase = Math.random();
   private steps = 0;
-  private S: [number, number];
   private geo;
   private t = Math.random() * 9;
   private pose0 = 0;
+  /** 0 standing, 1 on the move; height of the pelvis at rest, then now. */
+  private moving = 0;
+  private readonly rest: number;
+  private hip: number;
   constructor(
     readonly name: string,
     scale = 1,
@@ -228,15 +224,8 @@ export class Human {
       new THREE.Matrix4(),
     );
     this.group.scale.setScalar(scale);
-    const stride = (c: number[][]) => {
-      const x = (f: number) => {
-        const h = curve(c[0], f) * D;
-        const k = h - curve(c[1], f) * D;
-        return this.thigh * Math.sin(h) + this.shinBone * Math.sin(k);
-      };
-      return (x(0.12) - x(0.42)) / 0.3;
-    };
-    this.S = [stride(WALK), stride(RUN) * 1.55];
+    this.rest = this.L[BASIN].y;
+    this.hip = this.rest;
     this.walk(0, 0);
   }
   private get thigh() {
@@ -295,44 +284,76 @@ export class Human {
     /** From a jog to a sprint: longer strides, body forward, arms pumping. */
     const sprint = Math.max(0, Math.min(1, (v - 3.4) / 3));
     const a = v < 0.05 ? 0 : Math.min(1.12, Math.sqrt(v / 1.35)) * (1 - co) + co * Math.min(1.1, 0.7 + v * 0.08);
-    const S = (this.S[0] * (1 - co) + this.S[1] * (1 + 0.38 * sprint) * co) * Math.max(0.25, a);
     this.pose0 += (a - this.pose0) * Math.min(1, dt * 7 || 1);
     const A = this.pose0;
+    this.moving += ((v < 0.05 ? 0 : 1) - this.moving) * Math.min(1, dt * 9 || 1);
+    const K = this.moving;
+    const legs = this.thigh + this.shinBone;
+    /** Meters covered by two steps. */
+    const S = (1.22 * Math.sqrt(Math.max(v, 0.12)) * (1 - co) + (0.62 * v + 0.25) * co) * (legs / 0.86);
     if (v > 0.05) this.phase += (v / S) * dt;
-    const g = (k: number, f: number) => (curve(WALK[k], f) * (1 - co) + curve(RUN[k], f) * co) * A;
+    const swing = (f: number) => (curve(WALK, f) * (1 - co) + curve(RUN, f) * co) * A;
     const blow = Math.sin(this.t * 1.6) * (1 - Math.min(1, A));
     const L = this.L;
-    const sides = [0, 1].map((k) => {
-      const f = this.phase + k * 0.5;
-      const h = g(0, f) * D;
-      const ge = Math.max(0, g(1, f)) * D + 0.03;
-      const ch = g(2, f) * D;
-      return { h: jump ? 0.55 : h, shin: jump ? -0.35 : h - ge, foot: jump ? -0.5 : h - ge + ch, i: 13 + k * 4, s: k ? 1 : -1 };
+    // Each foot is planted: while it carries the body, it goes back exactly as fast as the body goes forward, so it never slides.
+    const down = 0.62 - 0.26 * co - 0.07 * sprint;
+    const feet = [0, 1].map((k) => {
+      const i = 13 + k * 4;
+      const f = (((this.phase + k * 0.5) % 1) + 1) % 1;
+      const ankle = L[i + 2].y;
+      const reach = (S * down) / 2;
+      let x = 0;
+      let lift = 0;
+      let tilt = 0;
+      if (f < down) {
+        const t = f / down;
+        x = reach - S * f;
+        tilt = (t < 0.16 ? 0.34 * (1 - co) * (1 - t / 0.16) : 0) - (t > 0.6 ? (0.62 + 0.25 * co) * ((t - 0.6) / 0.4) ** 1.6 : 0);
+      } else {
+        const u = (f - down) / (1 - down);
+        const ease = u - Math.sin(2 * Math.PI * u) / (2 * Math.PI);
+        x = -reach + 2 * reach * ease + 0.03 * Math.sin(Math.PI * u);
+        lift = Math.sin(Math.PI * u) * (0.045 + 0.06 * co) + co * (0.2 + 0.26 * sprint) * Math.sin(Math.PI * Math.min(1, u * 1.35)) ** 2;
+        const off = -(0.62 + 0.25 * co);
+        tilt = off * (1 - u) ** 1.5 * (1 + 1.1 * co * Math.sin(Math.PI * u)) + 0.34 * (1 - co) * Math.max(0, u - 0.45) * 1.82;
+      }
+      [x, lift, tilt] = [x * K, lift * K, tilt * K];
+      if (jump) [x, lift, tilt] = [k ? 0.22 : -0.12, k ? 0.3 : 0.16, k ? 0.05 : -0.5];
+      // It rolls from the heel to the ball: the ankle turns around the part that touches the ground.
+      const pivot = tilt > 0 ? -0.05 : 0.13;
+      const [c, s] = [Math.cos(tilt), Math.sin(tilt)];
+      return { i, k, s: k ? 1 : -1, tilt, x: x + pivot - pivot * c - ankle * s, y: lift + ankle * c - pivot * s };
     });
-    const dh = sides[0].h - sides[1].h;
+    const dh = clamp((feet[0].x - feet[1].x) / legs, -1.2, 1.2);
     // The hips drop on the side of the leg in the air.
     const sway = Math.sin(this.phase * Math.PI * 2) * A;
     const base = this.q[BASIN].copy(this.rot(sway * 0.05 * (1 - co * 0.5), -0.13 * dh, -0.03 - 0.1 * co - 0.05 * sprint));
-    const bottom: number[] = [];
-    this.p[BASIN].set(0, 0, Math.sin(this.phase * Math.PI * 2 + 0.6) * -0.019 * A * (1 - co * 0.4) + blow * 0.006);
-    for (const c of sides) {
-      const i = c.i;
-      this.aim(i, base, V(Math.sin(c.h), -Math.cos(c.h), c.s * (0.035 + 0.02 * (1 - A))));
-      this.aim(i + 1, this.q[i], V(Math.sin(c.shin), -Math.cos(c.shin), c.s * 0.005));
-      const rotation = this.rot(0, -c.s * 0.1, c.foot);
-      this.q[i + 2].copy(rotation);
-      this.q[i + 3].copy(this.rot(0, -c.s * 0.1, c.foot < 0 ? Math.max(c.foot, -0.12 + Math.min(0, c.foot + 0.75)) : c.foot));
-      this.follow(i);
-      this.follow(i + 1);
-      const an = this.follow(i + 2);
-      const h0 = L[i + 2].y;
-      for (const [x, y] of [
-        [-0.05, -h0],
-        [0.13, -h0],
-      ])
-        bottom.push(an.y + V(x, y, 0).applyQuaternion(rotation).y);
+    // Walking, the body passes over the straight leg; running, it sinks into the bent one and takes off.
+    const beat = Math.cos(4 * Math.PI * (this.phase - down / 2));
+    const stand = this.rest - 0.012;
+    const wanted = stand - A * (0.018 * (1 - co) + 0.055 * co) + beat * A * (0.016 * (1 - co) - (0.03 + 0.012 * sprint) * co);
+    const side = Math.sin(this.phase * Math.PI * 2 + 0.6) * -0.019 * A * (1 - co * 0.4) + blow * 0.006;
+    this.p[BASIN].set(0, 0, side);
+    const width = Math.abs(L[13].z) * (0.95 - 0.3 * K - 0.3 * co);
+    const hips = feet.map((c) => this.follow(c.i).clone());
+    const goals = feet.map((c) => V(c.x, c.y, c.s * width));
+    // No leg is ever longer than it is: the hips come down as much as the longest stride needs.
+    const highest = Math.min(
+      ...feet.map((c, n) =>
+        c.y > this.L[c.i + 2].y + 0.12 ? 9 : goals[n].y - hips[n].y + Math.sqrt(Math.max(0.01, (legs * 0.995) ** 2 - (goals[n].x - hips[n].x) ** 2)),
+      ),
+    );
+    const height = Math.min(wanted, highest);
+    this.hip += (height - this.hip) * (dt ? Math.min(1, dt * 22) : 1);
+    this.p[BASIN].y = this.hip;
+    for (const [n, c] of feet.entries()) {
+      const h = this.follow(c.i).clone();
+      const knee = bend(h, goals[n], this.thigh, this.shinBone, V(1, 0.05, c.s * 0.06));
+      this.aim(c.i, base, knee.clone().sub(h));
+      this.aim(c.i + 1, this.q[c.i], goals[n].clone().sub(knee));
+      this.q[c.i + 2].copy(this.rot(0, -c.s * 0.1, c.tilt));
+      this.q[c.i + 3].copy(this.rot(0, -c.s * 0.1, c.tilt < 0 ? Math.max(c.tilt, -0.12 + Math.min(0, c.tilt + 0.75)) : c.tilt));
     }
-    this.p[BASIN].y = -Math.min(...bottom) + (co ? Math.abs(Math.sin(this.phase * Math.PI * 2)) * (0.035 + 0.02 * sprint) * co : 0);
     const torsion = (0.2 + 0.05 * sprint) * dh;
     const av = -0.03 - 0.16 * co - 0.01 * A - 0.09 * sprint;
     this.q[BACK].copy(this.rot(-sway * 0.02, torsion * 0.4, av * 0.5));
@@ -345,7 +366,7 @@ export class Human {
     ]) {
       const s = k ? 1 : -1;
       // Running arms swing more to the back than to the front.
-      const h = (g(0, this.phase + (k ? 0 : 0.5)) * D - 0.12 * A) * (0.78 + 0.14 * co + 0.1 * sprint) - 0.2 * co;
+      const h = (swing(this.phase + (k ? 0 : 0.5)) * D - 0.2 * A) * (0.78 + 0.14 * co + 0.1 * sprint) - 0.2 * co;
       const co1 = (0.22 + 0.32 * Math.max(0, h)) * (1 - co) + 1.5 * co + 0.06;
       const rotation = this.q[TORSO];
       this.q[i].copy(rotation);

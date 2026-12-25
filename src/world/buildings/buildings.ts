@@ -197,33 +197,36 @@ export function buildBuildings(E: Entry): Built {
     const wall = hexa(wallT);
     const acc = hexa(accT);
     const random = rand(gr, 5, 9);
-    const brick = force === "brick" || ((wall >> 16) & 255) > ((wall >> 8) & 255) * 1.35;
-    const rubble = !brick && ((wall >> 16) & 255) > ((wall >> 8) & 255) * 1.19 && ((wall >> 8) & 255) > (wall & 255) * 1.3;
+    const brick = force === "brick" || (force !== "stone" && ((wall >> 16) & 255) > ((wall >> 8) & 255) * 1.35);
+    const stone = force === "stone";
+    const rubble = !brick && !stone && ((wall >> 16) & 255) > ((wall >> 8) & 255) * 1.19 && ((wall >> 8) & 255) > (wall & 255) * 1.3;
     const observed = ((acc >> 16) & 255) > 140 && ((acc >> 8) & 255) < 90;
     const base =
       force === "sharp"
         ? WALL.plaster + SHARP
-        : brick
-          ? WALL.brick
-          : rubble
-            ? WALL.millstone
-            : style === 1
-              ? random < 0.16
-                ? WALL.stone
-                : WALL.plaster
-              : style === 2
-                ? WALL.plaster
-                : style === 3
-                  ? WALL.concrete
-                  : style === 4
-                    ? WALL.plaster
-                    : style === 5
-                      ? WALL.roughcast
-                      : style === 6
-                        ? random < 0.4
-                          ? WALL.cladding
-                          : WALL.roughcast
-                        : WALL.roughcast;
+        : stone
+          ? WALL.stone
+          : brick
+            ? WALL.brick
+            : rubble
+              ? WALL.millstone
+              : style === 1
+                ? random < 0.16
+                  ? WALL.stone
+                  : WALL.plaster
+                : style === 2
+                  ? WALL.plaster
+                  : style === 3
+                    ? WALL.concrete
+                    : style === 4
+                      ? WALL.plaster
+                      : style === 5
+                        ? WALL.roughcast
+                        : style === 6
+                          ? random < 0.4
+                            ? WALL.cladding
+                            : WALL.roughcast
+                          : WALL.roughcast;
     const bright = blend(wall, 0xffffff, 0.22);
     const dark = blend(wall, 0x4a4640, 0.45);
     const concrete = 0xb9b3a7;
@@ -620,7 +623,8 @@ export function buildBuildings(E: Entry): Built {
           }
           if (style === 2 || (style === 5 && brick)) add(u0 - 0.14, u1 + 0.14, v1, v1 + 0.2, 0.012, WALL.concrete, concrete);
           if (style === 3 && observed && u1 + 0.5 < (i + 1) * cw) add(u1 + 0.03, u1 + 0.5, v0, v1, 0.012, WALL.plaster, 0xa77a3c);
-          if ((style === 1 || style === 5) && random > (style === 1 ? 0.45 : 0.25) && cw > w + 1.35 && !(style === 1 && !e.j && h > 0.5))
+          if (stone && y0 >= 0.8) grille(u0, u1, v0 + 0.03, v0 + 0.3, 0.05, 0, acc);
+          if ((style === 1 || style === 5) && !stone && random > (style === 1 ? 0.45 : 0.25) && cw > w + 1.35 && !(style === 1 && !e.j && h > 0.5))
             for (const [a0, a1] of [
               [u0 - 0.17 - w / 2, u0 - 0.17],
               [u1 + 0.17, u1 + 0.17 + w / 2],

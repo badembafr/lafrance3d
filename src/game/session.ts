@@ -125,6 +125,11 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   progress(ASSEMBLED);
   await painted();
   await session.prepare(timeOfDay, progress);
+  if (renderer.getContext().isContextLost()) {
+    session.lighten();
+    session.stop();
+    throw new Error("the graphics card gave up while the district was loading");
+  }
   progress(1);
   const current = session;
   dashboard.canvas.addEventListener("webglcontextlost", (e) => {
@@ -254,6 +259,7 @@ export class Session {
         photo: () => this.photography(),
         nextTimeOfDay: () => this.nextTimeOfDay(),
         map: () => this.openMap(),
+        fillScreen: () => void this.dashboard.fillScreen(),
         closePanel: () => {
           const { isOpen } = this.fullMap;
           if (isOpen) this.fullMap.close();

@@ -344,7 +344,8 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
       return street.d < street.r.l / 2 + 9 || carParks.some((c) => inRing(p, c));
     },
   );
-  const P = plans(zone, T, px, rel, tramLawns(zone, T, photo));
+  const lawns = tramLawns(zone, T, photo);
+  const P = plans(zone, T, px, rel, lawns);
   const W = P.A.c.width;
   const Ht = P.A.c.height;
   const raw = P.A.x.getImageData(0, 0, W, Ht).data;
@@ -765,7 +766,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     const j = Math.floor(((zz - Z0) / H) * hV);
     return i < 0 || j < 0 || i >= wV || j >= hV ? 0 : push[j * wV + i] / 255;
   };
-  return { group, ground, road, grass, sidewalk, ramps };
+  return { group, ground, road, grass, sidewalk, ramps, lawns };
 }
 
 const uniGrounds = (s: THREE.WebGLProgramParametersWithUniforms) => {

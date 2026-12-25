@@ -48,8 +48,9 @@ async function enter(id: string) {
   if (home && !home.wait()) return; // already on the way
   await painted();
   try {
-    const session = await prepare(id);
-    if (preparation?.id !== id) return; // another district was picked meanwhile
+    let session = await prepare(id);
+    if (preparation?.id !== id && !session.stopped) return; // another district was picked meanwhile
+    if (session.stopped) session = await prepare(id); // the graphics card failed behind the home page
     if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
     await session.refresh();
     session.begin();
@@ -82,6 +83,14 @@ const INSIST = { times: 2, within: 180_000 };
 async function reopen(id: string) {
   crashes.push(performance.now());
   const recent = crashes.filter((t) => performance.now() - t < INSIST.within).length;
+  if (!current) {
+    // Nobody is playing yet: the district is prepared again behind the home page, and the visitor sees nothing.
+    const lost = preparation;
+    preparation = null;
+    await lost?.session.then((s) => s.stop()).catch(() => {});
+    if (recent <= INSIST.times) void prepare(id).catch(() => {});
+    return;
+  }
   const place: Bookmark | null = current?.bookmark() ?? null;
   curtain?.remove();
   curtain = new Curtain("On reprend, en plus léger");
