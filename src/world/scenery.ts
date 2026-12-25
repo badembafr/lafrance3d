@@ -205,8 +205,7 @@ function obstaclesOf(zone: Zone, city: City) {
   if (!structures) return walls;
   walls.addWalls(structures.obstacles);
   if (structures.bridge.length > 1) {
-    const [[a, b], [c, d]] = structures.bridge;
-    walls.open([a, b, d, c], city.localFrame.threshold, structures.bridge);
+    walls.open(structures.passage, city.localFrame.threshold, structures.bridge);
   }
   walls.addDiscs(structures.discs);
   return walls;

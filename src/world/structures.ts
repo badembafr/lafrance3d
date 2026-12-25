@@ -72,6 +72,8 @@ export interface Structures {
 }
 /** Highest edge a wheel or a foot climbs by itself, in meters. */
 const CLIMB = 0.25;
+/** Length of the slope between a footbridge and the ground, in meters. */
+const LANDING = 3;
 /** Low edge, such as the kerb of a refuge: its two ends, half its width and its height. */
 export interface Step {
   a: V2;
@@ -388,6 +390,8 @@ export interface Built {
   discs: [number, number, number][];
   deck: ((x: number, z: number) => number) | null;
   bridge: [V2, V2][];
+  /** Outline walked across, landings included: walls are open there. */
+  passage: V2[];
   lamps: { x: number; z: number; r: number; h: number }[];
 }
 export function buildStructures(structures: Structures, supports: Support[], rawGround: Ground): Built {
@@ -404,6 +408,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   const lamps: Built["lamps"] = [];
   let deck: Built["deck"] = null;
   const bridge: [V2, V2][] = [];
+  const passage: V2[] = [];
   const follow = (l: V2[]) => {
     for (let i = 1; i < l.length; i++) obstacles.push([l[i - 1], l[i]]);
   };
@@ -876,7 +881,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   if (mat.length) pose(parts(mat), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })), "structures-mats");
   if (glass.length)
     pose(parts(glass), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.1 })), "structures-glass");
-  return { group, walls, grilles, dirt, obstacles, steps, discs, deck, bridge, lamps };
+  return { group, walls, grilles, dirt, obstacles, steps, discs, deck, bridge, passage, lamps };
 
   function face3(T: Heap, P: number[][], N: number[], u0: number, u1: number, H: number, f: number) {
     const uv = [
@@ -1384,16 +1389,33 @@ export function buildStructures(structures: Structures, supports: Support[], raw
       metal.push([box(1.3, 0.5, 0.7, r[0], yr + 0.15, r[1]), 0xa6a196]);
       discs.push([r[0], r[1], 0.8]);
     }
-    const poly = [a, b, d, c];
+    const over = LANDING / L;
+    passage.push(m(a, b, -over), m(a, b, 1 + over), m(c, d, 1 + over), m(c, d, -over));
     const inside = (x: number, z: number) => {
       let r = false;
       for (let i = 0, j = 3; i < 4; j = i++)
-        if (poly[i][1] > z !== poly[j][1] > z && x < ((poly[j][0] - poly[i][0]) * (z - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) r = !r;
+        if (
+          passage[i][1] > z !== passage[j][1] > z &&
+          x < ((passage[j][0] - passage[i][0]) * (z - passage[i][1])) / (passage[j][1] - passage[i][1]) + passage[i][0]
+        )
+          r = !r;
       return r;
     };
     const ux = (b[0] - a[0]) / L;
     const uz = (b[1] - a[1]) / L;
-    deck = (x, z) => (inside(x, z) ? bulge(Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / L))) : NaN);
+    // At each end, a landing joins the deck to the real ground: without it, the parapet of the quay would close the bridge.
+    const middle = (t: number) => m(m(a, b, t), m(c, d, t), 0.5);
+    const shore = [-over, 1 + over].map((t) => rawGround(...middle(t)));
+    const height = (t: number) => (t < 0 ? y + ((shore[0] - y) * -t) / over : t > 1 ? y + ((shore[1] - y) * (t - 1)) / over : bulge(t));
+    deck = (x, z) => (inside(x, z) ? height(Math.max(-over, Math.min(1 + over, ((x - a[0]) * ux + (z - a[1]) * uz) / L))) : NaN);
+    for (const [t0, t1] of [
+      [-over, 0],
+      [1, 1 + over],
+    ]) {
+      const q = [t0, t1].map((t) => [...middle(t), height(t) - 0.6, height(t) + 0.005]);
+      const half = Math.hypot(c[0] - a[0], c[1] - a[1]) / 2;
+      ribbon(walls, q, -half, half, oct(0xa8a297, WALL.concrete));
+    }
     discs.push([M.foot[0], M.foot[1], 0.5]);
   }
 }
