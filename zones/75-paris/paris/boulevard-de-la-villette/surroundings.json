@@ -1,0 +1,44 @@
+{
+  "_note": "One square kilometer around the district, background only. facades: wall color of the neighbors seen from the streets of the square, read on Panoramax photos, one color for each building. basins: index of the gap without laser return in the tile cut for this district, and water level measured by the LiDAR (Canal Saint-Martin).",
+  "open": false,
+  "facades": [
+    { "p": [-265.6, -311.5], "wall": "#d8d3c9", "blind": 0, "note": "white plaster on a brick foot, red-brown loggias, photo of 2026-10-29" },
+    {
+      "p": [-241.2, -366.8],
+      "wall": "#4b5158",
+      "blind": 0,
+      "note": "dark blue-grey curtain wall; its tan ceramic foot and brown pilasters are not drawn, photo of 2026-10-29"
+    },
+    { "p": [-99.2, -240.8], "wall": "#b1bab5", "blind": 0, "note": "pale green glass panels, photo of 2025-07-26" },
+    {
+      "p": [-244.6, -446],
+      "wall": "#cbc3a8",
+      "blind": 0,
+      "note": "cream cladding; its four lower storeys are dark grey in reality, photo of 2025-07-26"
+    },
+    { "p": [-294.4, -479], "wall": "#cfd0d2", "blind": 0, "note": "white plaster, photo of 2026-10-29" },
+    { "p": [-213.9, -534.1], "wall": "#a26d58", "blind": 0, "note": "orange brick, photo of 2025-07-26" },
+    { "p": [-167.5, -236.7], "wall": "#dcd5c6", "blind": 0, "note": "cream walls, long balconies, photo of 2025-08-28" },
+    { "p": [-233.5, -233.5], "wall": "#d5cdbe", "blind": 0, "note": "light stone, photo of 2024-05-07" },
+    { "p": [-157, -515.4], "wall": "#d6d5d0", "blind": 0, "note": "white plaster, photo of 2025-08-28" },
+    { "p": [35.2, -458.4], "wall": "#dddddb", "blind": 0, "note": "white tower, photo of 2024-06-02" },
+    { "p": [-88.4, -233], "wall": "#d8d1c2", "blind": 0, "note": "cream plaster, photo of 2025-07-27" },
+    { "p": [-160.7, -525.5], "wall": "#cdc8ba", "blind": 0, "note": "grey-cream plaster, photo of 2025-07-26" },
+    { "p": [-292.4, -555.5], "wall": "#d3d0ca", "blind": 0, "note": "white plaster, photo of 2026-10-29" },
+    { "p": [-301.7, -261.5], "wall": "#cfc9bf", "blind": 0, "note": "white plaster, brown bays, photo of 2026-10-29" },
+    { "p": [-59.3, -190.5], "wall": "#dededb", "blind": 0, "note": "white walls, photo of 2025-07-27" },
+    { "p": [-81.2, -223.5], "wall": "#d8d1c2", "blind": 0, "note": "cream plaster, photo of 2025-07-27" },
+    { "p": [-270, -293.6], "wall": "#cfc9bf", "blind": 0, "note": "white plaster on a brick foot, photo of 2026-10-29" },
+    { "p": [-73.6, -212.3], "wall": "#d6cfbf", "blind": 0, "note": "low house, cream plaster, photo of 2025-07-27" },
+    { "p": [-263.7, -373.2], "wall": "#dcd5c6", "blind": 0, "note": "cream walls, balconies, photo of 2025-07-26" },
+    { "p": [-19.8, -235.5], "wall": "#dcdcda", "blind": 0, "note": "white walls, photo of 2026-10-29" },
+    { "p": [-273, -373.8], "wall": "#d9d3c8", "blind": 0, "note": "cream walls beside a white glazed tower, photo of 2025-07-26" },
+    { "p": [-66.5, -182.5], "wall": "#e0e0dd", "blind": 0, "note": "white walls, photo of 2025-07-27" },
+    { "p": [-280.5, -404.6], "wall": "#ddd6c8", "blind": 0, "note": "cream walls, balconies, photo of 2025-07-26" },
+    { "p": [-268.7, -566.9], "wall": "#d5cfc6", "blind": 0, "note": "white plaster, photo of 2025-07-24" },
+    { "p": [-154.9, -216], "wall": "#d4ccbe", "blind": 0, "note": "light stone, photo of 2025-08-28" },
+    { "p": [-304.9, -372.8], "wall": "#c4a898", "blind": 0, "note": "pinkish plaster, photo of 2025-07-26" },
+    { "p": [-172, -171.8], "wall": "#b8917c", "blind": 0, "note": "orange brick, photo of 2025-08-28" }
+  ],
+  "basins": [[42, 46.2], [182, 46], [256, 40.24]]
+}

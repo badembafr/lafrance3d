@@ -8,7 +8,7 @@ A folder is always `department/town/district`. `npm run district` chooses it by 
 
 | District | Detailed | Of what is worth doing | First thing to improve |
 |---|---|---|---|
-| [Boulevard de la Villette](75-paris/paris/boulevard-de-la-villette/PROGRESS.md) | 61% | 92% | Rue de la Grange aux Belles, near Rue Charles Robin |
+| [Boulevard de la Villette](75-paris/paris/boulevard-de-la-villette/PROGRESS.md) | 64% | 96% | Rue Henri Turot, near Avenue Mathurin Moreau |
 
 ## Saint-Denis (93)
 

@@ -1,6 +1,6 @@
 # Progress: Boulevard de la Villette
 
-**61% detailed, and 92% of what is worth doing.**
+**64% detailed, and 96% of what is worth doing.**
 
 Computed wall by wall from the files of the district, by `npm run report -- --zone 75-paris/paris/boulevard-de-la-villette`. Nobody types these numbers: the checks compute them again and refuse a page that is out of date.
 
@@ -8,20 +8,20 @@ Computed wall by wall from the files of the district, by `npm run report -- --zo
 
 | | Where | Building | What to do | Free photo | Gain | Name in `facades.json` |
 |---|---|---|---|---|---|---|
-| 1 | Rue de la Grange aux Belles, near Rue Charles Robin | 28 m high, 72 m of walls | true wall color (`wall`, `accent`) | yes | +1.0% | `BATIMENT0000000240766671` |
-| 2 | Rue Albert Camus, near Place du Colonel Fabien | 28 m high, 88 m of walls | true wall color (`wall`, `accent`) | yes | +0.9% | `BATIMENT0000000240767023` |
-| 3 | Rue Henri Turot, near Avenue Mathurin Moreau | 23 m high, 65 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.6% | `BATIMENT0000000240766749` |
-| 4 | Rue des Chaufourniers, near Rue de Meaux | 9 m high, 32 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.6% | `BATIMENT0000000240766807` |
-| 5 | Rue des Chaufourniers, near Rue de Meaux | 11 m high, 30 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.6% | `BATIMENT0000000240766809` |
-| 6 | Rue de la Grange aux Belles, near Rue Charles Robin | 28 m high, 30 m of walls | true wall color (`wall`, `accent`) | yes | +0.6% | `BATIMENT0000000240766979` |
-| 7 | Rue des Chaufourniers, near Avenue Mathurin Moreau | 22 m high, 29 m of walls | true wall color (`wall`, `accent`) | yes | +0.5% | `BATIMENT0000000240766823` |
-| 8 | Rue Henri Turot, near Boulevard de la Villette | 22 m high, 39 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.4% | `BATIMENT0000000240766744` |
-| 9 | Rue des Chaufourniers, near Rue de Meaux | 22 m high, 20 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.4% | `BATIMENT0000000240766964` |
-| 10 | Rue de Meaux, near Boulevard de la Villette | 15 m high, 17 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.3% | `BATIMENT0000000240766652` |
-| 11 | Rue Charles Robin, near Avenue Claude Vellefaux | 13 m high, 14 m of walls | true wall color (`wall`, `accent`) | yes | +0.3% | `BATIMENT0000000240767024` |
-| 12 | Rue des Chaufourniers, near Rue de Meaux | 17 m high, 13 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.2% | `BATIMENT0000000240766814` |
+| 1 | Rue Henri Turot, near Avenue Mathurin Moreau | 23 m high, 65 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.6% | `BATIMENT0000000240766749` |
+| 2 | Rue des Chaufourniers, near Rue de Meaux | 9 m high, 32 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.6% | `BATIMENT0000000240766807` |
+| 3 | Rue des Chaufourniers, near Rue de Meaux | 11 m high, 30 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.6% | `BATIMENT0000000240766809` |
+| 4 | Rue Henri Turot, near Boulevard de la Villette | 22 m high, 39 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.4% | `BATIMENT0000000240766744` |
+| 5 | Rue des Chaufourniers, near Rue de Meaux | 22 m high, 20 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.4% | `BATIMENT0000000240766964` |
+| 6 | Rue de Meaux, near Boulevard de la Villette | 15 m high, 17 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.3% | `BATIMENT0000000240766652` |
+| 7 | Rue des Chaufourniers, near Rue de Meaux | 17 m high, 13 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.2% | `BATIMENT0000000240766814` |
+| 8 | Rue des Chaufourniers, near Rue de Meaux | 20 m high, 11 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.2% | `BATIMENT0000000240766805` |
+| 9 | Rue Henri Turot, near Boulevard de la Villette | 21 m high, 18 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.2% | `BATIMENT0000000240766751` |
+| 10 | Rue Louis Blanc, near Place du Colonel Fabien | 28 m high, 14 m of walls | true wall color (`wall`, `accent`) | yes | +0.1% | `BATIMENT0000000240766849` |
+| 11 | Avenue Mathurin Moreau, near Rue de Meaux | 24 m high, 7 m of walls | true wall color (`wall`, `accent`) | yes | +0.1% | `BATIMENT0000000240766816` |
+| 12 | Bibliothèque François Villon, Rue Charles Robin | 17 m high, 18 m of walls | true color, windows and balconies (`wall`, `compositions`) | yes | +0.1% | `BATIMENT0000000240766686` |
 
-12 smaller ones will follow once these are done.
+6 smaller ones will follow once these are done.
 
 Open the game at `#75-paris/paris/boulevard-de-la-villette-plan` and click on a building: its photos, its name, and where to stand for a new photo. Write what you see in `facades.json`, then `npm run district:build -- --zone 75-paris/paris/boulevard-de-la-villette`, `npm run look` and `npm run report`.
 
@@ -30,18 +30,18 @@ Open the game at `#75-paris/paris/boulevard-de-la-villette-plan` and click on a 
 | Place | Walls | Detailed | Worth it | State |
 |---|---|---|---|---|
 | Rue des Chaufourniers | 367 m | █████░░░░░ 52% | 60% | to improve |
-| Place du Colonel Fabien | 89 m | ████░░░░░░ 37% | 45% | to improve |
-| Rue Albert Camus | 18 m | ████░░░░░░ 35% | 45% | to improve |
 | Avenue Mathurin Moreau | 614 m | ██████░░░░ 62% | 60% | enough |
 | Rue Henri Turot | 275 m | █████░░░░░ 54% | 45% | enough |
 | Boulevard de la Villette | 224 m | ████████░░ 80% | 60% | enough |
-| Rue de la Grange aux Belles | 178 m | ██████░░░░ 62% | 60% | enough |
-| Rue Charles Robin | 140 m | ██████░░░░ 64% | 60% | enough |
-| Rue de Meaux | 93 m | ██████░░░░ 60% | 60% | enough |
-| Rue Louis Blanc | 79 m | ██████░░░░ 58% | 45% | enough |
+| Rue de la Grange aux Belles | 178 m | ███████░░░ 71% | 60% | enough |
+| Rue Charles Robin | 140 m | ███████░░░ 67% | 60% | enough |
+| Rue de Meaux | 93 m | ██████░░░░ 64% | 60% | enough |
+| Place du Colonel Fabien | 89 m | ██████░░░░ 60% | 45% | enough |
+| Rue Louis Blanc | 79 m | ███████░░░ 67% | 45% | enough |
 | Bibliothèque François Villon | 61 m | ████████░░ 78% | 70% | enough |
 | Avenue Claude Vellefaux | 50 m | ███████░░░ 70% | 45% | enough |
 | Auto-école ASR | 50 m | ████████░░ 84% | 70% | enough |
+| Rue Albert Camus | 18 m | ██████░░░░ 60% | 45% | enough |
 
 ## What the numbers mean
 

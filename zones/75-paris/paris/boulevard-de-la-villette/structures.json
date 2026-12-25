@@ -3332,6 +3332,9 @@
     { "p": [-130.8, -402.8], "h": 20.1, "r": 4.82, "base": 6.03, "species": 2 },
     { "p": [-127, -343], "h": 16.6, "r": 4.26, "base": 4.98, "species": 2 },
     { "p": [-144.7, -367.2], "h": 20.8, "r": 4.93, "base": 6.24, "species": 2 },
+    { "p": [-42, -417.4], "h": 15.3, "r": 4.05, "base": 4.59, "species": 2 },
+    { "p": [-91, -272.8], "h": 21.1, "r": 4.98, "base": 6.33, "species": 2 },
+    { "p": [-94.5, -277.5], "h": 21.8, "r": 5.09, "base": 6.54, "species": 2 },
     { "p": [-210.1, -426.4], "h": 6.4, "r": 1.7, "base": 2.1, "species": 5 }
   ],
   "flowerBeds": [
@@ -5450,6 +5453,9 @@
     { "p": [-160.07, -356.4], "note": "railing of the metro entrance, read as a bush by the LiDAR" },
     { "p": [-160.5, -353.6], "note": "stairs of the metro entrance" },
     { "p": [-159.4, -352], "note": "stairs of the metro entrance" },
+    { "p": [-50.2, -419.4], "note": "top of a crown, away from its trunk" },
+    { "p": [-42.3, -420.8], "note": "top of a crown, away from its trunk" },
+    { "p": [-88.9, -276.3], "note": "top of a crown, away from its trunk" },
     { "p": [-226.4, -415.1], "note": "top of a crown, away from its trunk" },
     { "p": [-221.7, -436.1], "note": "top of a crown, away from its trunk" },
     { "p": [-220.8, -381.8], "note": "top of a crown, away from its trunk" },
@@ -5484,7 +5490,13 @@
     { "p": [-136.1, -339.9], "note": "top of a crown, away from its trunk" },
     { "p": [-130.7, -400.1], "note": "top of a crown, away from its trunk" },
     { "p": [-130.7, -332.6], "note": "top of a crown, away from its trunk" },
-    { "p": [-128.4, -403.9], "note": "top of a crown, away from its trunk" }
+    { "p": [-128.4, -403.9], "note": "top of a crown, away from its trunk" },
+    { "p": [-240.59, -337.26], "note": "vegetation read against a front, not a tree" },
+    { "p": [-246.13, -329.36], "note": "vegetation read against a front, not a tree" },
+    { "p": [-138.3, -433.8], "note": "vegetation read against a front, not a tree" },
+    { "p": [-137.4, -275], "note": "vegetation read against a front, not a tree" },
+    { "p": [-131.3, -293.8], "note": "vegetation read against a front, not a tree" },
+    { "p": [-123.7, -419.9], "note": "vegetation read against a front, not a tree" }
   ],
   "speciesList": [
     { "p": [-129.5, -311.1], "species": 2 },
