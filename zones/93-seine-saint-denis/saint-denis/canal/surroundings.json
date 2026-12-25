@@ -1,0 +1,49 @@
+{
+  "_note": "Façades de la rive opposée lues sur les photos Panoramax du 29/09/2026 (Licence Ouverte) : point intérieur au bâtiment (x, z), couleur du mur, 1 si elle est sans fenêtre.",
+  "open": false,
+  "facades": [
+    {
+      "p": [-813, 376],
+      "wall": "#383b40",
+      "blind": 1,
+      "note": "entrepôt à bardage anthracite"
+    },
+    {
+      "p": [-850, 392],
+      "wall": "#5d646c",
+      "blind": 1,
+      "note": "entrepôt gris derrière"
+    },
+    {
+      "p": [-805, 405],
+      "wall": "#4d5258",
+      "blind": 1,
+      "note": "entrepôt gris"
+    },
+    {
+      "p": [-815, 387.5],
+      "wall": "#45494f",
+      "blind": 1,
+      "note": "entrepôt, bande arrière"
+    },
+    {
+      "p": [-789, 400],
+      "wall": "#8a7c6b",
+      "blind": 0,
+      "note": "bâtiment bas beige et brun"
+    },
+    {
+      "p": [-833, 362.5],
+      "wall": "#c6b391",
+      "blind": 0,
+      "note": "petite maison beige"
+    },
+    {
+      "p": [-857, 360.5],
+      "wall": "#c9bda4",
+      "blind": 0,
+      "note": "petite maison claire"
+    }
+  ],
+  "basins": [[60, 32.35], [114, 32.35], [1, 28.1], [55, 28.1]]
+}

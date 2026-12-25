@@ -1,0 +1,7 @@
+numpy
+scipy
+opencv-python-headless
+pillow
+laspy[lazrs]
+numba
+scikit-learn

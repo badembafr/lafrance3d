@@ -1,0 +1,31 @@
+@font-face {
+  font-family: "B612";
+  src: url("./fonts/b612-400.woff2") format("woff2");
+}
+body {
+  max-width: 62ch;
+  margin: 0 auto;
+  padding: 40px 20px 80px;
+  background: #f4f7f8;
+  color: #1b2a41;
+  font:
+    17px / 1.6 "B612",
+    system-ui,
+    sans-serif;
+}
+a {
+  color: inherit;
+}
+h1 {
+  font-size: 40px;
+  line-height: 1.1;
+}
+.start {
+  display: inline-block;
+  padding: 15px 30px;
+  border-radius: 9px;
+  background: #1b2a41;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}

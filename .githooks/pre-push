@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses to push what could harm someone: hostile code, private data, files without a license. GitHub checks again at the merge.
+[ -d node_modules ] || npm ci --silent
+npm run --silent checks -- --essential

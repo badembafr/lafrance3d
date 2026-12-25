@@ -1,0 +1,1012 @@
+import * as THREE from "three";
+import { type Zone, zoneFolder } from "../data/zone.ts";
+import { PROJECT } from "../project.ts";
+import { Atmosphere, applyLighting, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
+import { type Mobile as Box, ImagePipeline, Probe } from "../rendering/image-pipeline.ts";
+import { fineness } from "../rendering/lighting.ts";
+import { Rescue, Resolution } from "../rendering/resolution.ts";
+import { TIMES_OF_DAY } from "../rendering/times-of-day.ts";
+import type { V2 } from "../shared/coordinates.ts";
+import { clamp } from "../shared/geometry.ts";
+import { storage } from "../shared/storage.ts";
+import { Dashboard, type Pedal } from "../ui/dashboard.ts";
+import { FullMap } from "../ui/full-map.ts";
+import { MiniMap } from "../ui/mini-map.ts";
+import { PhotoMode } from "../ui/photo-mode.ts";
+import { SettingsPanel } from "../ui/settings-panel.ts";
+import { finishOf } from "../world/life/cars/finishes.ts";
+import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
+import { PlayerCar } from "../world/life/cars/player-car.ts";
+import { Crowd } from "../world/life/crowd.ts";
+import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
+import { MODULES } from "../world/life/tramset.ts";
+import { loadMaterialMaps } from "../world/material-maps.ts";
+import { sunDir } from "../world/nature/trees.ts";
+import { buildScenery, type Scenery } from "../world/scenery.ts";
+import { closest, streets } from "../world/street/network.ts";
+import { Bike, shadow } from "./bike.ts";
+import { GameCamera } from "./camera.ts";
+import { driver, newDriver } from "./car-driving.ts";
+import { Controls } from "./controls.ts";
+import { Itinerary } from "./itinerary.ts";
+import { NightLights } from "./night-lights.ts";
+import { Places } from "./places.ts";
+import { fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
+import { defaultSettings, keep, readSettings, type Settings, withQuality } from "./settings.ts";
+import { Sounds } from "./sounds.ts";
+import { lean, type Mode, newCyclist, newWalker, SEEDS, WHEELBASE } from "./state.ts";
+import { Stations } from "./stations.ts";
+import { TireMarks } from "./tire-marks.ts";
+import { Traffic } from "./traffic.ts";
+
+/** A frame that took more than a quarter of a second is a pause: lost time is not caught up. */
+const PAUSE_MS = 250;
+const MAX_STEP = 0.05;
+/** The city is seen from the sky while the title screen fades. */
+const DELAY_BEFORE_DIVE = 650;
+const DASHBOARD_REFRESH_MS = 100;
+/** In meters. */
+const STREET_REACH = 30;
+/** How much brighter the cabin of the car is shown from its seat: eyes get used to the dark. */
+const CABIN_LIGHT: Record<TimeOfDay, number> = { morning: 0.9, day: 0.15, golden: 1.2, night: 1.5 };
+const HORIZON = { day: 0x8b877c, night: 0x1d1b20 };
+
+const next = <T>(list: [T, string][], v: T) => list[(list.findIndex(([x]) => x === v) + 1) % list.length][0];
+const nameOf = <T>(list: [T, string][], v: T) => list.find(([x]) => x === v)![1];
+const remembered = <T extends string>(key: string, list: [T, string][], fallback: T) => {
+  const v = storage.read(key) as T;
+  return list.some(([x]) => x === v) ? v : fallback;
+};
+
+/** Where the player was when the district had to be rebuilt. */
+export interface Bookmark {
+  mode: Mode;
+  x: number;
+  z: number;
+  heading: number;
+  bare: boolean;
+  panel: boolean;
+}
+
+/** Loading progress, from 0 to 1. */
+export type Progress = (part: number) => void;
+
+/**
+ * Loads and builds a district inside `root`, ready to start but still: `begin` starts the session.
+ * `reopen` is called with the district id after a graphics card failure.
+ */
+export async function prepareSession(root: HTMLElement, zone: Zone, progress: Progress, reopen: (id: string) => void): Promise<Session> {
+  const mobile = matchMedia("(pointer: coarse)").matches;
+  fineness.lite = mobile;
+  let session: Session | null = null;
+  const dashboard = new Dashboard(zone, mobile, {
+    mode: (m) => session?.pass(m),
+    timeOfDay: () => session?.nextTimeOfDay(),
+    settings: () => session?.openSettings(),
+    sound: () => session?.toggleSound(),
+    volume: (volume) => session?.configureSound(volume),
+    photo: () => session?.photography(),
+    toggleInterface: () => session?.toggleInterface(),
+    map: () => session?.openMap(),
+    spot: () => session?.bottomButton(),
+    view: () => session?.switchView(),
+    hop: () => session?.hop(),
+    ringBell: () => session?.ringBell(),
+    pedal: (pedal, held) => session?.press(pedal, held),
+  });
+  root.replaceChildren(dashboard.scene);
+
+  const renderer = new THREE.WebGLRenderer({ canvas: dashboard.canvas, antialias: false, powerPreference: "high-performance" });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene();
+  const lite = readSettings(mobile).textures === "lite";
+  const atmosphere = new Atmosphere(scene, renderer, mobile, zoneFolder(zone.id), lite);
+  const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
+  const [scenery, car] = await Promise.all([
+    buildScenery(zone, scene, atmosphere, timeOfDay, { mobile, lite }, (part) => progress(part * 0.8)),
+    PlayerCar.load(lite, storage.read("car"), storage.read("finish")),
+  ]).catch((e) => {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    throw e;
+  });
+  session = new Session(zone, dashboard, renderer, scene, atmosphere, scenery, car, mobile);
+  progress(0.86);
+  await session.prepare(timeOfDay);
+  progress(1);
+  const current = session;
+  dashboard.canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    if (current.stopped) return;
+    current.lighten();
+    reopen(zone.id);
+  });
+  (window as unknown as { lafrance3d: Session }).lafrance3d = session; // to test it from the console, and for tools/look.ts
+  return session;
+}
+
+/** The current game session: the player, everything that moves around them, and the display loop. */
+export class Session {
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.25, 2500);
+  readonly cyclist = newCyclist();
+  readonly walker = newWalker();
+  readonly driver = newDriver();
+  readonly bike = new Bike();
+  readonly pedestrian = new PlayerOnFoot();
+  readonly circuit: Itinerary;
+  readonly traffic: Traffic;
+  readonly crowd: Crowd;
+  readonly image: ImagePipeline;
+  readonly probe: Probe | null;
+  readonly studio: PhotoMode;
+  readonly sounds = new Sounds();
+  readonly view: GameCamera;
+  readonly resolution: Resolution;
+  readonly panel: SettingsPanel;
+  settings: Settings;
+  mode: Mode = "flyover";
+  /** Test robots stop the loop and step through time themselves. */
+  paused = false;
+
+  private readonly terrain: Terrain;
+  private readonly controls: Controls;
+  private readonly stations: Stations;
+  private readonly places: Places;
+  private readonly map: MiniMap;
+  private readonly fullMap: FullMap;
+  private readonly lights: NightLights;
+  private readonly rescue: Rescue;
+  private readonly marks: TireMarks;
+  private readonly bikeShadow = shadow(2.1, 0.75, 0.55);
+  private readonly carShadow = shadow(5.2, 2.7, 0.9);
+  private readonly pedestrianShadow = shadow(0.9, 0.9, 0.5);
+  private readonly end = new AbortController();
+  private readonly frustum = new THREE.Frustum();
+  private readonly projection = new THREE.Matrix4();
+  private readonly ahead = new THREE.Vector3();
+  private readonly outOfReflections: THREE.Object3D[];
+  private time = 0;
+  private wantedTimeOfDay: TimeOfDay = "night";
+  private tourStart = 0;
+  private bikeReturned = false;
+  /** The player drives from the seat rather than from behind the car. */
+  private inside = storage.read("view") !== "outside";
+  private lastFrame = 0;
+  private lastDashboard = 0;
+  private lastStep = 0.016;
+  private turn = 0;
+  private size: ResizeObserver | null = null;
+
+  constructor(
+    readonly zone: Zone,
+    private readonly dashboard: Dashboard,
+    readonly renderer: THREE.WebGLRenderer,
+    readonly scene: THREE.Scene,
+    readonly atmosphere: Atmosphere,
+    readonly scenery: Scenery,
+    readonly car: PlayerCar,
+    private readonly mobile: boolean,
+  ) {
+    const { frame } = zone;
+    const { city, street, tram, walls } = scenery;
+    this.settings = readSettings(mobile);
+    const center: V2 = [(frame.x0 + frame.x1) / 2, (frame.z0 + frame.z1) / 2];
+    this.bike.group.rotation.order = "YZX";
+    scene.add(car.group, this.carShadow, this.bike.group, this.bikeShadow, this.pedestrian.group, this.pedestrianShadow);
+
+    this.circuit = new Itinerary(zone, walls, { seed: SEEDS.tour, length: 6000, bike: true, margin: 12, departure: center });
+    this.traffic = new Traffic(
+      scene,
+      {
+        zone,
+        walls,
+        ground: city.ground,
+        lights: street.lights,
+        lightColor: street.green,
+        tramsets: () => tram.tramsets,
+        pedestrians: () => this.crowd.walkers.map((m) => m.human.group.position),
+      },
+      mobile,
+    );
+    this.crowd = new Crowd(zone, scene, { walls, road: city.road, ground: city.ground, trams: tram.lines, mobile }, scenery.spots);
+    this.image = new ImagePipeline(renderer, scene, this.camera);
+    this.probe = mobile ? null : new Probe(256);
+    const backdrop = { zone, trams: tram.lines, around: scenery.surroundings };
+    this.map = new MiniMap(dashboard.map, backdrop, mobile);
+    this.fullMap = new FullMap(backdrop, (p) => this.goTo(p));
+    dashboard.scene.append(this.fullMap.element);
+    this.stations = new Stations(street.station);
+    this.places = new Places(zone, street.station);
+    this.terrain = { ground: scenery.ground, walls, movers: () => this.traffic.circles(), limits: scenery.limits };
+
+    this.view = new GameCamera(
+      this.camera,
+      dashboard.canvas,
+      this.terrain,
+      () => this.controls,
+      (x, y, z) => this.obstructed(x, y, z),
+    );
+    this.controls = new Controls(
+      dashboard.canvas,
+      dashboard.stick,
+      {
+        mode: () => this.mode,
+        inPhotoMode: () => this.studio.active,
+        photo: () => this.photography(),
+        nextTimeOfDay: () => this.nextTimeOfDay(),
+        map: () => this.openMap(),
+        closePanel: () => {
+          const { isOpen } = this.fullMap;
+          if (isOpen) this.fullMap.close();
+          return isOpen;
+        },
+        ringBell: () => this.ringBell(),
+        getOnOrOff: () => this.getOnOrOff(),
+        car: () => this.pass(this.mode === "car" ? "bike" : "car"),
+        switchCar: () => void this.switchCar(),
+        switchView: () => this.switchView(),
+        toggleInterface: () => this.toggleInterface(),
+        interfaceHidden: () => this.dashboard.bare,
+        mouse: (captured) => this.dashboard.mouse(captured),
+        hop: () => this.hop(),
+        takeOver: () => this.pass("bike"),
+        pose: (x, y) => this.dropInStreet(x, y),
+      },
+      () => this.time,
+      this.end.signal,
+    );
+    this.resolution = new Resolution(
+      dashboard.scene,
+      renderer,
+      this.image,
+      this.settings,
+      mobile,
+      () => this.showMeasure(),
+      (l, h) => this.view.reframe(l, h, this.mode),
+    );
+    this.panel = new SettingsPanel(
+      {
+        change: (r) => this.choose(r),
+        timeOfDay: (m) => this.chooseTimeOfDay(m),
+        defaultSettings: () => this.choose(defaultSettings(mobile)),
+      },
+      mobile,
+    );
+    dashboard.scene.append(this.panel.element);
+    this.rescue = new Rescue(renderer, this.image, this.resolution);
+    const quayLamps = (city.structures?.lamps ?? []).map((l) => ({ x: l.x, y: city.ground(l.x, l.z) + 4.2, z: l.z }));
+    this.lights = new NightLights(
+      {
+        lamps: [
+          ...street.lamps.map(([x, y, z]) => ({ x, y: y + 0.1, z, r: 0.62, c: [2.6, 1.95, 1.25] as [number, number, number], dy: -1 })),
+          ...quayLamps.map((l) => ({ ...l, r: 0.45, c: [1.7, 1.3, 0.85] as [number, number, number] })),
+        ],
+        traffic: this.traffic,
+        tramsets: tram.tramsets,
+        bike: this.bike,
+        car: () => car,
+        lights: street.visibleLenses,
+      },
+      mobile,
+    );
+    this.marks = new TireMarks(() => car.dimensions, scenery.ground);
+    scene.add(this.lights.glints.mesh, this.marks.group);
+    this.studio = this.preparePhoto();
+    this.outOfReflections = this.objectsOutOfReflections();
+    this.image.sun = atmosphere.sun;
+    this.image.movers = this.movingObjects();
+    this.lightEverything();
+    this.placeAtStart();
+    this.showCar(false);
+    document.addEventListener("visibilitychange", () => this.sounds.hush(document.hidden), { signal: this.end.signal });
+  }
+
+  /** Sets up the image and prepares every graphics program. */
+  async prepare(timeOfDay: TimeOfDay) {
+    this.configure(this.settings);
+    await this.setTimeOfDay(timeOfDay);
+    this.pass("flyover", false);
+    this.frameDistrict();
+    this.size = new ResizeObserver(() => this.resolution.fit());
+    this.size.observe(this.dashboard.scene);
+    await this.warmUp();
+  }
+
+  /** Starts the session: from the sky, the camera dives into the street. */
+  begin() {
+    document.title = `${this.zone.name} en 3D - ${PROJECT.name}`;
+    this.start();
+    setTimeout(() => {
+      if (!this.stopped && this.mode === "flyover") this.pass("car");
+    }, DELAY_BEFORE_DIVE);
+  }
+
+  private start() {
+    this.lastFrame = performance.now();
+    this.renderer.setAnimationLoop(() => this.loop());
+    this.dashboard.ready();
+  }
+
+  get stopped() {
+    return this.end.signal.aborted;
+  }
+
+  /** Reads again what the player may have chosen on the home page since the district was prepared. */
+  async refresh() {
+    this.car.paint(finishOf(storage.read("finish")));
+    await this.car.become(modelOf(storage.read("car")));
+    const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
+    if (timeOfDay !== this.atmosphere.timeOfDay) await this.setTimeOfDay(timeOfDay);
+    this.configure(readSettings(this.mobile));
+  }
+
+  /** What to find again after the district has been rebuilt. */
+  bookmark(): Bookmark {
+    const { x, z, heading } = this.player;
+    return { mode: this.mode, x, z, heading, bare: this.dashboard.bare, panel: this.panel.element.open };
+  }
+
+  /** Starts exactly where another session stopped. */
+  resume({ mode, x, z, heading, bare, panel }: Bookmark) {
+    const y = this.scenery.ground(x, z);
+    for (const m of [this.cyclist, this.walker, this.driver]) Object.assign(m, { x, z, y, heading });
+    this.showCar(mode === "car");
+    this.pass(mode, false);
+    this.dashboard.bare = bare;
+    if (panel) this.panel.toggle();
+    this.start();
+  }
+
+  /** Switches to the lightest settings, for the next opening. */
+  lighten() {
+    keep(withQuality(this.settings, "low"));
+  }
+
+  stop() {
+    this.end.abort();
+    this.renderer.setAnimationLoop(null);
+    this.studio.destroy();
+    this.size?.disconnect();
+    this.view.orbit.dispose();
+    this.sounds.close();
+    this.image.free();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
+  // What the player can ask for
+
+  pass(mode: Mode, animate = true) {
+    const { cyclist: c, walker: p } = this;
+    const { ground } = this.scenery;
+    const front = this.mode;
+    if (mode === "bike" && front === "tour") c.v = 5;
+    if (this.bikeReturned) {
+      this.bikeReturned = mode === "foot" || mode === "flyover";
+      this.showBike(!this.bikeReturned);
+    }
+    if (mode === "car" && front !== "car") this.takeWheel(this.player);
+    if (front === "car" && mode !== "car") this.leaveWheel();
+    if (mode === "bike" && front === "foot" && Math.hypot(p.x - c.x, p.z - c.z) > 2.5) Object.assign(c, { x: p.x, z: p.z, heading: p.heading, v: 0 });
+    if (mode === "foot" && front !== "foot") {
+      const [x, z] = this.clear(c.x - Math.sin(c.heading) * 0.95, c.z + Math.cos(c.heading) * 0.95);
+      Object.assign(p, { x, z, y: ground(x, z), heading: c.heading, v: 0, h: 0, vh: 0 });
+      c.v = c.h = 0;
+    }
+    if (mode === "tour") {
+      c.chainage = this.circuit.chainage([c.x, c.z]);
+      this.tourStart = this.time;
+    }
+    if (mode === "flyover") this.controls.free();
+    this.view.change(front, mode, front === "foot" ? p : mode === "car" ? this.driver : c, animate);
+    this.mode = mode;
+    this.bike.mount(mode !== "foot");
+    this.pedestrian.group.visible = this.pedestrianShadow.visible = mode === "foot";
+    this.dashboard.mode(mode);
+    this.takeSeat();
+  }
+
+  /** The car arrives in the nearest street, unless it is already waiting nearby. */
+  private takeWheel(d: { x: number; z: number; heading: number }) {
+    const { car, driver: at } = this;
+    this.showBike(false);
+    if (!car.group.visible || Math.hypot(at.x - d.x, at.z - d.z) > 5) {
+      const nearest = this.street([d.x, d.z]);
+      const heading = !nearest ? d.heading : Math.cos(nearest.heading - d.heading) >= 0 ? nearest.heading : nearest.heading + Math.PI;
+      const [x, z] = this.clear(...(nearest?.q ?? ([d.x, d.z] as V2)), 1.1);
+      Object.assign(at, newDriver(), { x, z, heading, y: this.scenery.ground(x, z) });
+    }
+    this.showCar(true);
+    this.dashboard.sound(this.sounds.startMotor(this.car.motor));
+  }
+
+  /** You get out on the left; the car stays parked there. */
+  private leaveWheel() {
+    const { driver: at, cyclist: c } = this;
+    const [x, z] = this.clear(at.x + Math.sin(at.heading) * 1.9, at.z - Math.cos(at.heading) * 1.9);
+    Object.assign(c, { x, z, y: this.scenery.ground(x, z), heading: at.heading, v: 0, steering: 0, h: 0, vh: 0 });
+    at.v = at.drift = at.spin = at.throttle = 0;
+    this.sounds.stopMotor();
+    this.showBike(true);
+  }
+
+  /** Next car of the garage, in the same place. */
+  async switchCar() {
+    if (this.mode !== "car") return;
+    const next = GARAGE[(GARAGE.indexOf(this.car.model) + 1) % GARAGE.length];
+    storage.write("car", next.id);
+    await this.car.become(next);
+    if (this.stopped) return;
+    this.configure(this.settings);
+    this.takeSeat();
+    this.dashboard.announce(next.name);
+  }
+
+  /** From the driver's seat, or from behind the car. */
+  switchView() {
+    if (this.mode !== "car") return;
+    this.inside = !this.inside;
+    storage.write("view", this.inside ? "cockpit" : "outside");
+    this.takeSeat();
+  }
+
+  private takeSeat() {
+    const inside = this.inside && this.mode === "car";
+    this.car.sit(inside, CABIN_LIGHT[this.atmosphere.timeOfDay]);
+    this.view.seat = inside ? this.car.eye : null;
+    this.view.tall = this.car.dimensions.height;
+    this.dashboard.view(this.inside);
+    this.image.cut();
+  }
+
+  private getOnOrOff() {
+    if (this.station()) return this.useStation();
+    const { driver: at, walker: p } = this;
+    const near = this.car.group.visible && Math.hypot(at.x - p.x, at.z - p.z) < 3.2;
+    this.pass(this.mode !== "foot" ? "foot" : near ? "car" : "bike");
+  }
+
+  ringBell() {
+    if (this.mode === "car") this.sounds.horn();
+    else this.sounds.bikeBell();
+  }
+
+  /** Touch pedals. */
+  press(pedal: Pedal, held: boolean) {
+    this.controls.pedals[pedal] = held && this.mode === "car";
+  }
+
+  toggleInterface() {
+    this.dashboard.bare = !this.dashboard.bare;
+    if (!this.dashboard.bare) this.controls.free();
+  }
+
+  openMap() {
+    this.dashboard.bare = false;
+    this.controls.free();
+    this.fullMap.toggle(this.player);
+  }
+
+  openSettings() {
+    this.dashboard.bare = false;
+    this.controls.free();
+    this.panel.toggle();
+  }
+
+  /** Puts the bike in the street nearest to `p`, facing `look` if given. */
+  goTo(requested: V2, look?: { x: number; z: number }) {
+    const { x0, z0, x1, z1 } = this.terrain.limits;
+    const p: V2 = [clamp(requested[0], x0, x1), clamp(requested[1], z0, z1)];
+    const nearest = this.street(p);
+    const [dx, dz] = nearest ? [Math.cos(nearest.heading), Math.sin(nearest.heading)] : [0, 0];
+    const sameDirection = !look || dx * look.x + dz * look.z >= 0;
+    const heading = nearest ? nearest.heading + (sameDirection ? 0 : Math.PI) : look ? Math.atan2(look.z, look.x) : this.player.heading;
+    // On the right side of a street; anywhere else, right there.
+    const right = nearest ? Math.max(0.9, nearest.r.l * 0.25) : 0;
+    const [qx, qz] = nearest?.q ?? p;
+    const [x, z] = this.clear(qx - Math.sin(heading) * right, qz + Math.cos(heading) * right, 0.6);
+    Object.assign(this.cyclist, { x, z, y: this.scenery.ground(x, z), heading, v: 0, steering: 0, h: 0, vh: 0 });
+    this.view.hop();
+    this.image.cut();
+    if (this.mode === "car") {
+      Object.assign(this.driver, newDriver(), { x, z, y: this.cyclist.y, heading });
+      this.view.change("car", "car", this.driver, false);
+      return;
+    }
+    if (this.mode === "foot") this.mode = "bike";
+    this.pass("bike");
+  }
+
+  hop() {
+    const m = this.player;
+    if (m.h <= 0.001 && this.mode !== "car") m.vh = this.mode === "foot" ? 3.6 : 3.1;
+  }
+
+  /** The bottom button is for the bike station, or for switching cars. */
+  bottomButton() {
+    if (this.mode === "car") void this.switchCar();
+    else this.useStation();
+  }
+
+  /** Returns the bike to the station, or takes another one. */
+  useStation() {
+    const nearest = this.station();
+    if (!nearest) return;
+    const { place, name } = nearest;
+    const { cyclist: c, walker: p } = this;
+    const { ground } = this.scenery;
+    const standoff = (d: number): V2 => [place.p[0] - Math.cos(place.heading) * d, place.p[1] - Math.sin(place.heading) * d];
+    const take = this.mode === "foot";
+    const [x, z] = take ? standoff(1.9) : place.p;
+    const heading = take ? place.heading + Math.PI : place.heading;
+    if (!take) this.pass("foot");
+    Object.assign(c, { x, z, y: ground(x, z), heading, v: 0, steering: 0, h: 0, vh: 0 });
+    place.display(!take);
+    this.bikeReturned = true;
+    if (take) {
+      this.pass("bike");
+      this.dashboard.announce("Vélo pris");
+      return;
+    }
+    this.showBike(false);
+    [p.x, p.z] = this.clear(...standoff(1.7));
+    p.heading = place.heading + Math.PI;
+    p.y = ground(p.x, p.z);
+    this.dashboard.announce(`Vélo rendu, station « ${name} »`);
+  }
+
+  nextTimeOfDay() {
+    this.chooseTimeOfDay(next(TIMES_OF_DAY, this.wantedTimeOfDay));
+  }
+
+  // Only what the player chooses is remembered: a district that finishes loading must not undo a choice made meanwhile in the menu.
+  private chooseTimeOfDay(timeOfDay: TimeOfDay) {
+    storage.write("timeOfDay", timeOfDay);
+    void this.setTimeOfDay(timeOfDay);
+  }
+  private choose(settings: Settings) {
+    keep(settings);
+    this.configure(settings);
+  }
+
+  /** Changes the time of day. The sky loads first; if another time was asked for meanwhile, only the last one counts. */
+  async setTimeOfDay(timeOfDay: TimeOfDay) {
+    this.wantedTimeOfDay = timeOfDay;
+    this.dashboard.timeOfDay(nameOf(TIMES_OF_DAY, timeOfDay), timeOfDay === "night");
+    await this.atmosphere.prepare(timeOfDay).catch(() => this.dashboard.announce("Ciel indisponible : vérifie ta connexion"));
+    if (this.wantedTimeOfDay !== timeOfDay || this.end.signal.aborted) return;
+    this.atmosphere.configure(timeOfDay);
+    this.scenery.surroundings?.sky(timeOfDay);
+    this.car.sit(this.view.seat !== null, CABIN_LIGHT[timeOfDay]);
+    sunDir.value.copy(this.atmosphere.dir);
+    this.scenery.horizon.material.color.set(shared.night.value > 0.5 ? HORIZON.night : HORIZON.day);
+    this.panel.show(this.settings, timeOfDay);
+  }
+
+  configure(settings: Settings) {
+    const { textures } = this.settings;
+    this.settings = settings;
+    if (settings.textures !== textures) {
+      this.dashboard.announce("Textures en cours de chargement");
+      void loadMaterialMaps(settings.textures === "lite").then(() => this.dashboard.announce("Textures prêtes"));
+    }
+    const motor = settings.motor === "own" ? this.car.model.motor : settings.motor;
+    if (motor !== this.car.motor && this.mode === "car" && this.sounds.active) this.sounds.startMotor(motor);
+    this.car.motor = motor;
+    this.resolution.configure(settings);
+    this.sounds.setVolume(settings.volume);
+    this.dashboard.placeVolume(settings.volume);
+    this.controls.sensitivity = settings.look;
+    if (!settings.reflections) this.probe?.forget();
+    this.panel.show(settings, this.atmosphere.timeOfDay);
+    this.showMeasure();
+  }
+
+  private showMeasure() {
+    this.panel.ips(this.resolution.ips);
+    this.dashboard.measure(this.settings.counter ? this.resolution.ips : 0);
+  }
+
+  /** From the top slider: only the volume changes, the image does not move. */
+  configureSound(volume: number) {
+    this.settings = { ...this.settings, volume };
+    keep(this.settings);
+    this.sounds.setVolume(volume);
+    this.panel.show(this.settings, this.atmosphere.timeOfDay);
+  }
+
+  toggleSound() {
+    this.dashboard.sound(this.sounds.toggle());
+  }
+
+  /** Freezes the scene and builds a clean image, exposure after exposure. */
+  photography() {
+    if (this.image.direct || this.view.flying) return;
+    this.dashboard.bare = false;
+    if (this.studio.active) {
+      this.studio.leave();
+      this.view.orbit.enabled = this.mode === "flyover";
+      return;
+    }
+    this.view.orbit.enabled = false;
+    this.studio.enter();
+  }
+
+  // The loop
+
+  private loop() {
+    if (this.paused) return;
+    const instant = performance.now();
+    if (instant - this.lastFrame < this.resolution.interval - 1.5) return;
+    if (this.studio.active) {
+      this.studio.pose();
+      this.lastFrame = instant;
+      this.resolution.forget();
+      return;
+    }
+    if (instant - this.lastFrame > PAUSE_MS) {
+      this.lastFrame = instant;
+      this.resolution.forget();
+    }
+    const duration = instant - this.lastFrame;
+    this.lastFrame = instant;
+    this.advance(Math.min(MAX_STEP, duration / 1000));
+    this.draw();
+    this.rescue.monitor();
+    this.resolution.measure(duration);
+    if (instant - this.lastDashboard < DASHBOARD_REFRESH_MS) return;
+    this.lastDashboard = instant;
+    if (this.mode !== "flyover") this.show();
+    this.listening();
+  }
+
+  /** Lets `dt` seconds go by in the city. */
+  advance(dt: number) {
+    const { cyclist: c, walker: p, mode } = this;
+    const { city, tram, street, walls } = this.scenery;
+    this.lastStep = dt;
+    this.time += dt;
+    walls.y = city.localFrame.y = this.player.y || 99;
+    let pedal = c.v > 0.5;
+    if (mode === "bike") pedal = ride(c, this.controls.read(), dt, this.terrain);
+    else if (mode === "tour") followCircuit(c, this.circuit, dt, this.time, this.terrain);
+    else c.v = 0;
+    if (mode === "car") this.rollOn(dt);
+    this.marks.animate(mode === "car" ? this.driver : null, dt);
+    if (mode === "foot") walk(p, this.controls.read(), dt, this.terrain, this.view.yaw);
+    fall(c, dt);
+    fall(p, dt);
+    this.placeBike(dt, pedal);
+    if (mode === "foot") this.placePedestrian(dt);
+
+    const { x, z } = this.player;
+    tram.advance(dt, [x, z]);
+    this.traffic.advance(dt, this.time, [x, z], this.camera.position);
+    const { target } = this.view.orbit;
+    this.crowd.animate(dt, mode === "flyover" ? [target.x, target.z] : [x, z], [x, z], this.camera.position, this.frustum);
+    this.traffic.display(this.camera.position, mode === "flyover" || this.view.seat !== null);
+    this.view.advance(dt, mode, this.player, this.time, this.tourStart);
+    street.animate(this.time, shared.night.value);
+    this.atmosphere.animate(this.time, this.camera.position);
+  }
+
+  private rollOn(dt: number) {
+    const { driver: a, car, carShadow } = this;
+    const { ground } = this.scenery;
+    const { front, rear, track } = car.dimensions;
+    const pedestrians = this.crowd.walkers.filter((m) => m.human.group.visible).map((m) => m.human.group.position);
+    driver(a, this.controls.read(), dt, this.terrain, pedestrians, car.handling);
+    const [dx, dz] = [Math.cos(a.heading), Math.sin(a.heading)];
+    const [ahead, behind] = [ground(a.x + dx * front, a.z + dz * front), ground(a.x + dx * rear, a.z + dz * rear)];
+    const [left, right] = [ground(a.x + dz * track, a.z - dx * track), ground(a.x - dz * track, a.z + dx * track)];
+    a.y += ((ahead + behind) / 2 - a.y) * (a.y ? Math.min(1, dt * 14) : 1);
+    a.slope += (Math.atan2(ahead - behind, front - rear) - a.slope) * Math.min(1, dt * 10);
+    const camber = Math.atan2(left - right, track * 2);
+    car.group.position.set(a.x, a.y, a.z);
+    car.group.rotation.set(car.group.rotation.x + (camber - car.group.rotation.x) * Math.min(1, dt * 10), -a.heading, a.slope);
+    car.animate(a.v * dt, a.steering, a.bodyRoll, a.pitch, a.brake);
+    carShadow.position.set(a.x, a.y + 0.025, a.z);
+    carShadow.rotation.set(0, -a.heading, a.slope, "YZX");
+    this.sounds.updateMotor({ speed: a.v, rpm: a.rpm, gear: a.gear, throttle: a.throttle, brake: a.brake, slide: Math.max(...a.slip) });
+  }
+
+  draw() {
+    const { camera, atmosphere, bike, car, ahead } = this;
+    const { city, wood, carpet, street } = this.scenery;
+    const { position } = camera;
+    const height = position.y - this.scenery.ground(position.x, position.z);
+
+    const carrier = car.group.visible && !bike.group.visible ? car : bike;
+    carrier.group.updateWorldMatrix(true, true);
+    const headlight = shared.beamP.value.setFromMatrixPosition(carrier.headlight.matrixWorld);
+    shared.beamD.value.setFromMatrixPosition(carrier.aim.matrixWorld).sub(headlight).normalize();
+    shared.beamF.value = shared.night.value > 0.5 && carrier.group.visible ? (carrier === car ? 2200 : 60) : 0;
+
+    const range = atmosphere.range(clamp(120 + (height - 9) * 11, 120, 950));
+    camera.getWorldDirection(ahead);
+    const stride = (this.mobile ? 3.5 : 5.5) / (Math.hypot(ahead.x, ahead.z) || 1);
+    carpet.follow(position.x + ahead.x * stride, position.z + ahead.z * stride, height);
+    wood.watch(camera, position, range);
+    city.shadows(position);
+    atmosphere.shadows.prepare(camera);
+    this.lights.animate(this.time, position);
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    street.watch(position, this.frustum.setFromProjectionMatrix(this.projection));
+    this.image.render(atmosphere.air, this.lastStep);
+
+    if (!this.probe || !this.settings.reflections) return;
+    const phase = this.studio.active ? 0 : ++this.turn & 1;
+    this.probe.render(this.renderer, this.scene, position, this.outOfReflections, phase, this.scenery.ground(position.x, position.z));
+  }
+
+  /** Updates the mini-map, the speed, the street and the places. */
+  show() {
+    const { x, z, heading } = this.player;
+    const { dashboard } = this;
+    const street = this.places.street([x, z]);
+    dashboard.rollOn(this.mode === "car" ? this.driver.v : this.cyclist.v, this.mode === "car", street);
+    const station = this.station();
+    if (this.mode === "car") dashboard.spot("Changer de voiture", "G");
+    else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), "E");
+    dashboard.pass(this.places.here([x, z]));
+    const tramsets = this.scenery.tram.tramsets.filter((r) => r.modules[2].visible).map((r) => r.modules[2].position);
+    this.map.draw(x, z, heading, [
+      ...tramsets.map((p): [number, number, string] => [p.x, p.z, "#8f8821"]),
+      ...this.traffic.cars.map(({ object: { position: p } }): [number, number, string] => [p.x, p.z, "#5b646b"]),
+    ]);
+    if (!this.view.seat) return;
+    const { v, throttle, brake } = this.driver;
+    this.car.instruments.show({ speed: v, effort: throttle - brake, moving: Math.abs(v) > 0.3 || throttle > 0, street, map: dashboard.map });
+  }
+
+  // Details
+
+  get player() {
+    if (this.mode === "car") return this.driver;
+    return this.mode === "foot" ? this.walker : this.cyclist;
+  }
+
+  private station() {
+    if (this.mode === "flyover" || this.mode === "car" || Math.abs(this.cyclist.v) >= 6) return null;
+    return this.stations.nearest([this.player.x, this.player.z], this.mode === "foot");
+  }
+
+  private showCar(yes: boolean) {
+    this.car.group.visible = this.carShadow.visible = yes;
+  }
+
+  private showBike(yes: boolean) {
+    this.bike.group.visible = this.bikeShadow.visible = yes;
+  }
+
+  /** Closest free point, away from walls. */
+  /** Nearest carriageway, unless it is too far to be the street the player means. */
+  private street(p: V2) {
+    const nearest = closest(
+      p,
+      streets(this.zone).filter((r) => r.road),
+    );
+    return Math.hypot(nearest.q[0] - p[0], nearest.q[1] - p[1]) < STREET_REACH ? nearest : null;
+  }
+
+  private clear(x: number, z: number, radius = 0.5): V2 {
+    const p = this.scenery.walls.pushOut({ x, z }, radius);
+    return [x + p.x, z + p.z];
+  }
+
+  private obstructed(x: number, y: number, z: number) {
+    const car = this.traffic.cars.some(({ object: { position: p } }) => Math.hypot(p.x - x, p.z - z) < 3.4);
+    return car || this.scenery.leafy(x, y, z);
+  }
+
+  private placeBike(dt: number, pedal: boolean) {
+    const c = this.cyclist;
+    const { ground } = this.scenery;
+    const [dx, dz] = [Math.cos(c.heading), Math.sin(c.heading)];
+    const front = ground(c.x + dx * 0.57, c.z + dz * 0.57);
+    const rear = ground(c.x - dx * 0.52, c.z - dz * 0.52);
+    c.y += ((front + rear) / 2 - c.y) * (c.y ? Math.min(1, dt * 12) : 1);
+    c.pitch += (Math.atan2(front - rear, WHEELBASE) - c.pitch) * Math.min(1, dt * 8);
+    // During a wheelie, the bike pivots around the rear axle.
+    const standoff = (1 - Math.cos(c.wheelie)) * 0.52;
+    const { group } = this.bike;
+    group.position.set(c.x - dx * standoff, c.y + c.h + Math.sin(c.wheelie) * 0.52, c.z - dz * standoff);
+    group.rotation.set(0, -c.heading, c.pitch + c.wheelie + c.vh * 0.035);
+    const onKickstand = this.mode === "foot";
+    const tilted = onKickstand ? -0.16 : clamp(lean(c.v, c.steering), -0.5, 0.5);
+    this.bike.animate(c.v, onKickstand ? 0.35 : c.steering, tilted, dt, pedal);
+    this.bikeShadow.position.set(c.x, c.y + 0.03, c.z);
+    this.bikeShadow.rotation.y = -c.heading;
+  }
+
+  private placePedestrian(dt: number) {
+    const p = this.walker;
+    p.y += (this.scenery.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
+    this.pedestrian.place(p, dt);
+    if (this.pedestrian.stepped() && p.h <= 0 && p.v > 0.4) this.sounds.step(p.v);
+    this.pedestrianShadow.position.set(p.x, p.y + 0.03, p.z);
+  }
+
+  /** In aerial view, a click puts the bike in the nearest street, facing the direction of the look. */
+  private dropInStreet(screenX: number, screenY: number) {
+    if (this.view.flying) return;
+    const { ground } = this.scenery;
+    const { limits } = this.terrain;
+    const radius = new THREE.Vector3(screenX, screenY, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    if (radius.y > -0.03) return;
+    const p = this.camera.position.clone();
+    for (let k = 0; k < 900 && p.y > ground(p.x, p.z); k++) p.addScaledVector(radius, 0.8);
+    if (p.x < limits.x0 || p.x > limits.x1 || p.z < limits.z0 || p.z > limits.z1) return;
+    this.goTo([p.x, p.z], radius);
+  }
+
+  /** Overview, from the sky. */
+  private frameDistrict() {
+    const { x0, z0, x1, z1 } = this.zone.frame;
+    const center = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    center.y = this.scenery.ground(center.x, center.z) + 6;
+    this.view.hover(center, new THREE.Vector3(-128, 47, 108));
+  }
+
+  private placeAtStart() {
+    const c = this.cyclist;
+    if (this.circuit.length) {
+      const { x, z, heading } = this.circuit.en(c.chainage);
+      Object.assign(c, { x, z, heading });
+      return;
+    }
+    const { x0, z0, x1, z1 } = this.zone.frame;
+    Object.assign(c, { x: (x0 + x1) / 2, z: (z0 + z1) / 2 });
+  }
+
+  /** Sounds of the moment: traffic and tram, louder when close and on the right side. */
+  private listening() {
+    if (!this.sounds.active) return;
+    const inFlyover = this.mode === "flyover";
+    const { position, quaternion } = this.camera;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(quaternion);
+    const altitude = inFlyover ? position.y - this.scenery.ground(position.x, position.z) : 0;
+    const hear = ({ x, z }: { x: number; z: number }) => {
+      const [dx, dz] = [x - position.x, z - position.z];
+      const d = Math.hypot(dx, dz, altitude);
+      return { d, side: (dx * right.x + dz * right.z) / Math.max(4, d) };
+    };
+    let tram = { d: 999, v: 0, side: 0 };
+    for (const tramset of this.scenery.tram.tramsets) {
+      for (const m of tramset.modules) {
+        const sound = hear(m.position);
+        if (m.visible && sound.d < tram.d) tram = { ...sound, v: tramset.v };
+      }
+    }
+    this.sounds.follow({
+      speed: this.mode === "foot" || inFlyover ? 0 : this.player.v,
+      night: shared.night.value,
+      rain: shared.wet.value,
+      flyover: inFlyover,
+      cars: this.traffic.cars.map((v) => ({ ...hear(v.object.position), v: v.v })),
+      tram,
+    });
+  }
+
+  private preparePhoto() {
+    const { image, resolution, camera, ahead } = { ...this, image: this.image, resolution: this.resolution };
+    let level = image.level;
+    return new PhotoMode(
+      {
+        frame: this.dashboard.scene,
+        canvas: this.dashboard.canvas,
+        renderer: this.renderer,
+        camera,
+        image,
+        sun: this.atmosphere.sun,
+        dir: this.atmosphere.dir,
+        mobile: this.mobile,
+        draw: () => this.draw(),
+        name: () => `lafrance3d-${this.zone.id.split("/").slice(1).join("-")}-${this.atmosphere.timeOfDay}`,
+        subject: () => {
+          if (this.mode === "flyover") return null;
+          const { x, y, z } = this.player;
+          camera.getWorldDirection(ahead);
+          return Math.max(1, ahead.dot(new THREE.Vector3(x, y + 1, z).sub(camera.position)));
+        },
+        fineness: (pixels) => {
+          this.atmosphere.shadows.whole = pixels !== null;
+          if (pixels === null) {
+            image.level = level;
+            resolution.configure(this.settings);
+            return;
+          }
+          level = image.level;
+          image.level = { occ: true, taa: true, msaa: 0, effects: true };
+          resolution.force(pixels);
+        },
+      },
+      () => this.photography(),
+    );
+  }
+
+  /** Objects left out of distant reflections: they move, or would cost too much. */
+  private objectsOutOfReflections() {
+    const { wood, carpet, tram, street, horizon } = this.scenery;
+    const { skyDome, rain } = this.atmosphere;
+    return [
+      this.lights.glints.mesh,
+      this.marks.group,
+      skyDome,
+      rain,
+      horizon,
+      this.bikeShadow,
+      this.carShadow,
+      this.pedestrianShadow,
+      this.car.group,
+      this.bike.group,
+      this.pedestrian.group,
+      carpet.group,
+      ...wood.fineness,
+      tram.group,
+      street.group,
+      ...this.traffic.cars.flatMap((v) => [v.object, v.shadow]),
+      ...this.traffic.cyclists.flatMap((c) => [c.bike.group, c.shadow]),
+      ...this.crowd.walkers.flatMap((m) => [m.human.group, m.shadow]),
+      ...this.crowd.frozen.map((f) => f.frozen.mesh),
+    ];
+  }
+
+  /** Boxes of everything that moves: they give the speed of each pixel, for motion blur. */
+  private movingObjects(): Box[] {
+    const box = (o: THREE.Object3D, L: number, H: number, l: number): Box => ({
+      o,
+      c: new THREE.Vector3(0, H / 2, 0),
+      h: new THREE.Vector3(L / 2 + 0.12, H / 2 + 0.12, l / 2 + 0.12),
+    });
+    return [
+      box(this.bike.group, 2, 2, 0.8),
+      box(this.car.group, 4.9, 1.6, 2.2),
+      box(this.pedestrian.group, 1.2, 2, 1.2),
+      ...this.traffic.cars.map((v) => box(v.object, v.model.design.dimensions.length, 2.4, 2.1)),
+      ...this.traffic.cyclists.map((c) => box(c.bike.group, 2, 2, 0.8)),
+      ...this.scenery.tram.tramsets.flatMap((r) => r.modules.map((m, i) => box(m, MODULES[i] + 0.5, 4.2, 2.7))),
+      ...this.crowd.walkers.map((m) => box(m.human.group, 1.2, 2, 1.2)),
+    ];
+  }
+
+  /** No surface is special: everything receives the same lighting. Distant objects have their own, computed beforehand. */
+  private lightEverything() {
+    const distant = new Set<THREE.Object3D>();
+    this.scenery.surroundings?.group.traverse((o) => distant.add(o));
+    this.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || distant.has(o)) return;
+      for (const m of [o.material].flat() as THREE.Material[]) {
+        if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+        applyLighting(m);
+        o.receiveShadow = true;
+      }
+    });
+  }
+
+  /** A first dry run, without culling anything: programs compiled, meshes and textures in memory, so no hiccup later. */
+  private async warmUp() {
+    const discarded: THREE.Object3D[] = [];
+    const caches: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (o.frustumCulled) discarded.push(o);
+      if (!o.visible) caches.push(o);
+    });
+    for (const o of discarded) o.frustumCulled = false;
+    for (const o of caches) o.visible = true;
+    await this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+    // Sun shadows on one side, rain and lamps on the other: without this rehearsal, changing the time of day would freeze the image for several seconds.
+    const timeOfDay = this.atmosphere.timeOfDay;
+    for (const m of ["golden", "night", timeOfDay] as const) {
+      this.atmosphere.configure(m);
+      this.advance(0.016);
+      this.draw();
+    }
+    for (const o of caches) o.visible = false;
+    for (const o of discarded) o.frustumCulled = true;
+    this.image.cut();
+    this.probe?.forget();
+  }
+}

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.webp binary
+*.woff2 binary
+package-lock.json linguist-generated=true
+public/zones/** linguist-generated=true
+public/models/** linguist-generated=true

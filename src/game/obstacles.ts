@@ -1,0 +1,136 @@
+import type { Zone } from "../data/zone.ts";
+import type { V2 } from "../shared/coordinates.ts";
+
+/** Walls and banks as segments, stored in 8 m cells. */
+export class Obstacles {
+  private cells = new Map<string, number[]>();
+  private s: number[][] =
+    []; /** Altitude of whoever moves: above `threshold`, the deck carries and its guard rails stop; below, one passes underneath. */
+  y = 99;
+  private threshold = -99;
+  constructor(panels: number[][], zone: Zone, quays: number[][] | null = null) {
+    for (const p of panels) this.add(p[1] / 100, p[2] / 100, p[3] / 100, p[4] / 100);
+    if (quays) for (const q of quays) this.add(q[0], q[1], q[2], q[3]);
+    else for (const poly of zone.water.flat()) for (const an of poly) for (let i = 1; i < an.length; i++) this.add(...an[i - 1], ...an[i]);
+  }
+  /** Walls and fences added afterwards, in scene coordinates. */
+  addWalls(l: [V2, V2][]) {
+    for (const [a, b] of l) this.add(a[0], a[1], b[0], b[1]);
+  }
+  /** Opens a passage: every wall is cut inside a convex quad (deck of a footbridge). */
+  open(poly: V2[], threshold: number, roofEdges: [V2, V2][]) {
+    this.threshold = threshold;
+    const direction =
+      poly.reduce((t, p, i) => {
+        const q = poly[(i + 1) % poly.length];
+        return t + p[0] * q[1] - q[0] * p[1];
+      }, 0) > 0
+        ? 1
+        : -1;
+    const n = this.s.length;
+    for (let k = 0; k < n; k++) {
+      const [a, b, c, d] = this.s[k];
+      let t0 = 0;
+      let t1 = 1;
+      for (let i = 0; i < poly.length && t0 < t1; i++) {
+        const p = poly[i];
+        const q = poly[(i + 1) % poly.length];
+        const f = (x: number, y: number) => ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) * direction;
+        const u = f(a, b);
+        const v = f(c, d);
+        if (u < 0 && v < 0) t1 = -1;
+        else if (u < 0) t0 = Math.max(t0, u / (u - v));
+        else if (v < 0) t1 = Math.min(t1, u / (u - v));
+      }
+      if (t1 <= t0) continue;
+      const P = (t: number): V2 => [a + (c - a) * t, b + (d - b) * t];
+      this.s[k] = [1e6, 1e6, 1e6, 1e6];
+      if (t0 > 0.001) this.add(a, b, ...P(t0));
+      if (t1 < 0.999) this.add(...P(t1), c, d);
+      this.add(...P(t0), ...P(t1), -1);
+    }
+    for (const [a, b] of roofEdges) this.add(a[0], a[1], b[0], b[1], 1);
+  }
+  private discs = new Map<string, [number, number, number][]>();
+  /** Round obstacles (trunks, posts, parked cars): [x, z, radius]. */
+  addDiscs(l: [number, number, number][]) {
+    for (const q of l)
+      for (let x = Math.floor((q[0] - q[2] - 1) / 8); x <= Math.floor((q[0] + q[2] + 1) / 8); x++)
+        for (let y = Math.floor((q[1] - q[2] - 1) / 8); y <= Math.floor((q[1] + q[2] + 1) / 8); y++) {
+          const k = `${x},${y}`;
+          (this.discs.get(k) ?? this.discs.set(k, []).get(k)!).push(q);
+        }
+  }
+  private add(a: number, b: number, c: number, d: number, level = 0) {
+    const k = this.s.push([a, b, c, d, level]) - 1;
+    for (let x = Math.floor(Math.min(a, c) / 8); x <= Math.floor(Math.max(a, c) / 8); x++)
+      for (let y = Math.floor(Math.min(b, d) / 8); y <= Math.floor(Math.max(b, d) / 8); y++) {
+        const q = `${x},${y}`;
+        (this.cells.get(q) ?? this.cells.set(q, []).get(q)!).push(k);
+      }
+  }
+  private *near(x0: number, y0: number, x1: number, y1: number) {
+    const seen = new Set<number>();
+    for (let x = Math.floor(x0 / 8); x <= Math.floor(x1 / 8); x++)
+      for (let y = Math.floor(y0 / 8); y <= Math.floor(y1 / 8); y++)
+        for (const k of this.cells.get(`${x},${y}`) ?? [])
+          if (!seen.has(k)) {
+            seen.add(k);
+            const n = this.s[k][4];
+            if (n && n > 0 !== this.y > this.threshold) continue;
+            yield this.s[k];
+          }
+  }
+  /** Pushes a disc out of walls. Returns the applied correction. */
+  pushOut(p: { x: number; z: number }, r: number): { x: number; z: number; hit: boolean } {
+    let dx = 0;
+    let dz = 0;
+    let hit = false;
+    for (let t = 0; t < 3; t++)
+      for (const [a, b, c, d] of this.near(p.x + dx - r, p.z + dz - r, p.x + dx + r, p.z + dz + r)) {
+        const ex = c - a;
+        const ey = d - b;
+        const l2 = ex * ex + ey * ey || 1;
+        const u = Math.max(0, Math.min(1, ((p.x + dx - a) * ex + (p.z + dz - b) * ey) / l2));
+        const nx = p.x + dx - a - u * ex;
+        const ny = p.z + dz - b - u * ey;
+        const l = Math.hypot(nx, ny);
+        if (l < r) {
+          const f = l > 1e-4 ? (r - l) / l : 0;
+          dx += nx * f;
+          dz += ny * f;
+          hit = true;
+        }
+      }
+    for (const [a, b, c] of this.discs.get(`${Math.floor(p.x / 8)},${Math.floor(p.z / 8)}`) ?? []) {
+      const nx = p.x + dx - a;
+      const ny = p.z + dz - b;
+      const l = Math.hypot(nx, ny);
+      if (l < c + r && l > 1e-4) {
+        dx += (nx / l) * (c + r - l);
+        dz += (ny / l) * (c + r - l);
+        hit = true;
+      }
+    }
+    return { x: dx, z: dz, hit };
+  }
+  /** Fraction of the path a -> b covered before the first wall (1 if none). */
+  distance(a: V2, b: V2) {
+    let m = 1;
+    const rx = b[0] - a[0];
+    const ry = b[1] - a[1];
+    for (const [x, y, c, d] of this.near(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) {
+      const sx = c - x;
+      const sy = d - y;
+      const k = rx * sy - ry * sx;
+      if (Math.abs(k) < 1e-9) continue;
+      const t = ((x - a[0]) * sy - (y - a[1]) * sx) / k;
+      const u = ((x - a[0]) * ry - (y - a[1]) * rx) / k;
+      if (t > 0 && t < m && u >= 0 && u <= 1) m = t;
+    }
+    return m;
+  }
+  isFree(a: V2, b: V2) {
+    return this.distance(a, b) === 1;
+  }
+}

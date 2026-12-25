@@ -1,0 +1,173 @@
+import type { Frame, V2 } from "../shared/coordinates.ts";
+import { clamp, wrapAngle } from "../shared/geometry.ts";
+import type { Itinerary } from "./itinerary.ts";
+import type { Obstacles } from "./obstacles.ts";
+import { type Cyclist, GRAVITY, type Mobile, WHEELBASE } from "./state.ts";
+
+/** What the player asks for, whatever the device. */
+export interface Command {
+  /** From 0 to 1. */
+  advance: number;
+  brake: number;
+  /** -1 to the left, 1 to the right. */
+  turn: number;
+  fast: boolean;
+  wheelie: boolean;
+  handbrake: boolean;
+  /** Aerial view: turns around the aimed point, -1 to the left, 1 to the right. */
+  pivot: number;
+  /** The thumb is on the touch stick. */
+  touch: boolean;
+}
+/** Space taken by a moving object: [x, z, radius]. */
+export type Circle = [number, number, number];
+export interface Terrain {
+  ground: (x: number, z: number) => number;
+  walls: Obstacles;
+  /** Cars, bikes and trams of the moment. */
+  movers: () => Iterable<Circle>;
+  /** The player does not leave this rectangle. */
+  limits: Frame;
+}
+
+/** Pushes a disc out of walls and vehicles. */
+export function push({ walls, movers }: Terrain, p: { x: number; z: number }, radius: number) {
+  const wall = walls.pushOut(p, radius);
+  let { x, z, hit } = wall;
+  for (const [cx, cz, r] of movers()) {
+    const nx = p.x + x - cx;
+    const nz = p.z + z - cz;
+    const l = Math.hypot(nx, nz);
+    if (l >= r + radius || l <= 1e-4) continue;
+    x += (nx / l) * (r + radius - l);
+    z += (nz / l) * (r + radius - l);
+    hit = true;
+  }
+  return { x, z, hit };
+}
+
+function keepInside(p: { x: number; z: number }, { x0, z0, x1, z1 }: Frame) {
+  p.x = clamp(p.x, x0, x1);
+  p.z = clamp(p.z, z0, z1);
+}
+
+/** Free ride on the bike. Returns true if the cyclist is pedaling. */
+export function ride(c: Cyclist, k: Command, dt: number, terrain: Terrain) {
+  const { ground, walls, limits } = terrain;
+  const before: V2 = [c.x, c.z];
+  // An electric bike pushed hard: 32 km/h at ease, 54 km/h when standing on the pedals.
+  const vmax = k.fast ? 15 : 9;
+  const dx = Math.cos(c.heading) * 1.2;
+  const dz = Math.sin(c.heading) * 1.2;
+  const slope = (ground(c.x + dx, c.z + dz) - ground(c.x - dx, c.z - dz)) / 2.4;
+
+  const legPower = k.advance * (c.v < vmax ? (k.fast ? 5.2 : 3.6) : 0);
+  const braking = k.brake * (c.v > 0.1 ? 7.5 : 1.6);
+  const friction = Math.sign(c.v) * (0.25 + c.v * c.v * 0.018);
+  const side = Math.abs(c.v) > 0.3 ? clamp(slope, -0.15, 0.15) * 6 : 0;
+  c.v += (legPower - braking - friction - side) * dt;
+  const coasting = !k.advance && !k.brake && Math.abs(c.v) < 0.12;
+  c.v = coasting ? 0 : clamp(c.v, -1.4, 15.5);
+
+  const maxSteering = clamp(0.62 / (1 + c.v * c.v * 0.045), 0.09, 0.62);
+  c.steering += (k.turn * maxSteering - c.steering) * Math.min(1, dt * 6);
+  c.heading += ((c.v * Math.tan(c.steering)) / WHEELBASE) * dt;
+  c.x += Math.cos(c.heading) * c.v * dt;
+  c.z += Math.sin(c.heading) * c.v * dt;
+  c.wheelie += ((k.wheelie && c.v > 1.5 ? 0.62 : 0) - c.wheelie) * Math.min(1, dt * 5);
+
+  // Three discs cover the bike: front wheel, crankset, rear wheel.
+  for (const d of [0.62, 0.06, -0.5]) {
+    const p = push(terrain, { x: c.x + Math.cos(c.heading) * d, z: c.z + Math.sin(c.heading) * d }, 0.36);
+    if (!p.hit) continue;
+    c.x += p.x;
+    c.z += p.z;
+    const headOn = Math.abs(p.x * Math.cos(c.heading) + p.z * Math.sin(c.heading)) / (Math.hypot(p.x, p.z) || 1);
+    c.v *= 1 - Math.min(0.9, headOn) * Math.min(1, dt * 14);
+  }
+  keepInside(c, limits);
+  if (!walls.isFree(before, [c.x, c.z])) {
+    [c.x, c.z] = before;
+    c.v *= 0.3;
+  }
+  return k.advance > 0.05;
+}
+
+/** On foot, in meters per second: a brisk walk, and a sprint. */
+const PACE = { walk: 2, run: 6.6 };
+
+/** On foot, keys go in the direction of the look (`yaw`): the character turns toward where they walk. */
+export function walk(p: Mobile, k: Command, dt: number, terrain: Terrain, yaw: number) {
+  const ahead = k.advance - k.brake;
+  const force = Math.min(1, Math.hypot(ahead, k.turn));
+  const moves = force > 0.1;
+  const aim = moves ? (k.fast ? PACE.run : PACE.walk) * force : 0;
+  // One step to walk, a few to sprint, and heels that brake.
+  p.v += clamp(aim - p.v, -13 * dt, (p.v < PACE.walk ? 8 : 5.5) * dt);
+  const nimble = 11 - (5 * p.v) / PACE.run;
+  if (moves) p.heading += wrapAngle(yaw + Math.atan2(k.turn, ahead) - p.heading) * Math.min(1, dt * nimble);
+  p.x += Math.cos(p.heading) * p.v * dt;
+  p.z += Math.sin(p.heading) * p.v * dt;
+  const gap = push(terrain, p, 0.3);
+  p.x += gap.x;
+  p.z += gap.z;
+  keepInside(p, terrain.limits);
+}
+
+/** Guided tour: the bike follows the circuit, slows down in bends, stops behind an obstacle then goes around it. */
+export function followCircuit(c: Cyclist, circuit: Itinerary, dt: number, time: number, terrain: Terrain) {
+  const bend = Math.abs(wrapAngle(circuit.en(c.chainage + 5).heading - circuit.en(c.chainage).heading));
+  let aim = clamp(6.2 - bend * 4.2, 2.4, 6.2);
+  for (const [x, z, r] of terrain.movers()) {
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const ahead = dx * Math.cos(c.heading) + dz * Math.sin(c.heading);
+    const lateral = -dx * Math.sin(c.heading) + dz * Math.cos(c.heading);
+    if (ahead <= 0.4 || ahead >= 7 || Math.abs(lateral) >= r + (c.detour > time ? 0.2 : 0.35)) continue;
+    aim = Math.min(aim, Math.max(0, (ahead - 2.6) * 1.1));
+    if (c.detour < time) c.side = lateral > 0.25 ? -1 : 1;
+  }
+  if (aim >= 0.4) c.blocked = 0;
+  else {
+    c.blocked += dt;
+    if (c.blocked > 2.5 && c.detour < time) c.detour = time + 6;
+  }
+  const overtaking = c.detour > time;
+  if (overtaking) aim = Math.max(aim, 1.4);
+
+  c.gap += ((overtaking ? 1.9 * c.side : 0) - c.gap) * Math.min(1, dt * 1.6);
+  c.v += (aim - c.v) * Math.min(1, dt * (aim < c.v ? 3 : 1.2));
+  c.chainage += c.v * dt;
+  if (c.chainage > circuit.length - 8) c.chainage = 2;
+
+  const p = circuit.en(c.chainage);
+  p.x -= Math.sin(p.heading) * c.gap;
+  p.z += Math.cos(p.heading) * c.gap;
+  const wall = terrain.walls.pushOut(p, 0.5);
+  p.x += wall.x;
+  p.z += wall.z;
+  const k = Math.min(1, dt * 3.5);
+  c.x += (p.x - c.x) * k + Math.cos(p.heading) * c.v * dt * (1 - k);
+  c.z += (p.z - c.z) * k + Math.sin(p.heading) * c.v * dt * (1 - k);
+  const steering = clamp(wrapAngle(circuit.en(c.chainage + 1.5).heading - p.heading) * 0.7, -0.5, 0.5);
+  c.steering += (steering - c.steering) * Math.min(1, dt * 4);
+  c.heading += wrapAngle(p.heading - c.heading) * Math.min(1, dt * 6);
+  c.wheelie *= Math.exp(-dt * 5);
+
+  for (const [x, z, r] of terrain.movers()) {
+    const dx = c.x - x;
+    const dz = c.z - z;
+    const l = Math.hypot(dx, dz);
+    const overlap = r + 0.5 - l;
+    if (overlap <= 0 || l <= 1e-3) continue;
+    c.x += (dx / l) * overlap * Math.min(1, dt * 12);
+    c.z += (dz / l) * overlap * Math.min(1, dt * 12);
+  }
+}
+
+export function fall(m: Mobile, dt: number) {
+  if (!m.vh && m.h <= 0) return;
+  m.vh -= GRAVITY * dt;
+  m.h += m.vh * dt;
+  if (m.h <= 0) m.h = m.vh = 0;
+}

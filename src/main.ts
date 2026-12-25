@@ -1,0 +1,147 @@
+import { type Entry, loadIndex, loadZone } from "./data/zone.ts";
+import type { Bookmark, Session } from "./game/session.ts";
+import { Home } from "./home/home.ts";
+import { Curtain } from "./ui/curtain.ts";
+
+const page = document.querySelector<HTMLElement>("#home")!;
+const game = document.querySelector<HTMLElement>("#game")!;
+const TITLE = document.title;
+
+/** District being loaded or open. */
+let preparation: { id: string; session: Promise<Session>; abandoned: boolean } | null = null;
+let home: Home | null = null;
+let close = () => {};
+let curtain: Curtain | null = null;
+/** Open session, if there is one. */
+let current: Session | null = null;
+
+/** Downloads and builds a district behind the home page. Only once, even if asked again. */
+function prepare(id: string): Promise<Session> {
+  if (preparation?.id === id) return preparation.session;
+  const prev = preparation;
+  if (prev) prev.abandoned = true;
+  const entry = { id, abandoned: false } as NonNullable<typeof preparation>;
+  entry.session = (async () => {
+    // The previous district stops first: two cities at once would fill the memory of a phone.
+    await prev?.session.then((p) => p.stop()).catch(() => {});
+    const [{ prepareSession }, zone] = await Promise.all([import("./game/session.ts"), loadZone(id)]);
+    if (!zone) throw new Error("this district does not exist yet");
+    const progress = (part: number) => {
+      if (entry.abandoned) throw new Error("another district was chosen");
+      home?.advance(part);
+      curtain?.advance(part);
+    };
+    return prepareSession(game, zone, progress, reopen);
+  })();
+  entry.session.catch(() => {
+    if (preparation === entry) preparation = null; // a network failure: the next click will try again
+  });
+  preparation = entry;
+  return entry.session;
+}
+
+/** Enters the district: right away if it is ready, otherwise as soon as it is. */
+async function enter(id: string) {
+  home?.wait();
+  try {
+    const session = await prepare(id);
+    if (preparation?.id !== id) return; // another district was picked meanwhile
+    if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
+    await session.refresh();
+    session.begin();
+    home?.fadeOut();
+    home = null;
+    opened(session);
+  } catch (e) {
+    console.error(e);
+    home?.fail(reason());
+  }
+}
+
+function opened(session: Session) {
+  current = session;
+  close = () => {
+    session.stop();
+    game.replaceChildren();
+    preparation = current = null;
+  };
+}
+
+/** Times of the graphics card failures. */
+const crashes: number[] = [];
+const INSIST = { times: 2, within: 180_000 };
+
+/**
+ * After a graphics card failure, rebuilds the district with a lighter image, and the player goes on from the same place.
+ * If it fails again and again, stops there.
+ */
+async function reopen(id: string) {
+  crashes.push(performance.now());
+  const recent = crashes.filter((t) => performance.now() - t < INSIST.within).length;
+  const place: Bookmark | null = current?.bookmark() ?? null;
+  curtain?.remove();
+  curtain = new Curtain("On reprend, en plus léger");
+  close();
+  close = () => {};
+  try {
+    if (recent > INSIST.times) throw new Error("the graphics card keeps failing");
+    const session = await prepare(id);
+    if (place) session.resume(place);
+    else session.begin();
+    opened(session);
+  } catch (e) {
+    console.error(e);
+    await navigate();
+    home?.fail(recent > INSIST.times ? "La carte graphique ne suit pas. Ferme d'autres onglets, puis réessaie." : reason());
+  }
+  curtain?.open();
+  curtain = null;
+}
+
+/** What to tell the player when a district does not open. */
+const reason = () =>
+  document.createElement("canvas").getContext("webgl2")
+    ? "Le quartier n'a pas pu se charger. Vérifie ta connexion, puis réessaie."
+    : "Ton navigateur ne peut pas afficher la 3D. Mets-le à jour, ou active l'accélération graphique dans ses réglages.";
+
+function showHome(zones: Entry[], id?: string) {
+  document.title = TITLE;
+  const zone = zones.find((z) => z.id === id) ?? zones[0];
+  if (!zone) return;
+  const change = (other: string) => {
+    home?.close();
+    showHome(zones, other);
+  };
+  home = new Home(page, zone, zones, { enter: () => void enter(zone.id), change });
+  // The district gets ready without waiting for the click, unless the visitor is saving data.
+  const network = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (!network?.saveData) setTimeout(() => void prepare(zone.id).catch(() => {}), 300);
+}
+
+/** Addresses: #district for the 3D view, #district-plan for the control plan; anything else leads to the home page. */
+async function navigate() {
+  const zones = await loadIndex();
+  const requested = decodeURIComponent(location.hash.slice(1));
+  const asPlan = requested.endsWith("-plan");
+  const id = asPlan ? requested.slice(0, -5) : requested;
+  const known = zones.some((z) => z.id === id);
+  if (!known && home) return; // plain anchor of the home page
+  if (known && !asPlan && preparation?.id === id && !home) return;
+  close();
+  close = () => {};
+  home?.close();
+  home = null;
+  if (known && asPlan) {
+    const [{ controlPlan }, zone] = await Promise.all([import("./ui/control-plan.ts"), loadZone(id)]);
+    page.hidden = true;
+    if (zone) close = controlPlan(game, zone);
+    return;
+  }
+  game.replaceChildren();
+  showHome(zones, known ? id : undefined);
+  if (known) await enter(id);
+}
+
+addEventListener("hashchange", () => void navigate());
+addEventListener("popstate", () => void navigate());
+await navigate();

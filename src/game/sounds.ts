@@ -1,0 +1,201 @@
+import { CombustionEngine } from "./combustion-engine.ts";
+import { type CarSound, ElectricMotor, type MotorState } from "./electric-motor.ts";
+import type { Motor } from "./settings.ts";
+
+/** Sounds made in the browser, without files: city hum, cars, wind, rain, tram and bell. Muted until asked for. */
+export interface Listening {
+  speed: number;
+  night: number;
+  rain: number;
+  flyover: boolean;
+  cars: { d: number; v: number; side: number }[];
+  tram: { d: number; v: number; side: number };
+}
+export class Sounds {
+  private motor: CarSound | null = null;
+  private white: AudioBuffer | null = null;
+  /** The visitor muted the sound: nothing turns it back on without them asking. */
+  private cut = false;
+  private c: AudioContext | null = null;
+  private output!: GainNode;
+  private n: Record<string, { g: GainNode; f?: BiquadFilterNode; p?: StereoPannerNode }> = {};
+  private chime = 0;
+  private force = 0.55;
+  active = false;
+  private noise(audio: AudioContext, brown: boolean) {
+    const L = audio.sampleRate * 4;
+    const b = audio.createBuffer(1, L, audio.sampleRate);
+    const d = b.getChannelData(0);
+    let v = 0;
+    for (let i = 0; i < L; i++) {
+      const w = Math.random() * 2 - 1;
+      v = brown ? (v + 0.02 * w) / 1.02 : w;
+      d[i] = brown ? v * 3.2 : w * 0.6;
+    }
+    for (let i = 0; i < 2000; i++) {
+      const k = i / 2000;
+      d[i] = d[i] * k + d[L - 2000 + i] * (1 - k);
+    }
+    return b;
+  }
+  private create() {
+    const audio = new AudioContext();
+    this.c = audio;
+    const white = this.noise(audio, false);
+    this.white = white;
+    const brown = this.noise(audio, true);
+    this.output = audio.createGain();
+    this.output.gain.value = this.force;
+    this.output.connect(audio.destination);
+    const sheet = (name: string, b: AudioBuffer, type: BiquadFilterType, f: number, q = 0.7) => {
+      const s = audio.createBufferSource();
+      const filter = audio.createBiquadFilter();
+      const volume = audio.createGain();
+      const p = audio.createStereoPanner();
+      s.buffer = b;
+      s.loop = true;
+      s.loopStart = 0.05;
+      filter.type = type;
+      filter.frequency.value = f;
+      filter.Q.value = q;
+      volume.gain.value = 0;
+      s.connect(filter).connect(volume).connect(p).connect(this.output);
+      s.start(0, Math.random() * 3);
+      this.n[name] = { g: volume, f: filter, p };
+    };
+    sheet("city", brown, "lowpass", 320);
+    sheet("cars", brown, "bandpass", 520, 0.5);
+    sheet("tires", white, "bandpass", 1500, 0.8);
+    sheet("wind", white, "bandpass", 420, 0.6);
+    sheet("rain", white, "highpass", 2600);
+    sheet("tram", brown, "lowpass", 480);
+  }
+  /** `volume` from 0 to 1. */
+  setVolume(volume: number) {
+    this.force = volume * 0.92;
+    if (this.c) this.output.gain.setTargetAtTime(this.force, this.c.currentTime, 0.05);
+  }
+  toggle() {
+    if (!this.c) this.create();
+    this.active = !this.active;
+    this.cut = !this.active;
+    void (this.active ? this.c!.resume() : this.c!.suspend());
+    return this.active;
+  }
+  /** Silence while the page is hidden. */
+  hush(hidden: boolean) {
+    if (this.c && this.active) void (hidden ? this.c.suspend() : this.c.resume());
+  }
+  private note(f: number, t: number, duration: number, force: number, type: OscillatorType = "sine", toward = f) {
+    const audio = this.c!;
+    const o = audio.createOscillator();
+    const volume = audio.createGain();
+    const d = audio.currentTime + t;
+    o.type = type;
+    o.frequency.setValueAtTime(f, d);
+    o.frequency.exponentialRampToValueAtTime(toward, d + duration);
+    volume.gain.setValueAtTime(0.0001, d);
+    volume.gain.exponentialRampToValueAtTime(force, d + Math.min(0.02, duration * 0.3));
+    volume.gain.exponentialRampToValueAtTime(0.0001, d + duration);
+    o.connect(volume).connect(this.output);
+    o.start(d);
+    o.stop(d + duration + 0.02);
+  }
+  /** The bell works even when muted: it was asked for. */
+  bikeBell() {
+    if (!this.c) this.create();
+    void this.c!.resume();
+    for (const [f, t] of [
+      [2100, 0],
+      [2640, 0],
+      [2100, 0.16],
+      [2640, 0.16],
+    ])
+      this.note(f, t, 0.7, 0.16);
+    if (!this.active)
+      setTimeout(() => {
+        if (!this.active) void this.c!.suspend();
+      }, 1200);
+  }
+  /** Getting into a car turns the sound on, unless the visitor muted it. Returns true if the sound is on. */
+  startMotor(kind: Exclude<Motor, "own">) {
+    if (!this.active && !this.cut) this.toggle();
+    this.stopMotor();
+    if (this.c && this.white)
+      this.motor =
+        kind === "electric" ? new ElectricMotor(this.c, this.white, this.output) : new CombustionEngine(this.c, this.white, this.output, kind);
+    return this.active;
+  }
+  stopMotor() {
+    this.motor?.stop();
+    this.motor = null;
+  }
+  /** Every frame, so that the motor answers the throttle without delay. */
+  updateMotor(state: MotorState) {
+    if (this.active) this.motor?.follow(state);
+  }
+  /** A sneaker on the ground, heavier when running. */
+  step(v: number) {
+    if (!this.active || !this.c || !this.white) return;
+    const { c: audio } = this;
+    const hit = audio.createBufferSource();
+    const filter = audio.createBiquadFilter();
+    const volume = audio.createGain();
+    const now = audio.currentTime;
+    const hard = Math.min(1, v / 6.5);
+    hit.buffer = this.white;
+    filter.type = "bandpass";
+    filter.frequency.value = 330 + 500 * hard + Math.random() * 120;
+    filter.Q.value = 0.7;
+    volume.gain.setValueAtTime(0.0001, now);
+    volume.gain.exponentialRampToValueAtTime(0.05 + 0.13 * hard, now + 0.008);
+    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.09 + 0.05 * (1 - hard));
+    hit.connect(filter).connect(volume).connect(this.output);
+    hit.start(now, Math.random() * 3, 0.2);
+  }
+  horn() {
+    if (!this.c) this.create();
+    void this.c!.resume();
+    for (const f of [415, 523]) this.note(f, 0, 0.42, 0.09, "sawtooth");
+  }
+  follow(e: Listening) {
+    if (!this.active || !this.c) return;
+    const t = this.c.currentTime;
+    const goTo = (name: string, g: number, f?: number, p?: number) => {
+      const q = this.n[name];
+      q.g.gain.setTargetAtTime(g, t, 0.18);
+      if (f && q.f) q.f.frequency.setTargetAtTime(f, t, 0.2);
+      if (p !== undefined && q.p) q.p.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, p)), t, 0.1);
+    };
+    let a = 0;
+    let pa = 0;
+    for (const q of e.cars) {
+      const k = Math.min(1, (q.v / 8) * (30 / (30 + q.d * q.d)));
+      a += k;
+      pa += k * q.side;
+    }
+    const v = Math.abs(e.speed);
+    goTo("city", e.flyover ? 0.16 : 0.09 * (1 - e.night * 0.4));
+    goTo("cars", Math.min(0.5, a * 0.8), 420 + a * 260, a > 0 ? pa / a : 0);
+    goTo("tires", Math.min(0.02, v * 0.0026));
+    goTo("wind", Math.min(0.05, v * v * 0.0007) + (e.flyover ? 0.012 : 0), 260 + v * 70);
+    goTo("rain", e.rain * 0.045);
+    goTo("tram", Math.min(0.5, (0.15 + e.tram.v / 9) * (90 / (90 + e.tram.d * e.tram.d))), 260 + e.tram.v * 30, e.tram.side);
+    if (e.tram.d < 26 && e.tram.v > 2 && t > this.chime) {
+      this.chime = t + 16;
+      for (const k of [0, 0.34])
+        for (const [f, g] of [
+          [1180, 0.07],
+          [2360, 0.035],
+          [3150, 0.015],
+        ])
+          this.note(f, k, 1.1, g);
+    }
+  }
+  close() {
+    this.motor = null;
+    void this.c?.close();
+    this.c = null;
+    this.active = false;
+  }
+}

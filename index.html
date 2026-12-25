@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>La France 3D : les vraies rues de France en voiture, à vélo ou à pied</title>
+<meta name="description" content="La France 3D recrée de vrais quartiers de France en 3D, à parcourir en voiture, à vélo ou à pied dans le navigateur, sans rien installer. Projet libre et gratuit, construit avec les données ouvertes de l'IGN et d'OpenStreetMap. Premier quartier : le canal Saint-Denis." />
+<meta name="robots" content="index, follow, max-image-preview:large" />
+<meta name="referrer" content="no-referrer" />
+<meta name="theme-color" content="#0a0f14" />
+<link rel="icon" href="./icon.svg" type="image/svg+xml" />
+<link rel="preload" href="./images/golden.jpg" as="image" />
+<link rel="preload" href="./fonts/bricolage-title.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/src/ui/styles/base.css" />
+<link rel="stylesheet" href="/src/ui/styles/home.css" />
+<link rel="stylesheet" href="/src/ui/styles/game.css" />
+<link rel="stylesheet" href="/src/ui/styles/plan.css" />
+</head>
+<body>
+<div id="game"></div>
+<main id="home" class="home">
+  <section class="entry" data-anywhere>
+    <div class="backdrop" data-backdrop aria-hidden="true"></div>
+    <header>
+      <a class="brand" href="#home">La France 3D</a>
+      <nav aria-label="Sections"><a href="#project">Le projet</a><a href="#contribute">Participer</a><a href="#questions">Questions</a></nav>
+    </header>
+    <div class="intro">
+      <h1>Les vraies rues de France, en voiture, à vélo ou à pied</h1>
+      <a class="start" href="#93-seine-saint-denis/saint-denis/canal" data-enter><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.2v15.6L19.6 12z" /></svg>Jouer</a>
+      <div class="loading"><div><i data-gauge></i></div><span role="status" data-state>La ville se construit</span></div>
+      <div class="menu" data-rows></div>
+    </div>
+  </section>
+
+  <section id="project" class="text">
+    <h2>Une ville mesurée, pas imaginée</h2>
+    <p>La France 3D recrée de vrais quartiers de France en 3D. Tu les survoles, puis tu te poses dans une rue : en voiture, à vélo, à pied, ou tu te laisses guider. Tout se passe dans la page : rien à installer, pas de compte, pas de publicité, pas de pistage.</p>
+    <div class="shots">
+      <img src="./images/drift.jpg" width="1280" height="720" loading="lazy" alt="Un dérapage et sa fumée, boulevard Jules Guesde" />
+      <img src="./images/bike.jpg" width="1280" height="720" loading="lazy" alt="À vélo au soleil couchant" />
+      <img src="./images/neon.jpg" width="1280" height="720" loading="lazy" alt="Le boulevard Marcel Sembat la nuit, sous la pluie" />
+    </div>
+    <dl>
+      <div><dt>Les toits, le relief et les arbres</dt><dd>relevés au laser depuis un avion par l'IGN (LiDAR HD)</dd></div>
+      <div><dt>Les immeubles et les rues</dt><dd>tracés par l'IGN (BD TOPO), complétés par OpenStreetMap</dd></div>
+      <div><dt>Les façades</dt><dd>relevées sur des photos libres quand il y en a ; sinon supposées, et signalées comme telles</dd></div>
+      <div><dt>L'heure et le temps</dt><dd>matin, après-midi, heure dorée, ou nuit sous la pluie</dd></div>
+    </dl>
+    <p>Le premier quartier ouvert est le bord du canal, à Saint-Denis. Chaque contribution en ajoute un sur la carte de France, et c'est toi qui choisis où te poser.</p>
+  </section>
+
+  <section id="contribute" class="text">
+    <h2>Ajoute ton quartier</h2>
+    <p>Le code est libre. Avec un ordinateur et un assistant de programmation, un quartier se construit en une commande, puis s'améliore détail par détail.</p>
+    <ol>
+      <li><strong>Choisis un lieu public</strong> : une place, une gare, un marché. Jamais une adresse personnelle.</li>
+      <li><strong>Lance la construction</strong> : les données ouvertes se téléchargent et les immeubles se dressent.</li>
+      <li><strong>Affine</strong> : couleurs, mobilier, commerces, d'après ce que tu vois sur place.</li>
+      <li><strong>Propose-le</strong> : il est relu, puis il rejoint la carte.</li>
+    </ol>
+    <p data-repo hidden><a class="repo-link" href="./">Voir le code et participer sur GitHub</a></p>
+  </section>
+
+  <section id="questions" class="text">
+    <h2>Questions</h2>
+    <details><summary>Existe-t-il un projet qui recrée les vraies villes de France en 3D ?</summary><p>Oui, c'est le but de La France 3D : un projet libre où chacun peut ajouter un quartier réel. On s'y promène en voiture, à vélo ou à pied dans le navigateur. Le premier quartier ouvert est celui du canal Saint-Denis, en Seine-Saint-Denis.</p></details>
+    <details><summary>Quelle différence avec Google Street View ?</summary><p>Street View montre des photos prises à un endroit, une par une. La France 3D reconstruit la rue en volume : tu avances librement, tu changes l'heure, tu montes au-dessus des toits. Aucune image de Street View n'est utilisée.</p></details>
+    <details><summary>Est-ce gratuit ?</summary><p>Oui, et le code est sous licence MIT. Les données gardent leurs licences d'origine : Licence Ouverte pour l'IGN, ODbL pour OpenStreetMap.</p></details>
+    <details><summary>Faut-il un ordinateur puissant ?</summary><p>Non. Un téléphone ou un ordinateur récent suffit, et l'image s'adapte à la machine. Les réglages permettent de l'alléger, ou de tout pousser au maximum.</p></details>
+    <details><summary>Et la vie privée ?</summary><p>Aucun nom d'habitant, aucun visage, aucune plaque d'immatriculation lisible. La page n'envoie rien : tes préférences restent dans ton navigateur.</p></details>
+  </section>
+
+  <footer class="text">
+    <p>Données : IGN (BD TOPO, BD ORTHO, LiDAR HD, Licence Ouverte 2.0), contributeurs d'OpenStreetMap (ODbL), Vélib' Métropole, photos Panoramax. Code sous licence MIT. Le projet n'est pas affilié à ces organismes.</p>
+  </footer>
+</main>
+<noscript><p class="text">La France 3D a besoin de JavaScript pour afficher la ville en 3D.</p></noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

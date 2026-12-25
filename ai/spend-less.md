@@ -1,0 +1,24 @@
+# Good results with few tokens
+
+**Commands before models.** A program builds the city, measures it and photographs it. A model only decides and corrects.
+
+| Question | Command | Instead of |
+|---|---|---|
+| What is in this district, what is missing? | `npm run report -- --zone <id>` | opening megabytes of data |
+| Where does work change the most? | `zones/<id>/PROGRESS.md`: detail of each street in percent, and the level worth reaching | polishing what nobody sees |
+| How does it look, is it fast? | `npm run look -- --zone <id>`: six views on one picture, with their cost | playing and taking screenshots |
+| Is it correct? | `npm run fix`, then `npm run verify` | reading everything again |
+
+**Read little.** Never open `public/zones/`, `public/models/` or `package-lock.json`. Search for a name, then read only that part of the file. `docs/architecture.md` tells where things are.
+
+**One subject per conversation.** A long conversation is paid again at every message. When an improvement is done, commit and start a new one with `ai/resume.md`.
+
+**The right model for each step.**
+
+| Step | Size | In Claude Code | Elsewhere |
+|---|---|---|---|
+| run a command, fill in a list | small | agent `scout` | the smallest model |
+| make one change already described | medium | agent `builder` | the usual coding model |
+| judge the picture, find a hard bug, review | large, briefly | agent `critic` | the strongest model |
+
+**Know when to stop.** Critic, builder, critic: that is one round. Three rounds at most per district, then propose it. The next person will continue.

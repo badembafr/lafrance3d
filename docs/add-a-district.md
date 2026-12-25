@@ -1,0 +1,17 @@
+# Add a district
+
+About ten minutes of computer time, and few tokens: see `ai/spend-less.md`.
+
+1. **Build.** `npm run district -- --place "<public place, town>" [--side 250|500|1000]`. It downloads IGN, OpenStreetMap and Panoramax data, builds the city, and chooses its name and its folder: `department/town/district`. `--name "<public name>"` replaces the name. Below, `<id>` is that folder, or just its end: `canal` is enough. Two neighboring squares touch exactly.
+2. **Read.** `npm run report -- --zone <id>`: what is good, what is missing, what to improve first.
+3. **Look.** `npm run look -- --zone <id>`: one picture to open, in `cache/look/`. Compare it with `docs/quality.md`.
+4. **Know how far to go.** `zones/<id>/PROGRESS.md`, written by the report, gives the detail of each street in percent and the level worth reaching. An ordinary wall needs little; a school or a large colored building changes the whole street; a monument must be very detailed, or the district is refused.
+5. **Improve** the three most visible things, in `zones/<id>/*.json` (examples in `zones/93-seine-saint-denis/saint-denis/canal`), then `npm run district:build -- --zone <id>` and look again. Three rounds at most.
+6. **Tell the truth** in `zones/<id>/FIDELITY.md`: measured, deduced, made up.
+7. `npm run verify`, then the pull request, with the picture.
+
+Some places are never rebuilt: `docs/sensitive-places.md`. The download refuses them by itself.
+
+In the game, `#<id>-plan` shows which facades are covered by free photos, and where to stand for the others. Photos stay with their authors: `sources.csv` links to them, the files are never committed.
+
+Optional surroundings: `pip install -r tools/requirements.txt`, then `python3 -I tools/surroundings/build.py <tile>.copc.laz <id>`.

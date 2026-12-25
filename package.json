@@ -1,0 +1,52 @@
+{
+  "name": "lafrance3d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The real streets of France in 3D, by bike or by car, in the browser.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node tools/start.mjs",
+    "dev": "vite",
+    "phone": "node tools/start.mjs --phone",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "artifact": "tsc --noEmit && vite build --mode artifact --outDir artifact --emptyOutDir",
+    "setup": "git config core.hooksPath .githooks",
+    "sync": "git pull --rebase --autostash && npm ci",
+    "district": "tsx tools/zone/download.ts --build",
+    "district:download": "tsx tools/zone/download.ts",
+    "district:build": "tsx tools/zone/build.ts",
+    "report": "tsx tools/zone/report.ts",
+    "look": "tsx tools/look.ts",
+    "types": "tsc --noEmit",
+    "lint": "biome check",
+    "fix": "biome check --write",
+    "test": "node --import tsx --test \"tests/unit/*.test.ts\"",
+    "checks": "tsx tools/checks/index.ts",
+    "verify": "npm run types && npm run lint && npm test && vite build && npm run checks"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@dgreenheck/ez-tree": "^1.1.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "copc": "^0.0.9",
+    "geotiff": "^3.0.5",
+    "laz-perf": "^0.0.7",
+    "meshoptimizer": "^1.3.0",
+    "playwright-core": "^1.62.0",
+    "polygon-clipping": "^0.15.7",
+    "proj4": "^2.23.0",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

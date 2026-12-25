@@ -1,0 +1,83 @@
+# La France 3D
+
+**Les vraies rues de France en 3D, en voiture, à vélo ou à pied, dans le navigateur.** Projet libre, gratuit, sans compte et sans installation.
+
+![La berline noire face au soleil couchant, boulevard Marcel Sembat à Saint-Denis](public/images/golden.jpg)
+
+| | |
+|---|---|
+| ![Un dérapage et sa fumée, boulevard Jules Guesde](public/images/drift.jpg) | ![Le boulevard la nuit, sous la pluie, éclairé par une enseigne](public/images/neon.jpg) |
+| ![À vélo au soleil couchant](public/images/bike.jpg) | ![À pied, en courant sur le trottoir](public/images/on-foot.jpg) |
+| ![La même rue en plein jour](public/images/day.jpg) | ![Écran d'accueil](public/images/title-screen.jpg) |
+
+Les immeubles, le relief et les arbres viennent de mesures réelles : laser aérien de l'IGN (LiDAR HD), BD TOPO, BD ORTHO et OpenStreetMap. Premier quartier ouvert : le canal Saint-Denis. Chacun peut ajouter le sien.
+
+- **Conduire** : poids qui bascule, pneus qui lâchent peu à peu, frein à main, traces et fumée. Une berline 6 cylindres ou un coupé électrique, en quatre couleurs, et trois moteurs au choix.
+- **Bouger** : marche, course, saut, et un vélo qui monte à 54 km/h.
+- **Regarder** : clique dans la rue et la souris tourne la vue, comme dans un jeu de voiture. Vue cockpit ou extérieure.
+- **Partout** : ordinateur, tablette et téléphone, avec des réglages de Bas à Ultra.
+
+## Lancer
+
+Il faut [Node.js](https://nodejs.org) 22 ou plus.
+
+```bash
+npm start
+```
+
+C'est tout : la première fois, la commande installe ce qu'il faut, puis le jeu s'ouvre dans ton navigateur. Elle est la même sur Mac, Windows et Linux, pour jouer comme pour développer.
+
+## Commandes utiles
+
+| Commande | Effet |
+|---|---|
+| `npm start` | installe si besoin, puis lance le jeu |
+| `npm run phone` | pareil, ouvrable depuis un téléphone sur le même Wi-Fi |
+| `npm run verify` | vérifie tout avant de proposer un changement |
+| `npm run sync` | récupère la dernière version |
+| `npm run district -- --place "..."` | ajoute un quartier : le script trouve son nom et range ses fichiers |
+| `npm run report` | dit où en est chaque rue, et quoi améliorer en premier |
+| `npm run look` | prend six vues du quartier sur une seule image |
+| `npm run artifact` | prépare la page à publier dans Claude |
+
+## Reprendre, partager, synchroniser
+
+- **Reprendre avec une IA** : ouvre ce dossier avec elle et écris « Lis ai/resume.md et continue ». Claude, Codex, Cursor, Copilot et Gemini trouvent les règles tout seuls.
+- **Partager dans Claude** : demande « Suis ai/publish-artifact.md ». Tu obtiens une page à envoyer par un simple lien.
+- **Mettre le jeu en ligne, sans serveur** : sur GitHub, Settings, Pages, source « GitHub Actions ». Le site se met à jour à chaque fusion.
+- **Garder un fichier pour toi** : mets-le dans `local/`, il n'est jamais envoyé.
+- **Accepter une contribution** : suis [.github/MAINTAINING.md](.github/MAINTAINING.md).
+
+## Commandes du jeu
+
+| Touche | Action |
+|---|---|
+| ZQSD ou flèches | conduire, rouler ou marcher |
+| Souris | clic dans la rue : elle tourne la vue ; Échap pour la récupérer |
+| Maj | courir, ou pédaler à fond |
+| Espace | frein à main, ou saut à vélo et à pied |
+| C, G | vue cockpit ou extérieure, changer de voiture |
+| V, E | voiture ou vélo, descendre ou remonter |
+| H | klaxon ou sonnette |
+| M, N, P | carte, moment de la journée, photo |
+| U | jouer sans boutons |
+
+Sur téléphone : le pouce gauche tourne, le pouce droit a les pédales.
+
+## Ajouter ton quartier
+
+```bash
+npm run district -- --place "place Bellecour, Lyon"
+```
+
+Choisis un lieu public, jamais une adresse personnelle ni un [lieu sensible](docs/sensitive-places.md) (site militaire, prison, centrale). Le script trouve le nom du quartier et range ses fichiers tout seul, par exemple dans `zones/69-rhone/lyon/place-bellecour`. Il y écrit un `PROGRESS.md` : le détail de chaque rue, mur par mur, et la liste de ce qu'il faut améliorer en premier. La liste des quartiers est dans [zones/README.md](zones/README.md), et le niveau demandé dans [docs/quality.md](docs/quality.md), avec une image acceptée et une image refusée. La suite est dans [CONTRIBUTING.md](.github/CONTRIBUTING.md), écrit en anglais pour que les assistants de programmation le suivent bien : ouvre le projet avec le tien, il lira les règles tout seul.
+
+## Questions
+
+**Existe-t-il un projet qui recrée les vraies villes de France en 3D ?** Oui, c'est le but de La France 3D, quartier par quartier.
+
+**Quelle différence avec Google Street View ?** Street View montre des photos. Ici la rue est en volume : tu avances librement et tu changes l'heure. Aucune image de Google n'est utilisée.
+
+**Est-ce libre ?** Le code est sous licence MIT. Les données gardent leurs licences, listées dans [CREDITS.md](CREDITS.md). Les voitures sont des modèles 3D libres, sans logo et sans lien avec un constructeur.
+
+Le projet n'est affilié ni à l'IGN, ni à OpenStreetMap, ni à aucune marque.

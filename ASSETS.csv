@@ -1,0 +1,24 @@
+path,author,license,source
+public/icon.svg,La France 3D contributors,Own work,
+public/images/*,La France 3D contributors,Own work,
+public/fonts/b612*,The B612 Project Authors,OFL 1.1,https://github.com/polarsys/b612
+public/fonts/B612*,The B612 Project Authors,OFL 1.1,https://github.com/polarsys/b612
+public/fonts/bricolage*,The Bricolage Grotesque Project Authors,OFL 1.1,https://github.com/ateliertriay/bricolage
+public/fonts/Bricolage*,The Bricolage Grotesque Project Authors,OFL 1.1,https://github.com/ateliertriay/bricolage
+public/models/cars/coupe.json,Eric Chadwick / Darmstadt Graphics Group (Car Concept),CC BY 4.0,https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+public/models/cars/cabin.json,Eric Chadwick / Darmstadt Graphics Group (Car Concept),CC BY 4.0,https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+public/models/cars/sedan.json,kulonee,CC BY-SA 4.0,https://sketchfab.com/3d-models/bmw-m3-low-poly-stylized-d1a53b09c2d949b1a5e7062ada0b44ed
+public/models/furniture.json,Cyberbotics Ltd. (Webots),CC BY 4.0,https://github.com/cyberbotics/webots
+public/models/people.json,MakeHuman Community,CC0 1.0,https://github.com/makehumancommunity/makehuman
+public/materials/people/*,MakeHuman Community,CC0 1.0,https://github.com/makehumancommunity/makehuman
+public/materials/furniture-*,Cyberbotics Ltd. (Webots),CC BY 4.0,https://github.com/cyberbotics/webots
+public/materials/walls-*,Cyberbotics Ltd. (Webots),Apache 2.0,https://github.com/cyberbotics/webots
+public/materials/grounds-*,Cyberbotics Ltd. (Webots) and nassigny (Panoramax),Apache 2.0,https://github.com/cyberbotics/webots
+public/materials/barks-*,Daniel Greenheck (ez-tree),MIT,https://github.com/dgreenheck/ez-tree
+public/materials/leaves*,Daniel Greenheck (ez-tree),MIT,https://github.com/dgreenheck/ez-tree
+public/materials/twigs*,Daniel Greenheck (ez-tree),MIT,https://github.com/dgreenheck/ez-tree
+public/materials/hedges-*,La France 3D contributors,Own work,
+public/materials/sky-*,La France 3D contributors,Own work,
+public/materials/wear.webp,La France 3D contributors,Own work,
+public/zones/93-seine-saint-denis/saint-denis/canal/quay-facade*,Seine-Saint-Denis department (Panoramax),Licence Ouverte 2.0,https://panoramax.fr
+public/zones/*,IGN and OpenStreetMap contributors,ODbL 1.0,https://www.openstreetmap.org/copyright

@@ -1,0 +1,9 @@
+line-length = 130
+target-version = "py311"
+
+[lint]
+select = ["E9", "F", "I"]
+ignore = ["F403", "F405"]
+
+[format]
+quote-style = "double"

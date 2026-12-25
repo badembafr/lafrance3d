@@ -1,0 +1,227 @@
+import * as THREE from "three";
+import { readJSON } from "../data/reading.ts";
+import { type Zone, zoneFolder } from "../data/zone.ts";
+import { dots } from "../game/bike.ts";
+import { Obstacles } from "../game/obstacles.ts";
+import { type Atmosphere, applyLighting, type TimeOfDay } from "../rendering/atmosphere.ts";
+import { LampMap } from "../rendering/lamps.ts";
+import type { Frame, V2 } from "../shared/coordinates.ts";
+import { inPolygon } from "../shared/geometry.ts";
+import { type City, loadCity } from "./city.ts";
+import type { Pose } from "./helpers3d.ts";
+import type { Spot } from "./life/crowd.ts";
+import { type Attitude, loadPeople } from "./life/human.ts";
+import { buildTram, type Tram } from "./life/tram.ts";
+import { loadMaterialMaps } from "./material-maps.ts";
+import { buildGrass, type Carpet } from "./nature/grass.ts";
+import { type Plantation, plantTrees } from "./nature/trees.ts";
+import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
+import { loadFurniture } from "./street/furniture.ts";
+import { segments } from "./street/low-walls.ts";
+import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
+import { loadSurroundings, type Surroundings } from "./surroundings.ts";
+
+export type Disc = [number, number, number];
+/** Everything that does not move, ready to be explored. */
+export interface Scenery {
+  city: City;
+  surroundings: Surroundings | null;
+  street: StreetScenery;
+  tram: Tram;
+  wood: Plantation;
+  carpet: Carpet;
+  horizon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  walls: Obstacles;
+  /** Altitude of the ground everywhere the player can go: inside the district and in the kilometer around it. */
+  ground: (x: number, z: number) => number;
+  /** Rectangle the player can move in. */
+  limits: Frame;
+  /** Foliage would hide the view from this point. */
+  leafy: (x: number, y: number, z: number) => boolean;
+  /** Places to put people: stops, benches, platforms. */
+  spots: Spot[];
+}
+
+const QUAY_LIGHT = 0xffdcb8;
+/** The haze hides the last meters of the surroundings: the player stops before them. */
+const EDGE = 45;
+/** Calls to `step` below. */
+const STEPS = 13;
+const rectangle = (c: Frame): [number, number, number, number] => [c.x0, c.z0, c.x1, c.z1];
+
+function texture(url: string) {
+  return new THREE.TextureLoader().loadAsync(url).then((t) => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  });
+}
+/** Photo seen from above, laid on the terrain. */
+const groundPhoto = (t: THREE.Texture) => Object.assign(t, { flipY: false, anisotropy: 8 });
+
+/** Loads the files of a zone and builds the city, its surroundings, the street, the tram and the vegetation. */
+export async function buildScenery(
+  zone: Zone,
+  scene: THREE.Scene,
+  atmosphere: Atmosphere,
+  timeOfDay: TimeOfDay,
+  /** `mobile`: lighter scenery for a phone; `light`: reduced textures. */
+  { mobile, lite }: { mobile: boolean; lite: boolean },
+  progress: (part: number) => void,
+): Promise<Scenery> {
+  let apexes = 0;
+  /** Counts a finished step and lets the browser breathe: the page stays alive during the build. */
+  const step = async <T>(work: Promise<T> | T): Promise<T> => {
+    const r = await work;
+    progress(++apexes / STEPS);
+    await new Promise((proceed) => setTimeout(proceed, 0));
+    return r;
+  };
+  const base = zoneFolder(zone.id);
+  const rect = rectangle(zone.frame);
+  const pendingPlants = readJSON<Plants>(`${base}trees.json`);
+  const photo = groundPhoto(new THREE.TextureLoader().load(`${base}ortho.webp`));
+  photo.colorSpace = THREE.SRGBColorSpace;
+  const bareGround = await step(texture(`${base}ground.webp`).then(groundPhoto, () => photo));
+  const [city, plants] = await Promise.all([
+    step(loadCity(`${base}city.json`, photo, bareGround, zone, mobile, pendingPlants)),
+    step(pendingPlants),
+    step(loadMaterialMaps(lite)),
+    step(loadFurniture()),
+    step(loadPeople()),
+    step(atmosphere.prepare(timeOfDay)),
+  ]);
+  scene.add(city.group);
+  atmosphere.air.zone.set(...rect);
+
+  const surroundings = await step(loadSurroundings(base, rect, city.ground, texture("materials/leaves.webp"), mobile));
+  if (surroundings) {
+    scene.add(surroundings.group);
+    atmosphere.air.zone.set(...surroundings.bounds);
+    atmosphere.air.standoff = 95;
+  }
+  const horizon = new THREE.Mesh(
+    new THREE.CircleGeometry(2400, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0x8b877c, roughness: 1 }),
+  );
+  horizon.position.set((rect[0] + rect[2]) / 2, 25, (rect[1] + rect[3]) / 2);
+  scene.add(horizon);
+
+  const lamps = new LampMap();
+  const walls = obstaclesOf(zone, city);
+  for (const l of city.structures?.lamps ?? []) lamps.drop(l.x, l.z, l.r, QUAY_LIGHT, 0.85);
+
+  const outside = (x: number, z: number) => x < rect[0] + 0.6 || x > rect[2] - 0.6 || z < rect[1] + 0.6 || z > rect[3] - 0.6;
+  const groundEverywhere = groundOf(city, surroundings, outside);
+  if (surroundings?.open) {
+    // Walls that belong to the detailed district are already there.
+    const out = ([x, z]: V2) => outside(x, z);
+    walls.addWalls(surroundings.walls.filter(([a, b]) => out(a) || out(b)));
+    walls.addDiscs(surroundings.discs.filter(([x, z]) => outside(x, z)));
+  }
+  const tramLimits = surroundings?.bounds.map((v, i) => v + (i < 2 ? 4 : -4));
+  const tram = await step(buildTram(zone, groundEverywhere, mobile, tramLimits, city.destSigns));
+  tram.group.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) applyLighting(o.material);
+  });
+
+  realignTrees(plants.trees, city.road, city.ground);
+  plants.trees = plants.trees.filter((t) => !tram.lines.some((l) => l.chainage([t[0], t[2]]).d < 2.3));
+  const street = await step(
+    buildStreet(zone, city.panels, city.cars, walls, city.ground, tram.lines, plants.trees, lamps.drop, mobile, city.road, city.supports),
+  );
+  scene.add(tram.group, street.group);
+  const posts = tram.posts.map((p): Disc => [p[0], p[1], 0.2]);
+  walls.addDiscs([...street.discs, ...posts]);
+  scene.add(contactShadows([...street.discs, ...(city.structures?.discs ?? []), ...posts], city.ground));
+
+  plants.bushes = sortBushes(plants.bushes, city.isFree, street.shelters, tram.lines, city.road).concat(city.pots);
+  const wood = await step(plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.trees ?? []) }, mobile));
+  const deck = city.structures?.deck;
+  const grass = (x: number, z: number) => (outside(x, z) || (deck && !Number.isNaN(deck(x, z))) ? 0 : city.grass(x, z));
+  const carpet = await step(buildGrass(grass, groundEverywhere, plants.trees, mobile, city.grassed));
+  scene.add(wood.group, carpet.group);
+  lamps.finalize(city.ground);
+
+  const leafy = leafyMask(plants.bushes);
+  const [x0, z0, x1, z1] = surroundings?.open
+    ? surroundings.bounds.map((v, i) => v + (i < 2 ? EDGE : -EDGE))
+    : rect.map((v, i) => v + (i < 2 ? 8 : -8));
+  const limits = { x0, z0, x1, z1 };
+  return {
+    city,
+    surroundings,
+    street,
+    tram,
+    wood,
+    carpet,
+    horizon,
+    walls,
+    ground: groundEverywhere,
+    limits,
+    leafy,
+    spots: spotsOf(street, tram, city),
+  };
+}
+
+/** Ground of the detailed district, then of its surroundings; bridges carry whoever is already at their height. */
+function groundOf(city: City, surroundings: Surroundings | null, outside: (x: number, z: number) => boolean) {
+  return (x: number, z: number) => {
+    if (!surroundings || !outside(x, z)) return city.ground(x, z);
+    const low = surroundings.ground(x, z);
+    for (const { outline, height } of surroundings.decks) {
+      if (!inPolygon([x, z], [outline])) continue;
+      const deck = height(x, z);
+      if (city.localFrame.y > deck - 1.8) return Math.max(low, deck);
+    }
+    return low;
+  };
+}
+
+function obstaclesOf(zone: Zone, city: City) {
+  const walls = new Obstacles(city.panels, zone, city.quays);
+  walls.addWalls(segments(city.lowWalls));
+  const { structures } = city;
+  if (!structures) return walls;
+  walls.addWalls(structures.obstacles);
+  if (structures.bridge.length > 1) {
+    const [[a, b], [c, d]] = structures.bridge;
+    walls.open([a, b, d, c], city.localFrame.threshold, structures.bridge);
+  }
+  walls.addDiscs(structures.discs);
+  return walls;
+}
+
+/** Darkens the ground at the foot of everything planted in it. */
+function contactShadows(discs: Disc[], ground: City["ground"]) {
+  const slope = (a: number, b: number) => a - b;
+  return dots(
+    discs
+      .filter(([, , r]) => r < 0.5)
+      .map(([x, z, r]) => [x, ground(x, z), z, r, slope(ground(x + 0.3, z), ground(x - 0.3, z)), slope(ground(x, z + 0.3), ground(x, z - 0.3))]),
+  );
+}
+
+/** People sitting or standing where you would expect to see some. */
+function spotsOf(street: StreetScenery, tram: Tram, city: City): Spot[] {
+  const spots: Spot[] = [];
+  /** Places a person `x` meters in front of and `z` meters beside a piece of furniture. */
+  const met = (m: Pose, x: number, z: number, heading: number, a: Attitude, seat?: number) => {
+    const angle = m.heading ?? 0;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    spots.push({ x: m.x + c * x - s * z, y: m.y, z: m.z + s * x + c * z, heading: angle + heading, a, seat });
+  };
+  street.shelterPoses.forEach((shelter, i) => {
+    met(shelter, -0.2, 0.15 + (i % 2) * 0.9, 0.05, i % 2 ? "seated" : "seatedPhone", 0.49);
+    if (i % 3 !== 1) met(shelter, 0.55, -1.2, i % 2 ? 0.6 : -0.5, i % 2 ? "wait" : "phone");
+  });
+  street.seats.forEach((bench, i) => {
+    if (i % 2 === 0) met(bench, 0.02, -0.4, 0, i % 4 ? "seated" : "seatedPhone", 0.45);
+    if (i % 5 === 0) met(bench, 0.02, 0.35, 0.1, "seated", 0.45);
+  });
+  const standing: Attitude[] = ["wait", "phone", "poches", "wait"];
+  tram.waitings.forEach(([x, y, z, heading], i) => {
+    if (i % 3 !== 2) spots.push({ x, y, z, heading: heading + (i % 2 ? 0.35 : -0.5), a: standing[i % 4] });
+  });
+  for (const p of city.people) spots.push({ ...p, y: city.ground(p.x, p.z) });
+  return spots;
+}

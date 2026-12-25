@@ -1,0 +1,105 @@
+import type { Entry } from "../data/zone.ts";
+import type { TimeOfDay } from "../rendering/times-of-day.ts";
+import { el } from "../shared/dom.ts";
+import { DistrictPicker } from "./district-picker.ts";
+import { menuRows, timeOfDay } from "./menu.ts";
+
+/** What a click may land on without starting the game. */
+const CONTROLS = "a, button, input, label, summary, .menu, .picker";
+
+/** Title screen: a street of the game behind the menu, while the real one loads. The text lives in index.html. */
+export class Home {
+  private readonly backdrop: HTMLElement;
+  private readonly button: HTMLElement;
+  private readonly state: HTMLElement;
+  private readonly gauge: HTMLElement;
+  private readonly choice: DistrictPicker;
+  private part = 0;
+  private requested = false;
+  private readonly end = new AbortController();
+
+  constructor(
+    private readonly page: HTMLElement,
+    zone: Entry,
+    zones: Entry[],
+    actions: { enter: () => void; change: (id: string) => void },
+  ) {
+    const find = (s: string) => page.querySelector<HTMLElement>(s)!;
+    this.backdrop = find("[data-backdrop]");
+    this.button = find("[data-enter]");
+    this.state = find("[data-state]");
+    this.gauge = find("[data-gauge]");
+    const { signal } = this.end;
+    this.button.addEventListener(
+      "click",
+      (e) => {
+        e.preventDefault();
+        actions.enter();
+      },
+      { signal },
+    );
+    // Once the city is there, a click anywhere plays, except on a setting or a link.
+    find("[data-anywhere]").addEventListener(
+      "click",
+      (e) => {
+        if (this.part >= 1 && !(e.target as Element).closest(CONTROLS)) actions.enter();
+      },
+      { signal },
+    );
+    this.choice = new DistrictPicker(page, zones, (id) => id !== zone.id && actions.change(id));
+    find("[data-rows]").replaceChildren(...menuRows(zone, { district: () => this.choice.open(zone.id), timeOfDay: (t) => void this.show(t) }));
+    this.page.hidden = false;
+    this.page.classList.remove("leaving", "ready");
+    this.advance(0);
+    void this.show(timeOfDay());
+  }
+
+  /** Real loading progress, from 0 to 1. */
+  advance(part: number) {
+    this.part = Math.max(this.part, part);
+    const ready = this.part >= 1;
+    this.gauge.style.transform = `scaleX(${this.part})`;
+    this.page.classList.toggle("ready", ready);
+    const percent = `${Math.round(this.part * 100)}%`;
+    if (ready) this.state.textContent = "C'est prêt. Clique n'importe où pour jouer.";
+    else this.state.textContent = this.requested ? `On arrive, ${percent}` : `La ville se construit, ${percent}`;
+  }
+
+  /** The visitor clicked: they see that the click counted, even if not everything is loaded. */
+  wait() {
+    this.requested = true;
+    this.button.setAttribute("aria-busy", "true");
+    this.page.scrollTo({ top: 0, behavior: "smooth" });
+    this.advance(this.part);
+  }
+
+  fail(message: string) {
+    this.requested = false;
+    this.button.removeAttribute("aria-busy");
+    this.state.textContent = message;
+  }
+
+  /** Cross-fade to the game. */
+  fadeOut() {
+    this.page.classList.add("leaving");
+    setTimeout(() => this.close(), 750);
+  }
+
+  close() {
+    this.end.abort();
+    this.choice.destroy();
+    this.page.hidden = true;
+    this.button.removeAttribute("aria-busy");
+    this.backdrop.replaceChildren();
+  }
+
+  /** The street at this time of day, over the previous picture. */
+  private async show(time: TimeOfDay) {
+    const picture = el("img", { src: `images/${time}.jpg`, alt: "", class: time });
+    await picture.decode().catch(() => {}); // without the picture, the menu stays readable
+    if (this.end.signal.aborted) return;
+    const before = [...this.backdrop.children];
+    this.backdrop.append(picture);
+    setTimeout(() => before.forEach((p) => void p.remove()), 1300);
+  }
+}

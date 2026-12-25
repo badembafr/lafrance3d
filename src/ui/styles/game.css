@@ -1,0 +1,890 @@
+/* The game: the city fills the screen; the interface is thin glass around it, never in the middle. */
+.scene {
+  --glass: rgb(14 19 26 / 0.42);
+  --line: rgb(255 255 255 / 0.13);
+  --text: rgb(255 255 255 / 0.92);
+  --soft: rgb(255 255 255 / 0.62);
+  --go: #7fe0b5;
+  --edge: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0f14;
+  color: var(--text);
+  font-size: 13px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+/* The view gets ready behind the home page, then appears at once. */
+.scene:not(.ready) {
+  visibility: hidden;
+}
+.scene [hidden] {
+  display: none;
+}
+.scene canvas.view3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.scene button {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.scene :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.scene .glass {
+  border: 1px solid var(--line);
+  background: linear-gradient(rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.01)), var(--glass);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}
+/* Blurring what is behind costs the graphics card: computers only. */
+@media (pointer: fine) {
+  .scene .glass {
+    backdrop-filter: blur(14px) saturate(1.25);
+  }
+}
+.icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Top: back to the districts, and the settings. */
+.back,
+.toolbar {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  border-radius: 21px;
+}
+.scene .back {
+  left: var(--edge);
+  padding: 10px;
+  color: inherit;
+}
+.toolbar {
+  right: var(--edge);
+  padding: 0 6px;
+}
+.toolbar button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--soft);
+}
+.back:hover,
+.toolbar button:hover {
+  color: #fff;
+}
+.toolbar output {
+  padding-left: 10px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.scene input[type="range"] {
+  height: 24px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+.scene input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.28);
+}
+.scene input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.28);
+}
+.scene input[type="range"]::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  appearance: none;
+}
+.scene input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+.scene .toolbar input {
+  width: 74px;
+  margin-left: 10px;
+}
+
+/* Top left: where you are, under the way back. */
+.locator {
+  position: absolute;
+  left: var(--edge);
+  top: max(14px, env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 12px;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+.scene canvas.map {
+  position: static;
+  width: 112px;
+  height: 112px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 50%;
+  opacity: 0.78;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+.scene canvas.map:hover {
+  opacity: 1;
+}
+.locator p {
+  display: grid;
+  align-content: center;
+  height: 42px;
+  margin: 0 0 0 54px;
+}
+.locator strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.locator span {
+  color: var(--soft);
+}
+
+/* Bottom right: speed. */
+.gauge {
+  position: absolute;
+  right: var(--edge);
+  bottom: 26px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 124px;
+  height: 124px;
+  margin: 0;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+}
+.gauge svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgb(0 0 0 / 0.35));
+}
+.gauge .rail {
+  stroke: rgb(255 255 255 / 0.2);
+}
+.gauge .level {
+  stroke: #fff;
+  stroke-dasharray: 0 200;
+}
+.gauge b {
+  font-size: 40px;
+  font-weight: 300;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.gauge small {
+  margin-top: 3px;
+  color: var(--soft);
+  font-size: 11px;
+}
+
+/* Bottom middle: how you move. */
+.modes {
+  position: absolute;
+  left: 50%;
+  bottom: 30px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 24px;
+  transform: translateX(-50%);
+}
+.modes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 46px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 19px;
+  color: var(--soft);
+  white-space: nowrap;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.modes button:hover {
+  color: #fff;
+}
+.modes button span {
+  display: none;
+  font-weight: 600;
+}
+.modes button[aria-pressed="true"] {
+  background: rgb(255 255 255 / 0.92);
+  color: #11161c;
+}
+.modes button[aria-pressed="true"] span {
+  display: inline;
+}
+.scene kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: 5px;
+  color: #fff;
+  font:
+    600 11px / 1.45 system-ui,
+    sans-serif;
+  text-align: center;
+}
+.prompts {
+  position: absolute;
+  right: var(--edge);
+  bottom: 166px;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+.prompts button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+}
+.help {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  width: max-content;
+  max-width: min(92%, 680px);
+  margin: 0;
+  text-align: center;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.7);
+  transform: translateX(-50%);
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+.help span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.help.gone {
+  opacity: 0;
+}
+.place {
+  position: absolute;
+  left: 50%;
+  top: 19%;
+  margin: 0;
+  font-size: clamp(18px, 2.2vw, 26px);
+  font-weight: 300;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.65);
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition:
+    opacity 0.6s,
+    transform 0.6s;
+  pointer-events: none;
+}
+.place.seen {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.scene .credits {
+  position: absolute;
+  left: var(--edge);
+  right: auto;
+  bottom: 6px;
+  z-index: 3;
+  max-width: min(560px, calc(100% - 32px));
+  padding: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.6);
+  font-size: 10px;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+}
+.credits summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+}
+.credits summary::-webkit-details-marker {
+  display: none;
+}
+.credits[open] {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgb(10 14 19 / 0.94);
+  color: var(--text);
+}
+.credits p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Touch controls, under both thumbs. */
+.stick {
+  position: absolute;
+  left: calc(var(--edge) + 10px);
+  bottom: 92px;
+  width: 116px;
+  height: 116px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.07);
+  opacity: 0.75;
+  touch-action: none;
+}
+.stick.held {
+  bottom: auto;
+  opacity: 1;
+}
+.stick.wide {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.1) 30% 70%, transparent);
+}
+.stick i {
+  position: absolute;
+  inset: 34px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.82);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.3);
+}
+.thumbs {
+  position: absolute;
+  right: calc(var(--edge) + 2px);
+  bottom: 84px;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: end;
+  justify-items: end;
+  gap: 12px;
+}
+.thumbs button {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  touch-action: none;
+}
+.thumbs :is(.gas, .brake) {
+  width: 72px;
+  height: 84px;
+  border-radius: 24px;
+}
+.thumbs .gas {
+  height: 104px;
+}
+.thumbs button:active {
+  background: rgb(255 255 255 / 0.32);
+}
+
+/* The game holds the mouse: the buttons cannot be clicked, so they step back. */
+.scene :is(.back, .toolbar, .modes, .prompts) {
+  transition: opacity 0.3s;
+}
+.scene.aiming :is(.back, .toolbar, .modes, .prompts) {
+  opacity: 0.35;
+}
+
+/* Without the interface: the city, a faint speed, and the thumbs. */
+.scene > .restore {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: var(--edge);
+  display: none;
+  padding: 10px;
+  opacity: 0.35;
+}
+.restore:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.scene.bare > :not(canvas.view3d, .stick, .thumbs, .restore, .gauge) {
+  display: none;
+}
+.scene.bare > .restore {
+  display: block;
+}
+.scene.bare .gauge {
+  opacity: 0.6;
+}
+
+@media (pointer: coarse), (max-width: 760px) {
+  /* The top line belongs to the buttons: the name goes under the map. */
+  .locator {
+    top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+    flex-direction: column;
+    gap: 6px;
+  }
+  .scene canvas.map {
+    width: 84px;
+    height: 84px;
+  }
+  .locator p {
+    height: auto;
+    max-width: 44vw;
+    margin: 0;
+  }
+  .locator strong {
+    font-size: 13px;
+  }
+  .locator span {
+    display: none;
+  }
+  .gauge {
+    top: calc(max(14px, env(safe-area-inset-top)) + 48px);
+    bottom: auto;
+    width: 84px;
+    height: 84px;
+  }
+  .gauge b {
+    font-size: 27px;
+  }
+  .gauge small {
+    margin-top: 1px;
+    font-size: 9px;
+  }
+  .scene.bare .gauge {
+    top: 10px;
+    right: 50%;
+    transform: translateX(50%);
+  }
+  .scene .toolbar input {
+    display: none;
+  }
+  .prompts {
+    top: calc(max(14px, env(safe-area-inset-top)) + 180px);
+    right: auto;
+    bottom: auto;
+    left: var(--edge);
+    justify-items: start;
+  }
+  .modes {
+    bottom: 24px;
+  }
+  .modes button[aria-pressed="true"] span {
+    display: none;
+  }
+  .help {
+    top: 38%;
+    bottom: auto;
+    max-width: 84%;
+    font-size: 14px;
+  }
+  .place {
+    top: 21%;
+    width: 70%;
+  }
+  .scene .credits:not([open]) {
+    left: 50%;
+    max-width: 90%;
+    transform: translateX(-50%);
+  }
+}
+/* A phone held sideways: everything hugs the corners. */
+@media (pointer: coarse) and (orientation: landscape) {
+  .locator {
+    top: max(10px, env(safe-area-inset-top));
+    left: calc(var(--edge) + 56px);
+  }
+  .stick {
+    left: calc(var(--edge) + 26px);
+    bottom: 34px;
+  }
+  .thumbs {
+    grid-template-columns: repeat(4, auto);
+    right: calc(var(--edge) + 14px);
+    bottom: 26px;
+  }
+  .prompts {
+    top: calc(max(10px, env(safe-area-inset-top)) + 122px);
+    left: calc(var(--edge) + 56px);
+    grid-auto-flow: column;
+  }
+  .modes {
+    top: max(14px, env(safe-area-inset-top));
+    bottom: auto;
+    padding: 1px;
+  }
+  .modes button {
+    min-width: 40px;
+    padding: 0 9px;
+  }
+  .help {
+    top: 30%;
+  }
+}
+
+/* Photo mode. */
+.scene.photo > :not(.view3d, .photo-bar, .photo-view) {
+  display: none;
+}
+.photo-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  width: min(92%, 430px);
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgb(14 19 26 / 0.72);
+  transform: translateX(-50%);
+}
+.photo-bar p {
+  position: relative;
+  margin: 0 0 11px;
+  padding-bottom: 8px;
+  font-size: 14px;
+}
+.photo-bar i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: #fff;
+}
+.photo-bar div {
+  display: flex;
+  gap: 8px;
+}
+.photo-bar button {
+  flex: 1;
+  min-height: 42px;
+  padding: 0 8px;
+  border-radius: 21px;
+  background: rgb(255 255 255 / 0.12);
+  font-size: 14px;
+}
+.photo-bar button:first-child {
+  background: #fff;
+  color: #11161c;
+  font-weight: 600;
+}
+.photo-view {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  background: rgb(8 10 13 / 0.92);
+  font-size: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+.photo-view img {
+  max-width: 100%;
+  max-height: 82vh;
+  border-radius: 10px;
+}
+
+/* Settings: each change shows at once, behind the glass. */
+.settings-panel {
+  position: absolute;
+  inset: calc(max(14px, env(safe-area-inset-top)) + 50px) var(--edge) auto auto;
+  z-index: 6;
+  width: min(380px, calc(100% - 32px));
+  max-height: calc(100% - 90px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: rgb(12 17 23 / 0.82);
+  color: var(--text);
+  font-size: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+}
+@media (pointer: fine) {
+  .settings-panel {
+    background: rgb(12 17 23 / 0.6);
+    backdrop-filter: blur(22px) saturate(1.3);
+  }
+}
+.settings-panel[open] {
+  animation: arrive 0.18s ease-out;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.settings-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 10px 4px 18px;
+}
+.settings-panel header button {
+  padding: 9px;
+  color: var(--soft);
+}
+.settings-panel h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.settings-panel .body {
+  display: grid;
+  gap: 16px;
+  padding: 6px 18px 14px;
+}
+.settings-panel fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.settings-panel details {
+  border-top: 1px solid var(--line);
+}
+.settings-panel summary {
+  padding-top: 14px;
+  color: var(--soft);
+  cursor: pointer;
+}
+.settings-panel details div:not([class]) {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+}
+.settings-panel fieldset:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.settings-panel legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-weight: 600;
+}
+.settings-panel .label {
+  margin: 2px 0 -4px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.settings-panel .check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  cursor: pointer;
+}
+.settings-panel .check input {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 21px;
+  margin: 0;
+  border-radius: 11px;
+  background: rgb(255 255 255 / 0.18);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.settings-panel .check input::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.settings-panel .check input:checked {
+  background: #3f9f79;
+}
+.settings-panel .check input:checked::after {
+  transform: translateX(15px);
+}
+.settings-panel .slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+}
+.settings-panel .slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.settings-panel output {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.settings-panel footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px 16px;
+}
+.settings-panel footer button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  background: rgb(255 255 255 / 0.12);
+}
+
+/* After a graphics card failure, the district is rebuilt behind it. */
+.curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 96px;
+  background: #0b0f14;
+  color: #fff;
+  transition: opacity 0.5s;
+}
+.curtain p {
+  position: relative;
+  min-width: 210px;
+  margin: 0;
+  padding: 11px 20px 13px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: rgb(14 19 26 / 0.7);
+  text-align: center;
+}
+.curtain i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.3s ease-out;
+}
+.curtain.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Full map. */
+.full-map {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  background: rgb(8 11 15 / 0.84);
+}
+.full-map header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 900px;
+  padding: 16px;
+}
+.full-map h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.full-map header p {
+  margin: 0;
+  color: var(--soft);
+}
+.full-map header button {
+  min-height: 38px;
+  margin-left: auto;
+  padding: 0 18px;
+  border-radius: 19px;
+  background: #fff;
+  color: #11161c;
+  font-weight: 600;
+}
+.full-map .leaf {
+  position: relative;
+  align-self: center;
+  margin-bottom: 20px;
+  line-height: 0;
+}
+.full-map canvas {
+  position: static;
+  background: #141a21;
+  border-radius: 18px;
+  cursor: pointer;
+}
+.full-map .bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.94);
+  color: #11161c;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .help,
+  .place,
+  .curtain,
+  .settings-panel[open] {
+    animation: none;
+    transition: none;
+  }
+}

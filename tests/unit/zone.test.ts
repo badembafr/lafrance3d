@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { tileAround, toL93, toWGS } from "../../tools/zone/geo.ts";
+import { azimuth, space } from "../../tools/zone/photo-coverage.ts";
+import { PointCloud } from "../../tools/zone/point-cloud.ts";
+import { hollowOut, modelRoof } from "../../tools/zone/roofs.ts";
+
+test("projection: meridian 3° and parallel 46.5° give the Lambert-93 origin", () => {
+  const [x, y] = toL93(3, 46.5);
+  assert.ok(Math.hypot(x - 700000, y - 6600000) < 0.001);
+  const [lon, lat] = toWGS(652000, 6871000);
+  assert.ok(Math.hypot(...toL93(lon, lat).map((v, k) => v - [652000, 6871000][k])) < 0.001, "exact round trip");
+});
+
+test("a place gives a cell of the national grid, not a square around it", () => {
+  assert.deepEqual(tileAround([700117.3, 6600120.9], 250), { xmin: 700000, ymin: 6600000, xmax: 700250, ymax: 6600250 });
+  assert.deepEqual(tileAround([700001, 6600249], 250), tileAround([700249, 6600001], 250), "two places in the same cell give the same district");
+});
+
+test("azimuth and spacing of the photos", () => {
+  assert.equal(azimuth([0, 0], [1, 0]), 90);
+  assert.equal(azimuth([0, 0], [0, -1]), 180);
+  const p = [0, 10, 20, 35, 70].map((x) => ({ p: [x, 0] as [number, number], date: "2026-01-01", fov: 360 }));
+  assert.deepEqual(
+    space(p, 30).map((o) => o.p[0]),
+    [0, 35, 70],
+  );
+});
+
+test("full pipeline on a made-up street", () => {
+  const tmp = process.env.LAFRANCE3D_TEST_FOLDER ?? mkdtempSync(path.join(os.tmpdir(), "lafrance3d-"));
+  const env = { ...process.env, LAFRANCE3D_CACHE: `${tmp}/raw`, LAFRANCE3D_OUTPUT: `${tmp}/zones`, LAFRANCE3D_SURVEYS: `${tmp}/surveys` };
+  const run = () =>
+    execFileSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--import",
+        "./tests/unit/fake-network.ts",
+        "tools/zone/download.ts",
+        "--place",
+        "made up",
+        "--name",
+        "Made-up street",
+        "--side",
+        "250",
+        "--no-point-cloud",
+      ],
+      { env, encoding: "utf8" },
+    );
+  const output = run();
+  const z = JSON.parse(readFileSync(`${tmp}/zones/93-seine-saint-denis/madeuptown/made-up-street/zone.json`, "utf8"));
+  const f = (bat: string, direction: number) =>
+    z.facades.find((o: any) => o.bat === bat && Math.sign(o.n[0]) === direction && Math.abs(o.n[0]) > 0.9);
+
+  assert.equal(z.buildings.length, 6);
+  assert.equal(z.summary.withoutHeight, 1);
+  assert.equal(z.buildings.find((b: any) => b.id === "WEST1").lidar.median, 15, "missing height measured by LiDAR");
+  assert.equal(z.summary.gapsOver1m, 1, "the 3 m error of EAST2 is spotted");
+
+  assert.equal(f("WEST0", 1).state, "good");
+  assert.equal(f("EAST1", -1).state, "good");
+  assert.equal(f("WEST2", 1).state, "none", "the northern photo turns its back on this wall");
+  assert.ok(f("WEST2", 1).from, "a place to stand is suggested");
+  assert.ok(f("EAST2", -1).part > 0, "it faces this one");
+  assert.equal(f("WEST0", -1), undefined, "rear facades, invisible from the street, are ignored");
+
+  assert.deepEqual(z.bounds, { xmin: 700000, ymin: 6600000, xmax: 700250, ymax: 6600250 });
+  assert.equal(z.place, "Madeuptown (93)");
+  assert.doesNotMatch(JSON.stringify(z), /Made-up address|700117,6600120/, "the requested place is written nowhere");
+  assert.deepEqual(z.osm[0].tags, { amenity: "doctors" }, "no practitioner's name");
+  assert.equal(z.gaps.length, 1, "the refused layer is reported");
+  assert.match(output, /unknown layer/);
+  assert.ok(existsSync(`${tmp}/surveys/93-seine-saint-denis/madeuptown/made-up-street/2026-09-29_aaaaaaaa.jpg`));
+  assert.match(
+    readFileSync(`${tmp}/surveys/93-seine-saint-denis/madeuptown/made-up-street/sources.csv`, "utf8"),
+    /"Tester","etalab-2.0","2026-09-29","360°"/,
+  );
+
+  const start = Date.now();
+  run();
+  assert.ok(Date.now() - start < 8000, "running again uses the cache");
+});
+
+test("gable roof: ridge at the right height, no hole", () => {
+  // 10 x 8 m house, eaves at 3 m, ridge at 7 m along its length, ground at 30 m.
+  const e = { xmin: 0, ymin: 0, xmax: 30, ymax: 30 };
+  const pts = { x: [] as number[], y: [] as number[], z: [] as number[], c: [] as number[] };
+  for (let x = 10; x < 20; x += 0.22)
+    for (let y = 10; y < 18; y += 0.22) {
+      pts.x.push(x);
+      pts.y.push(y);
+      pts.z.push(37 - Math.abs(y - 14));
+      pts.c.push(6);
+    }
+  const m = modelRoof(
+    [
+      [
+        [10, 10],
+        [20, 10],
+        [20, 18],
+        [10, 18],
+        [10, 10],
+      ],
+    ],
+    new PointCloud(e, pts),
+    () => 30,
+    null,
+    { x: 0, y: 0 },
+  );
+  assert.equal(m.source, "lidar");
+  assert.equal(m.plans, 2);
+  const h = m.roof.pos.filter((_, i) => i % 3 === 1);
+  assert.ok(Math.abs(Math.max(...h) - 37) < 0.1);
+  assert.ok(Math.abs(Math.min(...h) - 33) < 0.1);
+  let area = 0;
+  const p = m.roof.pos;
+  for (let i = 0; i < p.length; i += 9) area += Math.abs((p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]) - (p[i + 5] - p[i + 2]) * (p[i + 6] - p[i])) / 2;
+  assert.ok(Math.abs(area - 80) < 0.1, `ground area ${area}`);
+});
+
+test("set-back terrace: the roof stops at the wall, nothing else is lost", () => {
+  const roof = [0, 9, 0, 0, 9, 10, 10, 9, 10, 0, 9, 0, 10, 9, 10, 10, 9, 0]; // 10 m square, 9 m high
+  const r = hollowOut(roof, [
+    [
+      [3, -1],
+      [7, -1],
+      [7, 2],
+      [3, 2],
+    ],
+    [
+      [8, 4],
+      [12, 4],
+      [12, 6],
+      [8, 6],
+    ],
+  ]);
+  let area = 0;
+  for (let i = 0; i < r.length; i += 9) {
+    area += Math.abs((r[i + 3] - r[i]) * (r[i + 8] - r[i + 2]) - (r[i + 5] - r[i + 2]) * (r[i + 6] - r[i])) / 2;
+    assert.equal(r[i + 1], 9);
+    const x = (r[i] + r[i + 3] + r[i + 6]) / 3;
+    const z = (r[i + 2] + r[i + 5] + r[i + 8]) / 3;
+    assert.ok(!(x > 3 && x < 7 && z < 2) && !(x > 8 && z > 4 && z < 6));
+  }
+  assert.ok(Math.abs(area - (100 - 4 * 2 - 2 * 2)) < 1e-6, `aire ${area}`);
+});

@@ -1,0 +1,41 @@
+name: trusted
+# Runs from main, never from the contribution: nobody can loosen the checks that judge their own work.
+# The contribution is only read as files. None of its code runs here.
+on:
+  workflow_run:
+    workflows: [verify]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  judge:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      - name: Read the contribution
+        run: |
+          git init -q ../proposal
+          git -C ../proposal fetch -q --depth 1 "https://github.com/$REPOSITORY" "$SHA"
+          git -C ../proposal checkout -q FETCH_HEAD
+      - id: checks
+        run: npm run checks -- --folder ../proposal
+      - name: Report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ steps.checks.outcome == 'success' && 'success' || 'failure' }}
+        run: gh api "repos/$REPOSITORY/statuses/$SHA" -f state="$STATE" -f context=trusted-checks -f description="Security, rights and privacy, judged by the rules of main"
