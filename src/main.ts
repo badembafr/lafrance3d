@@ -1,6 +1,7 @@
 import { type Entry, loadIndex, loadZone } from "./data/zone.ts";
 import type { Bookmark, Session } from "./game/session.ts";
 import { Home } from "./home/home.ts";
+import { painted } from "./shared/pacing.ts";
 import { Curtain } from "./ui/curtain.ts";
 
 const page = document.querySelector<HTMLElement>("#home")!;
@@ -42,7 +43,8 @@ function prepare(id: string): Promise<Session> {
 
 /** Enters the district: right away if it is ready, otherwise as soon as it is. */
 async function enter(id: string) {
-  home?.wait();
+  if (home && !home.wait()) return; // already on the way
+  await painted();
   try {
     const session = await prepare(id);
     if (preparation?.id !== id) return; // another district was picked meanwhile

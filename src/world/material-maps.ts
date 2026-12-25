@@ -50,8 +50,9 @@ async function atlas(url: string, color: boolean, side: number, aniso: number) {
   texture.needsUpdate = true;
   return texture;
 }
-/** Loads every sheet; called again during the game, it replaces them one by one without stopping anything. */
-export async function loadMaterialMaps(lite: boolean) {
+export const MATERIAL_FILES = 9;
+/** Loads every sheet, in place of the previous ones. `loaded` is called after each file. */
+export async function loadMaterialMaps(lite: boolean, loaded: () => Promise<void> | void = () => {}) {
   const c = lite ? 512 : 1024;
   const a = lite ? 4 : 6;
   const u = new THREE.TextureLoader().loadAsync("materials/wear.webp").then((texture) => {
@@ -60,7 +61,7 @@ export async function loadMaterialMaps(lite: boolean) {
     materialMaps.wear.value = texture;
   });
   await Promise.all([
-    u,
+    u.then(loaded),
     ...(["wallsC", "wallsR", "groundsC", "groundsR", "barksC", "barksR", "hedgesC", "hedgesR"] as const).map(async (k) => {
       const f = k.slice(0, -1);
       const neck = k.endsWith("C");
@@ -72,6 +73,7 @@ export async function loadMaterialMaps(lite: boolean) {
         a,
       );
       before?.dispose();
+      await loaded();
     }),
   ]);
 }

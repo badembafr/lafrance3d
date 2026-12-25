@@ -171,7 +171,18 @@
 .home .start:active {
   transform: scale(0.985);
 }
-.home.ready .start {
+.home .start .spinner,
+.home .start[aria-busy="true"] svg {
+  display: none;
+}
+.home .start[aria-busy="true"] {
+  background: #ffe3b0;
+  font-variant-numeric: tabular-nums;
+}
+.home .start[aria-busy="true"] .spinner {
+  display: block;
+}
+.home.ready .start[aria-busy="false"] {
   animation: call 2.4s ease-out infinite;
 }
 @keyframes call {
@@ -200,9 +211,26 @@
 .home .loading div {
   flex: 0 0 34%;
   height: 4px;
+  position: relative;
   overflow: hidden;
   border-radius: 2px;
   background: rgb(255 255 255 / 0.24);
+}
+/* A glint runs along the bar: the page is alive even when the number waits. */
+.home .loading div::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.75), transparent);
+  animation: glint 1.5s ease-in-out infinite;
+}
+@keyframes glint {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 .home .loading i {
   display: block;
@@ -616,6 +644,7 @@
   .home,
   .home .start,
   .home .loading i,
+  .home .loading div::after,
   .home .backdrop img {
     scroll-behavior: auto;
     animation: none;

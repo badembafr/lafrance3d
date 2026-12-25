@@ -8,7 +8,9 @@ import { Rescue, Resolution } from "../rendering/resolution.ts";
 import { TIMES_OF_DAY } from "../rendering/times-of-day.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { clamp } from "../shared/geometry.ts";
+import { cardReady, painted } from "../shared/pacing.ts";
 import { storage } from "../shared/storage.ts";
+import { Curtain } from "../ui/curtain.ts";
 import { Dashboard, type Pedal } from "../ui/dashboard.ts";
 import { FullMap } from "../ui/full-map.ts";
 import { MiniMap } from "../ui/mini-map.ts";
@@ -20,7 +22,7 @@ import { PlayerCar } from "../world/life/cars/player-car.ts";
 import { Crowd } from "../world/life/crowd.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
 import { MODULES } from "../world/life/tramset.ts";
-import { loadMaterialMaps } from "../world/material-maps.ts";
+import { loadMaterialMaps, MATERIAL_FILES } from "../world/material-maps.ts";
 import { sunDir } from "../world/nature/trees.ts";
 import { buildScenery, type Scenery } from "../world/scenery.ts";
 import { closest, streets } from "../world/street/network.ts";
@@ -49,6 +51,14 @@ const DASHBOARD_REFRESH_MS = 100;
 const STREET_REACH = 30;
 /** How much brighter the cabin of the car is shown from its seat: eyes get used to the dark. */
 const CABIN_LIGHT: Record<TimeOfDay, number> = { morning: 0.9, day: 0.15, golden: 1.2, night: 1.5 };
+/** Parts of the loading bar, close to the time each one takes: the city, its assembly, its programs, then its first drawings. */
+const BUILT = 0.6;
+const ASSEMBLED = 0.65;
+const COMPILED = 0.72;
+/** The city is drawn for the first time in this many groups of objects. */
+const FIRST_DRAWINGS = 24;
+/** Size of the image while nobody sees it, in pixels. */
+const TINY = [64, 64] as const;
 const HORIZON = { day: 0x8b877c, night: 0x1d1b20 };
 
 const next = <T>(list: [T, string][], v: T) => list[(list.findIndex(([x]) => x === v) + 1) % list.length][0];
@@ -105,7 +115,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   const atmosphere = new Atmosphere(scene, renderer, mobile, zoneFolder(zone.id), lite);
   const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
   const [scenery, car] = await Promise.all([
-    buildScenery(zone, scene, atmosphere, timeOfDay, { mobile, lite }, (part) => progress(part * 0.8)),
+    buildScenery(zone, scene, atmosphere, timeOfDay, { mobile, lite }, (part) => progress(part * BUILT)),
     PlayerCar.load(lite, storage.read("car"), storage.read("finish")),
   ]).catch((e) => {
     renderer.dispose();
@@ -113,8 +123,9 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
     throw e;
   });
   session = new Session(zone, dashboard, renderer, scene, atmosphere, scenery, car, mobile);
-  progress(0.86);
-  await session.prepare(timeOfDay);
+  progress(ASSEMBLED);
+  await painted();
+  await session.prepare(timeOfDay, progress);
   progress(1);
   const current = session;
   dashboard.canvas.addEventListener("webglcontextlost", (e) => {
@@ -149,6 +160,8 @@ export class Session {
   mode: Mode = "flyover";
   /** Test robots stop the loop and step through time themselves. */
   paused = false;
+  /** Heavier or lighter image asked for by the player, while it is being prepared. */
+  private wantedImage: Settings | null = null;
 
   private readonly terrain: Terrain;
   private readonly controls: Controls;
@@ -268,9 +281,9 @@ export class Session {
     );
     this.panel = new SettingsPanel(
       {
-        change: (r) => this.choose(r),
+        change: (r) => void this.choose(r),
         timeOfDay: (m) => this.chooseTimeOfDay(m),
-        defaultSettings: () => this.choose(defaultSettings(mobile)),
+        defaultSettings: () => void this.choose(defaultSettings(mobile)),
       },
       mobile,
     );
@@ -304,14 +317,14 @@ export class Session {
   }
 
   /** Sets up the image and prepares every graphics program. */
-  async prepare(timeOfDay: TimeOfDay) {
+  async prepare(timeOfDay: TimeOfDay, progress: Progress) {
     this.configure(this.settings);
     await this.setTimeOfDay(timeOfDay);
     this.pass("flyover", false);
     this.frameDistrict();
     this.size = new ResizeObserver(() => this.resolution.fit());
     this.size.observe(this.dashboard.scene);
-    await this.warmUp();
+    await this.warmUp(progress);
   }
 
   /** Starts the session: from the sky, the camera dives into the street. */
@@ -339,7 +352,7 @@ export class Session {
     await this.car.become(modelOf(storage.read("car")));
     const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
     if (timeOfDay !== this.atmosphere.timeOfDay) await this.setTimeOfDay(timeOfDay);
-    this.configure(readSettings(this.mobile));
+    await this.adopt(readSettings(this.mobile));
   }
 
   /** What to find again after the district has been rebuilt. */
@@ -566,9 +579,49 @@ export class Session {
     storage.write("timeOfDay", timeOfDay);
     void this.setTimeOfDay(timeOfDay);
   }
-  private choose(settings: Settings) {
+  /** A light change applies at once. A heavy one takes a second or two: the choice shows right away, then a curtain hides the preparation. */
+  private async choose(settings: Settings) {
     keep(settings);
+    if (!this.wantedImage && !this.heavy(settings)) return this.configure(settings);
+    const busy = this.wantedImage !== null;
+    this.wantedImage = settings;
+    this.panel.show(settings, this.atmosphere.timeOfDay);
+    if (busy) return; // the preparation under way will end with this one
+    const curtain = new Curtain("On change les graphismes");
+    this.end.signal.addEventListener("abort", () => curtain.remove()); // the district closed meanwhile
+    await painted();
+    for (let last: Settings | null = null; last !== this.wantedImage && !this.stopped; ) {
+      last = this.wantedImage;
+      await this.adopt(last, (part) => curtain.advance(part));
+    }
+    this.wantedImage = null;
+    this.lastFrame = performance.now();
+    this.image.cut();
+    curtain.open();
+  }
+
+  /** Other textures, or another way to smooth edges: every graphics program has to be prepared again. */
+  private heavy({ textures, quality }: Settings) {
+    return textures !== this.settings.textures || (quality === "low") !== (this.settings.quality === "low");
+  }
+
+  /** Applies settings and comes back once the image is ready to be shown smoothly. */
+  private async adopt(settings: Settings, progress: Progress = () => {}) {
+    const before = this.settings;
+    const heavy = this.heavy(settings);
     this.configure(settings);
+    if (!heavy) return;
+    if (settings.textures !== before.textures) {
+      let files = 0;
+      const loaded = () => {
+        progress((0.4 * ++files) / MATERIAL_FILES);
+        return painted();
+      };
+      await loadMaterialMaps(settings.textures === "lite", loaded).catch(() =>
+        this.dashboard.announce("Textures indisponibles : vérifie ta connexion"),
+      );
+    }
+    await this.drawByParts((part) => progress(0.4 + 0.6 * part));
   }
 
   /** Changes the time of day. The sky loads first; if another time was asked for meanwhile, only the last one counts. */
@@ -586,12 +639,7 @@ export class Session {
   }
 
   configure(settings: Settings) {
-    const { textures } = this.settings;
     this.settings = settings;
-    if (settings.textures !== textures) {
-      this.dashboard.announce("Textures en cours de chargement");
-      void loadMaterialMaps(settings.textures === "lite").then(() => this.dashboard.announce("Textures prêtes"));
-    }
     const motor = settings.motor === "own" ? this.car.model.motor : settings.motor;
     if (motor !== this.car.motor && this.mode === "car" && this.sounds.active) this.sounds.startMotor(motor);
     this.car.motor = motor;
@@ -637,7 +685,7 @@ export class Session {
   // The loop
 
   private loop() {
-    if (this.paused) return;
+    if (this.paused || this.wantedImage) return;
     const instant = performance.now();
     if (instant - this.lastFrame < this.resolution.interval - 1.5) return;
     if (this.studio.active) {
@@ -986,8 +1034,53 @@ export class Session {
     });
   }
 
-  /** A first dry run, without culling anything: programs compiled, meshes and textures in memory, so no hiccup later. */
-  private async warmUp() {
+  /** Prepares every graphics program and shows each time of day once, out of sight: nothing is left to freeze the game later. */
+  private async warmUp(progress: Progress) {
+    await this.unseen(() => this.renderer.compileAsync(this.scene, this.camera).catch(() => {}));
+    progress(COMPILED);
+    // Sun shadows on one side, rain and lamps on the other: without this rehearsal, changing the time of day would freeze the image.
+    const timeOfDay = this.atmosphere.timeOfDay;
+    this.atmosphere.configure("golden");
+    this.advance(0.016);
+    await this.drawByParts((part) => progress(COMPILED + (0.97 - COMPILED) * part));
+    this.image.size(...TINY);
+    for (const m of ["night", timeOfDay] as const) {
+      this.atmosphere.configure(m);
+      this.advance(0.016);
+      this.draw();
+      await cardReady(this.gl);
+    }
+    this.resolution.fit();
+    this.image.cut();
+    this.probe?.forget();
+  }
+
+  /** Draws the whole city once, a few objects at a time: the graphics card prepares them without freezing the page. */
+  private drawByParts(progress: Progress) {
+    return this.unseen(async () => {
+      const drawn: { object: THREE.Object3D; mask: number; material: string }[] = [];
+      this.scene.traverse((object) => {
+        const { material } = object as THREE.Mesh;
+        if (material) drawn.push({ object, mask: object.layers.mask, material: [material].flat()[0].uuid });
+      });
+      drawn.sort((a, b) => a.material.localeCompare(b.material)); // one preparation per material
+      for (const { object } of drawn) object.layers.mask = 0;
+      const size = Math.ceil(drawn.length / FIRST_DRAWINGS);
+      for (let k = 0; k < drawn.length && !this.stopped; k += size) {
+        const part = drawn.slice(k, k + size);
+        for (const { object, mask } of part) object.layers.mask = mask;
+        this.draw();
+        for (const { object } of part) object.layers.mask = 0;
+        await cardReady(this.gl);
+        progress(Math.min(1, (k + size) / drawn.length));
+        await painted();
+      }
+      for (const { object, mask } of drawn) object.layers.mask = mask;
+    });
+  }
+
+  /** Runs `work` with every object shown, even hidden or behind the camera, on a tiny image: what is prepared does not depend on its size. */
+  private async unseen(work: () => Promise<unknown>) {
     const discarded: THREE.Object3D[] = [];
     const caches: THREE.Object3D[] = [];
     this.scene.traverse((o) => {
@@ -996,17 +1089,14 @@ export class Session {
     });
     for (const o of discarded) o.frustumCulled = false;
     for (const o of caches) o.visible = true;
-    await this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
-    // Sun shadows on one side, rain and lamps on the other: without this rehearsal, changing the time of day would freeze the image for several seconds.
-    const timeOfDay = this.atmosphere.timeOfDay;
-    for (const m of ["golden", "night", timeOfDay] as const) {
-      this.atmosphere.configure(m);
-      this.advance(0.016);
-      this.draw();
-    }
+    this.image.size(...TINY);
+    await work();
+    if (!this.stopped) this.resolution.fit();
     for (const o of caches) o.visible = false;
     for (const o of discarded) o.frustumCulled = true;
-    this.image.cut();
-    this.probe?.forget();
+  }
+
+  private get gl() {
+    return this.renderer.getContext() as WebGL2RenderingContext;
   }
 }

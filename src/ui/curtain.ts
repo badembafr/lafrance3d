@@ -1,12 +1,12 @@
 import { el } from "../shared/dom.ts";
 
-/** Hides the game while the district is rebuilt behind it. */
+/** Hides the game while the district or its image is prepared behind it. The spinner keeps turning even when the page is busy. */
 export class Curtain {
   private readonly element: HTMLElement;
   private readonly gauge = el("i");
 
   constructor(text: string) {
-    this.element = el("div", { class: "curtain", role: "status" }, el("p", {}, text, this.gauge));
+    this.element = el("div", { class: "curtain", role: "status" }, el("p", {}, el("b", { class: "spinner" }), text, this.gauge));
     document.body.append(this.element);
   }
 

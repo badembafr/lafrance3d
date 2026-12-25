@@ -86,17 +86,19 @@ export class Line {
     const b = this.p[i + 1];
     return { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, heading: Math.atan2(b[1] - a[1], b[0] - a[0]) };
   }
-  chainage(p: V2) {
+  /** Called hundreds of thousands of times while a district loads: no square root and no function call per point. */
+  chainage([x, z]: V2) {
     let m = Infinity;
     let s = 0;
-    this.p.forEach((q, i) => {
-      const d = d2(p, q);
+    for (let i = 0; i < this.p.length; i++) {
+      const q = this.p[i];
+      const d = (q[0] - x) * (q[0] - x) + (q[1] - z) * (q[1] - z);
       if (d < m) {
         m = d;
         s = i;
       }
-    });
-    return { s, d: m };
+    }
+    return { s, d: Math.sqrt(m) };
   }
 }
 

@@ -35,6 +35,23 @@ button {
   display: none;
 }
 
+/* Only `transform` moves: it keeps turning while the page is busy. */
+.spinner {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  border: 0.14em solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.16em;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 /* One value among a few, side by side: home menu and settings. */
 .choice {
   display: flex;

@@ -7,12 +7,13 @@ import { type Atmosphere, applyLighting, type TimeOfDay } from "../rendering/atm
 import { LampMap } from "../rendering/lamps.ts";
 import type { Frame, V2 } from "../shared/coordinates.ts";
 import { inPolygon } from "../shared/geometry.ts";
+import { painted } from "../shared/pacing.ts";
 import { type City, loadCity } from "./city.ts";
 import type { Pose } from "./helpers3d.ts";
 import type { Spot } from "./life/crowd.ts";
 import { type Attitude, loadPeople } from "./life/human.ts";
 import { buildTram, type Tram } from "./life/tram.ts";
-import { loadMaterialMaps } from "./material-maps.ts";
+import { loadMaterialMaps, MATERIAL_FILES } from "./material-maps.ts";
 import { buildGrass, type Carpet } from "./nature/grass.ts";
 import { type Plantation, plantTrees } from "./nature/trees.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
@@ -46,7 +47,7 @@ const QUAY_LIGHT = 0xffdcb8;
 /** The haze hides the last meters of the surroundings: the player stops before them. */
 const EDGE = 45;
 /** Calls to `step` below. */
-const STEPS = 13;
+const STEPS = 12 + MATERIAL_FILES;
 const rectangle = (c: Frame): [number, number, number, number] => [c.x0, c.z0, c.x1, c.z1];
 
 function texture(url: string) {
@@ -69,11 +70,11 @@ export async function buildScenery(
   progress: (part: number) => void,
 ): Promise<Scenery> {
   let apexes = 0;
-  /** Counts a finished step and lets the browser breathe: the page stays alive during the build. */
+  /** Counts a finished step and lets the page show it. */
   const step = async <T>(work: Promise<T> | T): Promise<T> => {
     const r = await work;
     progress(++apexes / STEPS);
-    await new Promise((proceed) => setTimeout(proceed, 0));
+    await painted();
     return r;
   };
   const base = zoneFolder(zone.id);
@@ -85,7 +86,7 @@ export async function buildScenery(
   const [city, plants] = await Promise.all([
     step(loadCity(`${base}city.json`, photo, bareGround, zone, mobile, pendingPlants)),
     step(pendingPlants),
-    step(loadMaterialMaps(lite)),
+    loadMaterialMaps(lite, () => step(undefined)),
     step(loadFurniture()),
     step(loadPeople()),
     step(atmosphere.prepare(timeOfDay)),

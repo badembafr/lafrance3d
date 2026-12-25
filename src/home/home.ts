@@ -11,6 +11,7 @@ const CONTROLS = "a, button, input, label, summary, .menu, .picker";
 export class Home {
   private readonly backdrop: HTMLElement;
   private readonly button: HTMLElement;
+  private readonly label: HTMLElement;
   private readonly state: HTMLElement;
   private readonly gauge: HTMLElement;
   private readonly choice: DistrictPicker;
@@ -27,6 +28,7 @@ export class Home {
     const find = (s: string) => page.querySelector<HTMLElement>(s)!;
     this.backdrop = find("[data-backdrop]");
     this.button = find("[data-enter]");
+    this.label = find("[data-label]");
     this.state = find("[data-state]");
     this.gauge = find("[data-gauge]");
     const { signal } = this.end;
@@ -50,6 +52,7 @@ export class Home {
     find("[data-rows]").replaceChildren(...menuRows(zone, { district: () => this.choice.open(zone.id), timeOfDay: (t) => void this.show(t) }));
     this.page.hidden = false;
     this.page.classList.remove("leaving", "ready");
+    this.busy(false);
     this.advance(0);
     void this.show(timeOfDay());
   }
@@ -61,22 +64,30 @@ export class Home {
     this.gauge.style.transform = `scaleX(${this.part})`;
     this.page.classList.toggle("ready", ready);
     const percent = `${Math.round(this.part * 100)}%`;
-    if (ready) this.state.textContent = "C'est prêt. Clique n'importe où pour jouer.";
-    else this.state.textContent = this.requested ? `On arrive, ${percent}` : `La ville se construit, ${percent}`;
+    if (this.requested) {
+      this.label.textContent = ready ? "C'est parti" : `Chargement ${percent}`;
+      this.state.textContent = ready ? "On prépare l'image" : "C'est noté, le jeu se lance tout seul dès qu'il est prêt.";
+    } else this.state.textContent = ready ? "C'est prêt. Clique n'importe où pour jouer." : `La ville se construit, ${percent}`;
   }
 
-  /** The visitor clicked: they see that the click counted, even if not everything is loaded. */
+  /** The visitor clicked: the button answers at once, even if not everything is loaded. `false` if they had already clicked. */
   wait() {
-    this.requested = true;
-    this.button.setAttribute("aria-busy", "true");
+    if (this.requested) return false;
+    this.busy(true);
     this.page.scrollTo({ top: 0, behavior: "smooth" });
     this.advance(this.part);
+    return true;
   }
 
   fail(message: string) {
-    this.requested = false;
-    this.button.removeAttribute("aria-busy");
+    this.busy(false);
     this.state.textContent = message;
+  }
+
+  private busy(yes: boolean) {
+    this.requested = yes;
+    this.button.ariaBusy = String(yes);
+    this.label.textContent = "Jouer";
   }
 
   /** Cross-fade to the game. */
@@ -89,7 +100,6 @@ export class Home {
     this.end.abort();
     this.choice.destroy();
     this.page.hidden = true;
-    this.button.removeAttribute("aria-busy");
     this.backdrop.replaceChildren();
   }
 

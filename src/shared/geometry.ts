@@ -3,7 +3,7 @@ import type { V2 } from "./coordinates.ts";
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 /** Brings an angle back between half a turn left and half a turn right. */
 export const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
-export const d2 = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const d2 = (a: V2, b: V2) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2); // several times faster than Math.hypot
 
 /** Point of segment [a, b] closest to p, its distance, and the heading of the segment. */
 export function projected(p: V2, a: V2, b: V2) {
