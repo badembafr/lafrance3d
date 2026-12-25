@@ -9,7 +9,7 @@ import { suggestName, zoneId } from "./naming.ts";
 import { analyzeFacades, type Facade, space } from "./photo-coverage.ts";
 import { discreetIn, erased, refusedIn } from "./sensitive.ts";
 import { type BikeStation, bikeStations } from "./sources/bikes.ts";
-import { download, settings } from "./sources/cache.ts";
+import { download, settings, throughProxy } from "./sources/cache.ts";
 import { altitudes, type Grid, geocode, lidarTiles, ortho, read, wfs } from "./sources/ign.ts";
 import { osm } from "./sources/openstreetmap.ts";
 import { type Photo, panoramax, photoImage } from "./sources/panoramax.ts";
@@ -84,7 +84,7 @@ function measure(polys: P[][][], dtm: Grid, dsm: Grid) {
 }
 
 // WFS answers are GeoJSON: their properties differ from one layer to the next.
-// biome-ignore lint/suspicious/noExplicitAny: format externe, chaque champ utile est relu ci-dessous
+// biome-ignore lint/suspicious/noExplicitAny: outside format, every field used is read again below
 type Feature = any;
 
 const buildingsFrom = (objects: Feature[], dtm: Grid | null, dsm: Grid | null) =>
@@ -208,6 +208,7 @@ async function main() {
     process.exitCode = options.help ? 0 : 1;
     return;
   }
+  throughProxy();
   settings.refresh = Boolean(options.refresh);
   const side = Number(options.side ?? TILE_SIDE);
   if (!ALLOWED_SIDES.includes(side)) throw new Error(`--side must be ${ALLOWED_SIDES.join(", ")}`);
@@ -227,12 +228,14 @@ async function main() {
       await step(`LiDAR HD, point cloud ${d.slab}`, pointCloud, false);
     }
   }
-  const surveyed = await step("OpenStreetMap", () => osm(e), []);
+  // Required: without it, nothing tells whether the square touches a sensitive place.
+  const surveyed = await step("OpenStreetMap", () => osm(e));
   const refused = refusedIn(surveyed);
   if (refused.length) throw new Error(`sensitive place in this square (${refused.join(", ")}): choose another one, see docs/sensitive-places.md`);
   const discreet = discreetIn(surveyed);
   if (discreet.length) console.log(`  shown without a name: ${discreet.join(", ")}`);
-  const objects = surveyed.map(erased);
+  // Large sites are relations: they only serve the check above, the city is drawn from points and lines.
+  const objects = surveyed.filter((o) => !o.id.startsWith("relation/")).map(erased);
   const network = BIKE_NETWORKS.find((r) => r.departments.includes(place.department));
   const stations = network ? await step<BikeStation[]>(network.name, () => bikeStations(network, e), []) : [];
   const photos = await step<Photo[]>("Photos Panoramax", () => panoramax(e), []);

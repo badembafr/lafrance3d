@@ -64,12 +64,14 @@ const KEYS = new Set([
 /** The name of a medical practice is often a person's name. */
 const PERSONAL_NAME = /doctors|dentist|clinic|social/;
 
+type Outline = ({ lon: number; lat: number } | null)[];
 interface Element {
   type: "node" | "way" | "relation";
   id: number;
   lon: number;
   lat: number;
-  geometry?: ({ lon: number; lat: number } | null)[];
+  geometry?: Outline;
+  members?: { geometry?: Outline }[];
   tags?: Record<string, string>;
 }
 
@@ -89,6 +91,7 @@ function read(el: Element) {
   const tags: Record<string, string> = {};
   for (const [key, value] of Object.entries(el.tags ?? {})) if (KEYS.has(key)) tags[key] = String(value);
   if (PERSONAL_NAME.test(el.tags?.amenity ?? "")) delete tags.name;
-  const pts: P[] = el.type === "node" ? [toL93(el.lon, el.lat)] : (el.geometry ?? []).flatMap((g) => (g ? [toL93(g.lon, g.lat)] : []));
+  const outline = el.geometry ?? (el.members ?? []).flatMap((m) => m.geometry ?? []);
+  const pts: P[] = el.type === "node" ? [toL93(el.lon, el.lat)] : outline.flatMap((g) => (g ? [toL93(g.lon, g.lat)] : []));
   return { id: `${el.type}/${el.id}`, pts, tags };
 }

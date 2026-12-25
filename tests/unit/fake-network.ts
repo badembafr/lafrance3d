@@ -137,8 +137,11 @@ globalThis.fetch = (async (entry: any) => {
   }
   if (u.host.includes("overpass")) {
     const [lon, lat] = toWGS(C[0] - 6, C[1]);
+    if (process.env.FAKE_OSM === "down") return new Response("too busy", { status: 400 });
+    const base = { type: "relation", id: 3, tags: { landuse: "military" }, members: [{ geometry: [{ lon, lat }] }] };
     return json({
       elements: [
+        ...(process.env.FAKE_OSM === "base" ? [base] : []),
         { type: "node", id: 1, lon, lat, tags: { amenity: "doctors", name: "Dr Untel", phone: "01" } },
         { type: "node", id: 2, lon, lat, tags: { natural: "tree" } },
       ],

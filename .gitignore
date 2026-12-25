@@ -54,8 +54,7 @@ service-account*.json
 .copilot/
 .antigravity*/
 .specstory/
-.cursor/*
-!.cursor/rules/
+.cursor/
 .gemini/*
 !.gemini/settings.json
 *.jsonl

@@ -20,7 +20,6 @@ const ALLOWED: [RegExp, RegExp][] = [
   [/^docs\/images\//, /\/[\w-]+\.jpg$/],
   [/^(docs|ai)\//, /\.md$/],
   [/^\.github\//, /(\.(ya?ml|md)|ruleset\.json)$/],
-  [/^\.cursor\/rules\//, /\.mdc$/],
   [/^\.gemini\/settings\.json$/, /./],
   [/^\.claude\/(agents\/[\w-]+\.md|settings\.json)$/, /./],
   [

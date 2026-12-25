@@ -14,13 +14,14 @@ import { lowObjects } from "./low-objects.ts";
 import { markings } from "./markings.ts";
 import { PointCloud, readPointCloud } from "./point-cloud.ts";
 import { hollowOut, modelRoof, type Panel } from "./roofs.ts";
-import { download } from "./sources/cache.ts";
+import { download, throughProxy } from "./sources/cache.ts";
 import { altitudes, read } from "./sources/ign.ts";
 import { erase, nearWall, quays, reaches, type Structures, supports, toMap } from "./structures.ts";
 import { balconies, near, type Style, type Survey, sharedWall, styleOf } from "./style.ts";
 import { band, canopies, detectBushes, detectTrees, type FlowerBed, plant, type Tree } from "./trees.ts";
 import { findZone } from "./zone-index.ts";
 
+throughProxy();
 const { values: a } = parseArgs({ options: { zone: { type: "string" } } });
 const id = findZone(FOLDERS.output, a.zone);
 const folder = path.join(FOLDERS.output, id);

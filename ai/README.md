@@ -12,4 +12,4 @@ The rules are in [AGENTS.md](../AGENTS.md), at the root, because tools look for 
 | save, synchronize, open a pull request | [sync.md](sync.md) |
 | review a contribution | [review.md](review.md) |
 
-Small files elsewhere only point here, because each tool has its own place: `CLAUDE.md`, `.claude/` (three agents: scout, builder, critic), `.cursor/`, `.gemini/`, `.github/copilot-instructions.md`.
+Small files elsewhere only point here, because each tool has its own place: `CLAUDE.md`, `.claude/` (three agents: scout, builder, critic), `.gemini/`, `.github/copilot-instructions.md`. Cursor and Codex read `AGENTS.md` by themselves.

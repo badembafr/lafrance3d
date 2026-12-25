@@ -21,7 +21,10 @@ const CAP = 1000;
 /** Without a declared field of view this angle is assumed; the coverage report says so. */
 const ASSUMED_FOV = 60;
 
-// biome-ignore lint/suspicious/noExplicitAny: format STAC externe, chaque champ utile est relu ici
+/** Some authors sign with their e-mail. Only the part after the @ is kept: it credits their town or their company, and nobody gets their address. */
+export const withoutEmail = (name: string) => name.replace(/[\w.+-]+@(?=[\w-]+\.)/g, "");
+
+// biome-ignore lint/suspicious/noExplicitAny: outside STAC format, every field used is read again here
 function read(f: any): Photo | null {
   const position = f.geometry?.coordinates;
   const q = f.properties ?? {};
@@ -36,7 +39,7 @@ function read(f: any): Photo | null {
     fovKnown: fov != null,
     date: String(q.datetime ?? "").slice(0, 10),
     licence: q.license ?? "inconnue",
-    author: names.join(", ") || q["geovisio:producer"] || "inconnu",
+    author: withoutEmail(names.join(", ") || q["geovisio:producer"] || "inconnu"),
     page: `https://api.panoramax.xyz/#focus=pic&pic=${f.id}`,
     image: f.assets?.sd?.href ?? "",
   };

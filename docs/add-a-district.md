@@ -10,6 +10,17 @@ About ten minutes of computer time, and few tokens: see `ai/spend-less.md`.
 6. **Tell the truth** in `zones/<id>/FIDELITY.md`: measured, deduced, made up.
 7. `npm run verify`, then the pull request, with the picture.
 
+**From a cloud session**, allow these sites first, or the download stops at its first line. The files that are not pushed are lost when the machine stops: commit and push after each step.
+
+```text
+data.geopf.fr
+overpass-api.de
+api.panoramax.xyz
+panoramax.openstreetmap.fr
+panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net
+velib-metropole-opendata.smovengo.cloud
+```
+
 Some places are never rebuilt: `docs/sensitive-places.md`. The download refuses them by itself.
 
 In the game, `#<id>-plan` shows which facades are covered by free photos, and where to stand for the others. Photos stay with their authors: `sources.csv` links to them, the files are never committed.

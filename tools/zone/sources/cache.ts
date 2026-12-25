@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -13,6 +14,14 @@ export const settings = {
 };
 
 export class SourceError extends Error {}
+
+/** Cloud machines reach the Internet through a proxy, which Node only uses when told before it starts: start again with it, once. */
+export function throughProxy() {
+  const { argv, env, execArgv, execPath } = process;
+  if (!(env.HTTPS_PROXY ?? env.https_proxy) || env.NODE_USE_ENV_PROXY) return;
+  const again = spawnSync(execPath, [...execArgv, ...argv.slice(1)], { stdio: "inherit", env: { ...env, NODE_USE_ENV_PROXY: "1" } });
+  process.exit(again.status ?? 1);
+}
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const latest = new Map<string, number>();
@@ -53,7 +62,7 @@ export async function download(url: string, o: Options): Promise<{ bytes: Buffer
         signal: AbortSignal.timeout(o.delay ?? 180_000),
       });
     } catch (e: any) {
-      last = `${host} injoignable (${e?.cause?.code ?? e?.cause?.message ?? e?.message})`;
+      last = `cannot reach ${host} (${e?.cause?.code || e?.cause?.message || e?.message}). In a cloud session, allow the sites listed in docs/add-a-district.md`;
       await pause(1000 * 2 ** attempt);
       continue;
     }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { tileAround, toL93, toWGS } from "../../tools/zone/geo.ts";
 import { azimuth, space } from "../../tools/zone/photo-coverage.ts";
 import { PointCloud } from "../../tools/zone/point-cloud.ts";
 import { hollowOut, modelRoof } from "../../tools/zone/roofs.ts";
+import { withoutEmail } from "../../tools/zone/sources/panoramax.ts";
 
 test("projection: meridian 3° and parallel 46.5° give the Lambert-93 origin", () => {
   const [x, y] = toL93(3, 46.5);
@@ -85,6 +86,26 @@ test("full pipeline on a made-up street", () => {
   const start = Date.now();
   run();
   assert.ok(Date.now() - start < 8000, "running again uses the cache");
+});
+
+test("a military site drawn as a relation, or no answer from OpenStreetMap: no district", () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "lafrance3d-"));
+  const folders = { LAFRANCE3D_CACHE: `${tmp}/raw`, LAFRANCE3D_OUTPUT: `${tmp}/zones`, LAFRANCE3D_SURVEYS: `${tmp}/surveys` };
+  const command = ["--import", "tsx", "--import", "./tests/unit/fake-network.ts", "tools/zone/download.ts", "--place", "made up", "--no-point-cloud"];
+  for (const [FAKE_OSM, reason] of Object.entries({ base: /sensitive place.*military site/, down: /overpass-api\.de answered 400/ })) {
+    const { status, stderr } = spawnSync(process.execPath, command, {
+      env: { ...process.env, ...folders, FAKE_OSM, LAFRANCE3D_CACHE: `${tmp}/${FAKE_OSM}` },
+      encoding: "utf8",
+    });
+    assert.equal(status, 1);
+    assert.match(stderr, reason);
+    assert.ok(!existsSync(`${tmp}/zones`), "nothing is written");
+  }
+});
+
+test("a photographer who signs with an e-mail is credited without it", () => {
+  assert.equal(withoutEmail("first.last@example.fr"), "example.fr");
+  assert.equal(withoutEmail("Jane <jane+maps@example.org>, Carto'Cité, @mapper"), "Jane <example.org>, Carto'Cité, @mapper");
 });
 
 test("gable roof: ridge at the right height, no hole", () => {
