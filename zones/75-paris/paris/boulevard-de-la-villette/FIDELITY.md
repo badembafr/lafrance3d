@@ -2,7 +2,7 @@
 
 A square of 250 m around the Place du Colonel Fabien, in Paris.
 
-**Measured or published.** Buildings and streets: BD TOPO. Roofs, ground, trees, parked cars, dome of the headquarters by Oscar Niemeyer (0.06 m off on average, 0.76 m at the rim): LiDAR HD, flight of 3 March 2023. Colors of roofs and lawns: BD ORTHO. Bikes, crossings, lights, benches, type of shops: OpenStreetMap and Vélib' Métropole.
+**Measured or published.** Buildings and streets: BD TOPO. Roofs, ground, trees, parked cars, dome of the headquarters by Oscar Niemeyer (0.06 m off on average, 0.76 m at the rim): LiDAR HD, flight of 3 March 2023. Colors of roofs and lawns, planted slopes: BD ORTHO. Bikes, crossings, lights, benches, type of shops: OpenStreetMap and Vélib' Métropole.
 
 - Ground of the square: curbs, islands, separators, crossings and markings are traced on a top view computed from 78 panoramic photos of 29 October 2026 (Panoramax, Licence Ouverte), laid on the fronts of the national map; right within about half a meter.
 - Curtain wall of the headquarters: storeys, fins and top measured on a straightened photo of 29 October 2026.
@@ -14,7 +14,7 @@ A square of 250 m around the Place du Colonel Fabien, in Paris.
 
 **Made up.** Shop signs, awnings without a photo, cars, people, traffic, clouds, stains. 21 buildings, most of them in courtyards, have no free photo: their color is only the usual one for their age.
 
-**Surroundings.** One square kilometer, as a background only: volumes, trees, cars and level of the canal measured by the LiDAR HD, roof colors read on the BD ORTHO, ground colors learned from it. The walls of 27 neighbors have the true color read on photos, one color for each building; the others, and all the windows, are assumed. Buildings that cross the edge of the square, three large ones in the west, are drawn there, more simply than the district. Places that the project never rebuilds are left empty.
+**Surroundings.** One square kilometer, as a background only: volumes, trees, cars and level of the canal measured by the LiDAR HD, roof colors read on the BD ORTHO, ground colors learned from it. The walls of 27 neighbors have the true color read on photos, one color for each building; the others, and all the windows, are assumed. Buildings that cross the edge of the square, three large ones in the west, are drawn there, more simply than the district; the low stone foot along their walls is made up, to stop the player. Places that the project never rebuilds are left empty.
 
 **Left out on purpose.** The white sculpture in front of the headquarters, a statue, murals, mosaics, posters, graffiti, brands and shop names.
 
