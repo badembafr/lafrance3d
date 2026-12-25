@@ -130,7 +130,7 @@ export function buildStreet(
       heading: s > 0 ? k.heading - Math.PI / 2 : k.heading + Math.PI / 2,
     };
   };
-  /** An object that lands on the real carriageway moves back to the sidewalk, on its own side. */
+  /** On the carriageway as it is drawn, or less than 25 cm from it. */
   const onRoad = (p: V2) =>
     [
       [0, 0],
@@ -139,15 +139,19 @@ export function buildStreet(
       [0, 0.25],
       [0, -0.25],
     ].some(([a, b]) => road(p[0] + a, p[1] + b) > 0.55);
+  /** Half a meter behind the first curb met from `p` along `n`, or in the middle of an island too narrow for that. */
+  const behindCurb = (p: V2, n: V2, reach: number, stands = (q: V2) => !onRoad(q)): V2 | null => {
+    const at = (d: number): V2 => [p[0] + n[0] * d, p[1] + n[1] * d];
+    for (let d = 0.25; d < reach; d += 0.25) if (stands(at(d))) return at(stands(at(d + 0.35)) ? d + 0.35 : d);
+    return null;
+  };
+  /** An object that lands on the real carriageway moves back to the sidewalk, on its own side. */
   const reversing = (p: V2): V2 => {
     if (!onRoad(p)) return p;
     const k = closest(p, RC);
     const l = k.d || 1;
-    const n = [(p[0] - k.q[0]) / l, (p[1] - k.q[1]) / l];
-    for (let d = 0.25; d < 6; d += 0.25) {
-      const q: V2 = [p[0] + n[0] * d, p[1] + n[1] * d];
-      if (!onRoad(q)) return [q[0] + n[0] * 0.35, q[1] + n[1] * 0.35];
-    }
+    const aside = behindCurb(p, [(p[0] - k.q[0]) / l, (p[1] - k.q[1]) / l], 6);
+    if (aside) return aside;
     for (let d = 1; d < 15; d += 0.5)
       for (let a = 0; a < 16; a++) {
         const u = [Math.cos(a * 0.3927), Math.sin(a * 0.3927)];
@@ -401,6 +405,13 @@ export function buildStreet(
     }
   const lights: Light[] = [];
   const pf: Pose[] = [];
+  /** A street can be wider than the map says: a light left on it moves to the first sidewalk or island on the right of its traffic. */
+  const besideRoad = (p: V2, heading: number): V2 => {
+    if (!onRoad(p)) return p;
+    // Past a wall it is no longer the sidewalk, but the inside of a building.
+    const stands = (q: V2) => !onRoad(q) && isFree(q, 0.2) && !onTram(q, 1.8) && walls.isFree(p, q);
+    return behindCurb(p, [-Math.sin(heading), Math.cos(heading)], 12, stands) ?? p;
+  };
   for (const o of nodeList)
     if (o.t.highway === "traffic_signals" || (o.t.highway === "crossing" && o.t.crossing === "traffic_signals")) {
       const k = closest(o.p, RC);
@@ -408,7 +419,10 @@ export function buildStreet(
       lights.push({ p: k.q, axis: k.heading });
       for (const s of k.r.doubled ? [1, -1] : [k.r.direction === "Sens inverse" ? -1 : 1]) {
         const c = k.heading + (s > 0 ? 0 : Math.PI);
-        const p: V2 = [k.q[0] - Math.cos(c) * 2.5 - Math.sin(c) * (k.r.l / 2 + 0.65), k.q[1] - Math.sin(c) * 2.5 + Math.cos(c) * (k.r.l / 2 + 0.65)];
+        const p = besideRoad(
+          [k.q[0] - Math.cos(c) * 2.5 - Math.sin(c) * (k.r.l / 2 + 0.65), k.q[1] - Math.sin(c) * 2.5 + Math.cos(c) * (k.r.l / 2 + 0.65)],
+          c,
+        );
         if (!isFree(p, 0.2) || onTram(p, 1.8)) continue;
         pf.push({ ...pose(p, c + Math.PI), tint: lights.length - 1 });
         discs.push([...p, 0.12]);
