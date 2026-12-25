@@ -1,6 +1,6 @@
 # Progress: Boulevard de la Villette
 
-**60% detailed, and 92% of what is worth doing.**
+**61% detailed, and 92% of what is worth doing.**
 
 Computed wall by wall from the files of the district, by `npm run report -- --zone 75-paris/paris/boulevard-de-la-villette`. Nobody types these numbers: the checks compute them again and refuse a page that is out of date.
 
@@ -30,12 +30,12 @@ Open the game at `#75-paris/paris/boulevard-de-la-villette-plan` and click on a 
 | Place | Walls | Detailed | Worth it | State |
 |---|---|---|---|---|
 | Rue des Chaufourniers | 367 m | █████░░░░░ 52% | 60% | to improve |
-| Rue de la Grange aux Belles | 178 m | ██████░░░░ 55% | 60% | to improve |
 | Place du Colonel Fabien | 89 m | ████░░░░░░ 37% | 45% | to improve |
 | Rue Albert Camus | 18 m | ████░░░░░░ 35% | 45% | to improve |
 | Avenue Mathurin Moreau | 614 m | ██████░░░░ 62% | 60% | enough |
 | Rue Henri Turot | 275 m | █████░░░░░ 54% | 45% | enough |
-| Boulevard de la Villette | 224 m | ████████░░ 77% | 60% | enough |
+| Boulevard de la Villette | 224 m | ████████░░ 80% | 60% | enough |
+| Rue de la Grange aux Belles | 178 m | ██████░░░░ 62% | 60% | enough |
 | Rue Charles Robin | 140 m | ██████░░░░ 64% | 60% | enough |
 | Rue de Meaux | 93 m | ██████░░░░ 60% | 60% | enough |
 | Rue Louis Blanc | 79 m | ██████░░░░ 58% | 45% | enough |
