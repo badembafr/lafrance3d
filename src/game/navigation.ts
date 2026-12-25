@@ -30,7 +30,8 @@ export class Streets {
 
   constructor({ roads }: Pick<Zone, "roads">, byCar: boolean) {
     for (const road of roads) {
-      if (road.level !== 0 || (byCar && !DRIVABLE.test(road.nature))) continue;
+      // On foot, footbridges count too.
+      if (byCar ? road.level !== 0 || !DRIVABLE.test(road.nature) : road.level < 0) continue;
       const oneWay = byCar && (road.direction === "Sens direct" || road.direction === "Sens inverse");
       const pts = road.direction === "Sens inverse" ? road.pts.slice().reverse() : road.pts;
       for (let i = 1; i < pts.length; i++) {
@@ -57,10 +58,10 @@ export class Streets {
     return best;
   }
 
-  /** From one point to another, along the streets; a straight line when no street links them. */
-  way(from: V2, to: V2): V2[] {
+  /** From one point to another, along the streets; nothing when no street links them. */
+  way(from: V2, to: V2): V2[] | null {
     const [start, end] = [this.closest(from), this.closest(to)];
-    if (!start || !end) return [from, to];
+    if (!start || !end) return null;
     if (start.piece === end.piece) return [from, start.q, end.q, to];
     const cost = new Map<string, number>();
     const before = new Map<string, string>();
@@ -85,7 +86,7 @@ export class Streets {
         reach(next, cost.get(here)! + length * (wrongWay ? WRONG_WAY : 1), here);
     }
     const last = [...goals].filter(([k]) => cost.has(k)).sort((a, b) => cost.get(a[0])! + a[1] - cost.get(b[0])! - b[1])[0]?.[0];
-    if (!last) return [from, to];
+    if (!last) return null;
     const line: V2[] = [end.q, to];
     for (let k: string | undefined = last; k; k = before.get(k)) line.unshift(this.points.get(k)!);
     return [from, start.q, ...line];
@@ -104,7 +105,8 @@ export class Guide {
 
   start(from: V2, goal: V2, byCar: boolean) {
     this.goal = goal;
-    this.line = this.streets(byCar).way(from, goal);
+    // No street for a car? The way on foot shows at least where to go.
+    this.line = this.streets(byCar).way(from, goal) ?? this.streets(false).way(from, goal) ?? [from, goal];
     this.follow(from);
   }
 

@@ -159,6 +159,8 @@ export async function buildScenery(
   const stops = platforms(zone, city.ground);
   const slabs = stops.map((o) => o.pts);
   plants.bushes = sortBushes(plants.bushes, city.isFree, street.shelters, tram.lines, city.road, slabs).concat(city.pots);
+  // A thick bush stops people like a post: nobody walks through leaves.
+  walls.addDiscs(plants.bushes.filter(([, , , high]) => high > 0.8).map(([x, , z]): Disc => [x, z, 0.4]));
   const wood = await step(plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.trees ?? []) }, mobile));
   const deck = city.structures?.deck;
   const grass = (x: number, z: number) => (outside(x, z) || (deck && !Number.isNaN(deck(x, z))) ? 0 : city.grass(x, z));

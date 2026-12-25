@@ -14,7 +14,7 @@ const zone = {
     road([[0, 100], [0, 0]]),
   ],
 } as unknown as Pick<Zone, "roads">; // biome-ignore format: a small map
-const length = (l: V2[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
+const length = (l: V2[] | null) => (l ?? []).reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l![i - 1][0], p[1] - l![i - 1][1]) : 0), 0);
 
 test("GPS: the shortest way, but never against the traffic by car", () => {
   assert.ok(Math.abs(length(new Streets(zone, true).way([10, 0], [90, 0])) - 80) < 1);
