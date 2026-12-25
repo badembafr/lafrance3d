@@ -72,6 +72,18 @@ npm run district -- --place "place Bellecour, Lyon"
 
 Choisis un lieu public, jamais une adresse personnelle ni un [lieu sensible](docs/sensitive-places.md) (site militaire, prison, centrale). Le script trouve le nom du quartier et range ses fichiers tout seul, par exemple dans `zones/69-rhone/lyon/place-bellecour`. Il y écrit un `PROGRESS.md` : le détail de chaque rue, mur par mur, et la liste de ce qu'il faut améliorer en premier. La liste des quartiers est dans [zones/README.md](zones/README.md), et le niveau demandé dans [docs/quality.md](docs/quality.md), avec une image acceptée et une image refusée. La suite est dans [CONTRIBUTING.md](.github/CONTRIBUTING.md), écrit en anglais pour que les assistants de programmation le suivent bien : ouvre le projet avec le tien, il lira les règles tout seul.
 
+### Avant d'envoyer ta proposition
+
+Cinq réflexes qui évitent les allers-retours :
+
+1. **Cache ton e-mail** : sur GitHub, Settings, Emails, coche « Keep my email addresses private ». Sans cela, ton adresse peut rester pour toujours dans l'historique public.
+2. **Signe toi-même** : ton assistant IA ne doit être ni auteur ni co-auteur, et ne laisse aucun lien vers sa session.
+3. **Un seul sujet par proposition** : un quartier dans l'une, un changement du code dans une autre, avec un titre clair et des images.
+4. **Repars de la dernière version** juste avant d'envoyer, puis lance `npm run verify`.
+5. **Dis ce qui manque** : un défaut écrit dans `FIDELITY.md` ne bloque rien, un défaut caché si. Si un de nos outils plante, dis-le aussi.
+
+Un bon exemple à suivre : [boulevard de la Villette, à Paris](zones/75-paris/paris/boulevard-de-la-villette/FIDELITY.md), le premier quartier ajouté par un contributeur.
+
 ## Questions
 
 **Existe-t-il un projet qui recrée les vraies villes de France en 3D ?** Oui, c'est le but de La France 3D, quartier par quartier.

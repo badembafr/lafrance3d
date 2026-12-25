@@ -8,7 +8,7 @@ Written for people and for their AI agents. The rules are in [AGENTS.md](../AGEN
 2. `npm run district -- --place "<public place>"`. The place is only used to find a square of the national grid, then forgotten. The script chooses the name and the folder.
 3. `npm run dev` and look at it. Improve it by following [docs/add-a-district.md](../docs/add-a-district.md), until it is [good enough to be published](../docs/quality.md).
 4. Write `zones/<id>/FIDELITY.md`: measured, deduced, made up.
-5. `npm run verify`, then open a pull request with two pictures.
+5. Send it with [ai/sync.md](../ai/sync.md): private e-mail, latest `main`, `npm run verify`, then a pull request with two pictures.
 
 ## Change the code
 

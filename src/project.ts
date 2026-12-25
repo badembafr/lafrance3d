@@ -1,6 +1,8 @@
 /** Identity of the project, in one place. */
 export const PROJECT = {
   name: "La France 3D",
+  /** Shown first on the home page, whatever is added later. */
+  firstDistrict: "93-seine-saint-denis/saint-denis/canal",
 };
 
 /** Models and materials shared by all zones. The data of each zone carries its own credits. */

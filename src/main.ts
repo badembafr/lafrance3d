@@ -1,6 +1,7 @@
 import { type Entry, loadIndex, loadZone } from "./data/zone.ts";
 import type { Bookmark, Session } from "./game/session.ts";
 import { Home } from "./home/home.ts";
+import { PROJECT } from "./project.ts";
 import { painted } from "./shared/pacing.ts";
 import { Curtain } from "./ui/curtain.ts";
 
@@ -106,7 +107,7 @@ const reason = () =>
     ? "Le quartier n'a pas pu se charger. Vérifie ta connexion, puis réessaie."
     : "Ton navigateur ne peut pas afficher la 3D. Mets-le à jour, ou active l'accélération graphique dans ses réglages.";
 
-function showHome(zones: Entry[], id?: string) {
+function showHome(zones: Entry[], id: string = PROJECT.firstDistrict) {
   document.title = TITLE;
   const zone = zones.find((z) => z.id === id) ?? zones[0];
   if (!zone) return;

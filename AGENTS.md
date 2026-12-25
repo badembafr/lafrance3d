@@ -77,4 +77,8 @@ Nothing here blocks a contribution; the maintainer or their agent can tidy it up
 
 ## Commits and pull requests
 
-One subject per pull request. Short imperative title. No personal data in the author field: use GitHub's private e-mail. Fill in the template honestly, including what you did not check.
+- One subject per pull request: a district in one, a change of the code in another. Short imperative title, never the name of the branch.
+- Start from the latest `main`, and take it again just before you send: `ai/sync.md`.
+- **The author is the person, never the AI**: no AI name as author or co-author, no link to a session. Use the private e-mail of GitHub, never a real one: history is public and stays.
+- Fill in the template honestly, including what you did not check. An empty description is sent back.
+- A tool of the project fails? Say so, with the command and the error, and repair it in a separate pull request. Never work around it in silence: the next person would hit it too.

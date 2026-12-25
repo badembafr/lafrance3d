@@ -13,7 +13,7 @@ import { lighting } from "./lighting.ts";
 import { lowObjects } from "./low-objects.ts";
 import { markings } from "./markings.ts";
 import { PointCloud, readPointCloud } from "./point-cloud.ts";
-import { hollowOut, modelRoof, type Panel } from "./roofs.ts";
+import { type Building3D, hollowOut, modelRoof, type Panel } from "./roofs.ts";
 import { download, throughProxy } from "./sources/cache.ts";
 import { altitudes, read } from "./sources/ign.ts";
 import { erase, nearWall, quays, reaches, type Structures, supports, toMap } from "./structures.ts";
@@ -239,7 +239,7 @@ const offsets: { id: string; bdtopo: number | null; lidar: number }[] = [];
 /** Hand-surveyed roof terrace: LiDAR height, no detected faces. */
 const withoutPoints = new PointCloud(e, { x: [], y: [], z: [], c: [] });
 const replaced = new Set([structures?.lock?.cabin.building]);
-const models = z.buildings.map((b: any) =>
+const models: Building3D[][] = z.buildings.map((b: any) =>
   (replaced.has(b.id) ? [] : b.polys)
     .filter((p: P[][]) => {
       const c = p[0][0];
@@ -252,14 +252,14 @@ const models = z.buildings.map((b: any) =>
       return m;
     }),
 );
-const neighbors = z.buildings.map((b: any, i: number) => {
+const neighbors: { i: number; polys: P[][][]; h: number; box: number[] }[] = z.buildings.map((b: any, i: number) => {
   const c = b.polys.flatMap((p: P[][]) => p[0]);
   const xs = c.map((p: P) => p[0]);
   const ys = c.map((p: P) => p[1]);
   return {
     i,
     polys: b.polys,
-    h: Math.max(0, ...models[i].map((m: any) => (m.source === "none" ? 0 : m.faitage - 1))),
+    h: Math.max(0, ...models[i].map((m) => (m.source === "none" ? 0 : m.ridge - 1))),
     box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
   };
 });
@@ -268,10 +268,10 @@ z.buildings.forEach((b: any, i: number) => {
   for (const r of models[i]) {
     progress[r.source as keyof typeof progress]++;
     if (r.source === "none") continue;
-    offsets.push({ id: b.id, bdtopo: b.height, lidar: +r.faitage.toFixed(1) });
+    offsets.push({ id: b.id, bdtopo: b.height, lidar: +r.ridge.toFixed(1) });
     const hs = r.panels.map((panel: Panel) => Math.min(panel.hA, panel.hB)).sort((p: number, q: number) => p - q);
     const eaves = hs[hs.length >> 1] ?? 3;
-    style ??= styleOf(b, eaves, r.faitage - eaves < 1.6, surveys[b.id]);
+    style ??= styleOf(b, eaves, r.ridge - eaves < 1.6, surveys[b.id]);
     // Set-back top floor: the roof stops at the wall, behind the terrace
     const holes: P[][] = (surveys[b.id]?.compositions ?? [])
       .filter((c) => c.insets)
@@ -376,9 +376,7 @@ const trees = detectTrees(pointCloud, ground).filter(
     !z.buildings.some((b: any) => b.polys.some((p: P[][]) => inPolygon([tree.x, tree.y], p))),
 );
 const built = (x: number, y: number) =>
-  neighbors.some(
-    (v: any) => x >= v.boite[0] && x <= v.boite[2] && y >= v.boite[1] && y <= v.boite[3] && v.polys.some((p: P[][]) => inPolygon([x, y], p)),
-  );
+  neighbors.some((v) => x >= v.box[0] && x <= v.box[2] && y >= v.box[1] && y <= v.box[3] && v.polys.some((p) => inPolygon([x, y], p)));
 const flowerBeds: FlowerBed[] = [
   ...(((structures as any)?.flowerBeds ?? []) as FlowerBed[]),
   ...((structures?.hedges ?? []) as any[])

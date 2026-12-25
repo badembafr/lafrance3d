@@ -145,7 +145,11 @@ function agentSettings(f: RepoFile): Defect[] {
   const refuse = [{ filePath: f.filePath, message: "this setting could run something on the computer of a contributor" }];
   if (/^\.claude\/agents\//.test(f.filePath)) return /^(hooks|mcpServers|permissionMode)\s*:/m.test(text) ? refuse : [];
   if (!/^\.(claude|gemini)\/settings\.json$/.test(f.filePath)) return [];
-  const { permissions, context, ...others } = JSON.parse(text) as { permissions?: Record<string, unknown>; context?: unknown };
+  const { permissions, context, attribution, ...others } = JSON.parse(text) as {
+    permissions?: Record<string, unknown>;
+    context?: unknown;
+    attribution?: unknown;
+  };
   return Object.keys(others).length || Object.keys(permissions ?? {}).some((k) => k !== "deny") ? refuse : [];
 }
 

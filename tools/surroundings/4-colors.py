@@ -1,8 +1,6 @@
 # Ground and roof colors outside the zone, learned inside it from the aerial photo and the laser intensity.
 
 import cv2
-
-# Ground and roof colors outside the zone: learned inside it (IGN aerial photo) from the LiDAR intensity.
 import numpy as np
 from common import *
 from sklearn.ensemble import ExtraTreesRegressor
@@ -44,23 +42,19 @@ def feats(a, extra):
 
 def load(f):
     im = cv2.imread(f)
-    W = 401 / P
-    return cv2.resize(im, (int(W), int(W)), interpolation=cv2.INTER_AREA).astype(np.float32)
+    return cv2.resize(im, (COL1 - COL0, ROW1 - ROW0), interpolation=cv2.INTER_AREA).astype(np.float32)
 
 
 Zd = ZONE
 o = load(Zd + "ortho.webp")
 s = load(Zd + "ground.webp")
-a0 = int((-961 - X0) / P)
-b0 = int((-44 - Z0) / P)
-W = o.shape[0]
 n3 = avg(np.isin(c, (3, 4, 5)), np.ones_like(y))
 vg = blur(np.nan_to_num(n3, nan=0), 3)
 FS = feats(Ig, [vg])
 FT = feats(
     It, [blur(np.abs(cv2.Sobel(blur(bat, 1), cv2.CV_32F, 1, 0)), 2), blur(np.abs(cv2.Sobel(blur(bat, 1), cv2.CV_32F, 0, 1)), 2)]
 )
-sl = np.s_[b0 : b0 + W, a0 : a0 + W]
+sl = DISTRICT
 g = ~np.isnan(Ig[sl]) & np.isnan(bat[sl])
 t = ~np.isnan(It[sl])
 rng = np.random.RandomState(0)

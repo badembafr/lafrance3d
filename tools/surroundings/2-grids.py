@@ -23,36 +23,12 @@ def maxi(m, v):
     return o.reshape(N, N)
 
 
-ground, ns = avg(c == 2, y)
+ground, _ = avg(c == 2, y)
 inten, _ = avg((c == 2) & (r == 1), np.minimum(I, 4000))
 bat = maxi(c == 6, y)
-batm, nb = avg(c == 6, y)
+_, nb = avg(c == 6, y)
 veg = maxi((c == 5) | (c == 4), y)
-water, ne = avg(c == 9, y)
-virt, nv = avg(c == 66, y)
-bridge, np_ = avg(c == 17, y)
-np.savez_compressed(TMP + "r.npz", sol=ground, inten=inten, bat=bat, batm=batm, nb=nb, veg=veg, eau=water, virt=virt, pont=bridge)
-print(
-    "eau y", np.nanmin(water), np.nanmedian(water), np.nanmax(water), "virt", np.nanmin(virt), np.nanmedian(virt), np.nanmax(virt)
-)
-
-
-def im(a, lo, hi):
-    b = np.clip((a - lo) / (hi - lo), 0, 1)
-    b = np.where(np.isnan(b), 0, b)
-    return (b * 255).astype(np.uint8)
-
-
-g = im(inten, 60, 2600)
-rr = np.dstack(
-    [
-        im(veg - np.nan_to_num(ground, nan=33), 0, 25) // 2 + g // 2,
-        np.where(np.isnan(bat), g, g // 3),
-        np.where(np.isnan(bat), g, im(bat, 30, 75)),
-    ]
-)
-rr[~np.isnan(water)] = (255, 60, 0)
-rr[~np.isnan(virt)] = (255, 120, 120)
-rr[~np.isnan(bridge)] = (0, 255, 255)
-p = lambda X, Z: (int((X - X0) / P), int((Z - Z0) / P))
-cv2.rectangle(rr, p(-961, -44), p(-560, 357), (255, 255, 255), 4)
+water, _ = avg(c == 9, y)
+bridge, _ = avg(c == 17, y)
+np.savez_compressed(TMP + "r.npz", ground=ground, inten=inten, bat=bat, nb=nb, veg=veg, water=water, bridge=bridge)
+print("cells of ground, building, water:", *(int((~np.isnan(a)).sum()) for a in (ground, bat, water)))

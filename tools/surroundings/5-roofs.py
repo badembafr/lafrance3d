@@ -26,9 +26,7 @@ m = (~np.isnan(bat)).astype(np.uint8)
 m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
 m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 zone = np.zeros_like(m)
-a = int((-961 - X0) / P)
-b = int((-44 - Z0) / P)
-zone[b : b + 802, a : a + 802] = 1
+zone[DISTRICT] = 1
 m[(already > 0)] = 0
 n, lab, st, _ = cv2.connectedComponentsWithStats(m)
 # a leftover under 12 m², or touching a building that already exists, is not a new building; inside the zone everything is already built
@@ -234,4 +232,4 @@ L = absorb(L, m, h.astype(np.float64), pa, pb, pc, area, 9.0, 40)
 L = majority(L, m, 3)
 ids, cn = np.unique(L[L > 0], return_counts=True)
 print("kept", len(ids), (cn * 0.25).min(), np.median(cn) * 0.25)
-np.savez_compressed(TMP + "regions.npz", L=L, h=h, m=m, deja=already)
+np.savez_compressed(TMP + "regions.npz", L=L, h=h, m=m, already=already)

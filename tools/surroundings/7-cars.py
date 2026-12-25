@@ -86,7 +86,7 @@ for q in range(1, nb):
 res = []
 for cx, cy, an, l, w, H in out:
     X, Z = cx * P + X0, cy * P + Z0
-    if -962 < X < -559 and -45 < Z < 358:
+    if FRAME[0] - 1 < X < FRAME[2] + 1 and FRAME[1] - 1 < Z < FRAME[3] + 1:
         continue
     res.append(
         [

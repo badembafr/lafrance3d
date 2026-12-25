@@ -2,16 +2,19 @@
 
 Start of a session: `npm run sync` (gets the latest version and its packages).
 
+**Before the first commit**, check who signs: `git config user.name && git config user.email`. It must be the person's GitHub name and their private address, `<number>+<name>@users.noreply.github.com`, shown on GitHub in Settings > Emails once "Keep my email addresses private" is on. That box also hides the address when the pull request is merged. Ask the person to tick it; never sign as an AI.
+
 Contributors work in their own fork; nobody but the maintainer can write to the original project. During the work, on a branch:
 
 ```bash
 git switch -c short-name
-npm run verify
 git add -A && git status   # read the list: nothing private
 git commit -m "Add trees to the market square"
+git pull --no-rebase https://github.com/badembafr/lafrance3d main   # the project may have moved since you started
+npm ci && npm run verify
 git push -u origin short-name
 ```
 
-Then open a pull request with the template. The push guard and GitHub both run `npm run checks`; when one refuses, remove what it names. Never use `--no-verify`.
+Then open a pull request: clear title, template filled in, pictures. The push guard and GitHub both run `npm run checks`; when one refuses, remove what it names. Never use `--no-verify`.
 
 Do not push, merge, or rewrite history unless the person asks for it.

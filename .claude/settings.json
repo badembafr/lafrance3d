@@ -1,4 +1,5 @@
 {
+  "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   "permissions": {
     "deny": ["Read(./public/zones/**)", "Read(./public/models/**)", "Read(./package-lock.json)", "Read(./.env)", "Read(./.env.*)"]
   }

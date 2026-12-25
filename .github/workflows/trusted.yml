@@ -26,11 +26,15 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts
+      # What is judged is main plus the contribution: a branch that started before the last change of main is not at fault.
       - name: Read the contribution
         run: |
+          BASE=$(git rev-parse HEAD)
           git init -q ../proposal
-          git -C ../proposal fetch -q --depth 1 "https://github.com/$REPOSITORY" "$SHA"
-          git -C ../proposal checkout -q FETCH_HEAD
+          cd ../proposal
+          git fetch -q "https://github.com/$REPOSITORY" "$BASE" "$SHA"
+          git checkout -q "$BASE"
+          git -c user.name=checks -c user.email=checks@lafrance3d.invalid merge -q --no-edit "$SHA"
       - id: checks
         run: npm run checks -- --folder ../proposal
       - name: Report

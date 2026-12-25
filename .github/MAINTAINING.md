@@ -1,10 +1,11 @@
 # Accepting a contribution, quickly and safely
 
-1. **Checks are red**: do nothing. The contributor fixes them.
+1. **Checks are red**: do nothing. The contributor fixes them. First contribution: read the changes, then press "Approve workflows to run".
 2. **Checks are green**: read the "Files changed" tab. Look twice at `package.json`, `.github/`, `tools/checks/`, `vite.config.ts` and `ASSETS.csv`.
 3. Open every new link of `ASSETS.csv`: the license must be the one written.
 4. Look at the pictures. No brand, face, plate, or home address.
-5. Approve. With auto-merge on, there is nothing else to do; otherwise "Squash and merge".
+5. Approve, then "Create a merge commit". Before you confirm, read the line "This commit will be authored by": if it shows a real e-mail, cancel. "Squash and merge" can write the contributor's real address in the public history, even when their own commits hide it.
+6. Thank them, and turn what went wrong into one line of `AGENTS.md` or of a guide.
 
 GitHub refuses on its own, but never accepts on its own: a check cannot recognize every trick, and accepted code runs in the browser of every player.
 

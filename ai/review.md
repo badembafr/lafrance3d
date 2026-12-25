@@ -8,5 +8,7 @@ The checks are already green, so look for what they cannot see. Do not run the b
 4. **Beauty**: ask for the picture of `npm run look` and compare it with `docs/quality.md`. Closer to the refused picture, or a monument without detail: ask for changes, whatever the rest is worth.
 5. **Code**: does it follow `AGENTS.md`? Is there simpler code already in the project?
 6. **Honesty**: `FIDELITY.md` tells what is measured, deduced and made up.
+7. **History**: `git log main..branch --format='%an %ae %b'` shows no real e-mail, no AI as author, no link to a session.
+8. **Lessons**: a bug that they report in our tools is ours to repair; a mistake that a guide could have prevented becomes a line in that guide.
 
 Answer with: accept, ask for changes (list them, file and line), or refuse and why. The maintainer decides and merges.

@@ -18,3 +18,6 @@ SURVEYS = json.load(open(_r)) if os.path.exists(_r) else {}
 with open(TILE, "rb") as f:
     _x1, _x0, _y1, _y0 = struct.unpack("<4d", f.read(227)[179:211])
 X0, Z0, N, P = round(_x0 - OX), round(OY - _y1), 2000, 0.5
+# The same limits, as rows and columns of the grid.
+COL0, ROW0, COL1, ROW1 = (int((v - o) / P) for v, o in zip(FRAME, (X0, Z0, X0, Z0)))
+DISTRICT = (slice(ROW0, ROW1), slice(COL0, COL1))
