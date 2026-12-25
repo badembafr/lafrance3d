@@ -1,4 +1,5 @@
-import type { Frame } from "../shared/coordinates.ts";
+import type { Frame, V2 } from "../shared/coordinates.ts";
+import { ROUTE } from "./full-map.ts";
 import { arrow, frameOfMap, type Mapped, mapBackdrop } from "./map-backdrop.ts";
 
 /** Meters shown across, and fineness of the drawing kept in memory. */
@@ -27,7 +28,7 @@ export class MiniMap {
     this.context = canvas.getContext("2d")!;
   }
 
-  draw(x: number, z: number, heading: number, movers: MovingPoint[]) {
+  draw(x: number, z: number, heading: number, movers: MovingPoint[], route: V2[] = []) {
     const { context: c, backdrop, frame, k } = this;
     const side = this.canvas.width;
     const place = (px: number, pz: number) => [(px - frame.x0) * k, (pz - frame.z0) * k];
@@ -40,6 +41,19 @@ export class MiniMap {
     c.scale(zoom, zoom);
     c.translate(-cx, -cy);
     c.drawImage(backdrop, 0, 0);
+    if (route.length) {
+      c.beginPath();
+      for (const p of route) c.lineTo(...(place(...p) as [number, number]));
+      c.strokeStyle = ROUTE;
+      c.lineWidth = 3.6 * k;
+      c.lineCap = c.lineJoin = "round";
+      c.stroke();
+      c.fillStyle = "#fff";
+      c.beginPath();
+      c.arc(...(place(...route[route.length - 1]) as [number, number]), 3.4 * k, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    }
     for (const [mx, mz, color] of movers) {
       c.fillStyle = color;
       c.beginPath();

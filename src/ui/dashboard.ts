@@ -94,10 +94,13 @@ export class Dashboard {
   private readonly modeButtons: [Mode, HTMLButtonElement][];
   private readonly thumbs: Record<"gas" | "brake" | "handbrake" | "hop" | "bell", HTMLButtonElement>;
   private readonly street = el("strong");
+  /** Under the street: the district, or the distance left when the GPS is on. */
+  private readonly under = el("span");
   private readonly locator: HTMLElement;
   private readonly banner = el("p", { class: "place" });
   private readonly speech = el("p", { class: "speech glass", role: "status", hidden: true });
   private readonly help = el("p", { class: "help" });
+  private readonly district: string;
   private noticeUntil = 0;
   private place = "";
   private helping = 0;
@@ -107,6 +110,7 @@ export class Dashboard {
     private readonly mobile: boolean,
     actions: DashboardActions,
   ) {
+    this.district = zone.name;
     const button = (name: string, image: IconName, action: () => void, more: Record<string, string> = {}) =>
       onClick(el("button", { type: "button", title: name, "aria-label": name, ...more }, icon(image)), action);
 
@@ -147,7 +151,7 @@ export class Dashboard {
       brake: pedal("Freiner ou reculer", "brake", "brake"),
       gas: pedal("Accélérer", "gas", "gas"),
     };
-    this.locator = el("div", { class: "locator", hidden: true }, this.map, el("p", {}, this.street, el("span", {}, zone.name)));
+    this.locator = el("div", { class: "locator", hidden: true }, this.map, el("p", {}, this.street, this.under));
 
     this.scene = el(
       "div",
@@ -251,6 +255,15 @@ export class Dashboard {
   /** Places the volume slider, from 0 to 1. */
   placeVolume(volume: number) {
     this.volume.value = String(volume);
+  }
+
+  /** `left`: meters left to the goal of the GPS, or 0. */
+  guide(left: number) {
+    this.under.classList.toggle("guided", left > 0);
+    this.under.textContent =
+      left > 0
+        ? `GPS : ${left < 950 ? `${Math.max(10, Math.round(left / 10) * 10)} m` : `${(left / 1000).toFixed(1).replace(".", ",")} km`}`
+        : this.district;
   }
 
   rollOn(speed: number, driving: boolean, street: string) {

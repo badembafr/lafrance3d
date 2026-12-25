@@ -35,6 +35,7 @@ import { Controls } from "./controls.ts";
 import { conversation } from "./dialogue.ts";
 import { Encounters } from "./encounters.ts";
 import { Itinerary } from "./itinerary.ts";
+import { Guide } from "./navigation.ts";
 import { NightLights } from "./night-lights.ts";
 import { Places } from "./places.ts";
 import { type Circle, fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
@@ -182,6 +183,7 @@ export class Session {
   private readonly map: MiniMap;
   private readonly fullMap: FullMap;
   private readonly lights: NightLights;
+  readonly guide: Guide;
   private readonly rescue: Rescue;
   private readonly marks: TireMarks;
   private readonly bikeShadow = shadow(2.1, 0.75, 0.55);
@@ -262,7 +264,12 @@ export class Session {
     this.probe = mobile ? null : new Probe(256);
     const backdrop = { zone, trams: tram.lines, around: scenery.surroundings };
     this.map = new MiniMap(dashboard.map, backdrop, mobile);
-    this.fullMap = new FullMap(backdrop, (p) => this.goTo(p));
+    this.fullMap = new FullMap(
+      backdrop,
+      (p, guided) => this.travel(p, guided),
+      () => this.guide.stop(),
+    );
+    this.guide = new Guide(zone);
     dashboard.scene.append(this.fullMap.element);
     this.stations = new Stations(street.station);
     this.places = new Places(zone, street.station);
@@ -538,13 +545,21 @@ export class Session {
   openMap() {
     this.dashboard.bare = false;
     this.controls.free();
-    this.fullMap.toggle(this.player);
+    this.fullMap.toggle(this.player, this.guide.line);
   }
 
   openSettings() {
     this.dashboard.bare = false;
     this.controls.free();
     this.panel.toggle();
+  }
+
+  /** A place chosen on the map: from the sky, the player lands there; otherwise the GPS can show the way. */
+  private travel(p: V2, guided: boolean) {
+    if (!guided || this.mode === "flyover") return this.goTo(p);
+    const { x, z } = this.player;
+    this.guide.start([x, z], closest(p, streets(this.zone)).q, this.mode === "car");
+    this.dashboard.announce("GPS : suis la ligne bleue");
   }
 
   /** Puts the bike in the street nearest to `p`, facing `look` if given. */
@@ -885,6 +900,8 @@ export class Session {
     const { dashboard } = this;
     const street = this.places.street([x, z]);
     dashboard.rollOn(this.mode === "car" ? this.driver.v : this.cyclist.v, this.mode === "car", street);
+    if (this.guide.advance([x, z], this.mode === "car")) dashboard.announce("Tu es arrivé");
+    dashboard.guide(this.guide.left);
     const station = this.station();
     const offer = this.offer();
     if (this.mode === "car") dashboard.spot("Changer de voiture", "G");
@@ -892,10 +909,16 @@ export class Session {
     else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), "E");
     dashboard.pass(this.places.here([x, z]));
     const tramsets = this.scenery.tram.tramsets.filter((r) => r.modules[2].visible).map((r) => r.modules[2].position);
-    this.map.draw(x, z, heading, [
-      ...tramsets.map((p): [number, number, string] => [p.x, p.z, "#8f8821"]),
-      ...this.traffic.cars.map(({ object: { position: p } }): [number, number, string] => [p.x, p.z, "#5b646b"]),
-    ]);
+    this.map.draw(
+      x,
+      z,
+      heading,
+      [
+        ...tramsets.map((p): [number, number, string] => [p.x, p.z, "#8f8821"]),
+        ...this.traffic.cars.map(({ object: { position: p } }): [number, number, string] => [p.x, p.z, "#5b646b"]),
+      ],
+      this.guide.line,
+    );
     if (!this.view.seat) return;
     const { v, throttle, brake } = this.driver;
     this.car.instruments.show({ speed: v, effort: throttle - brake, moving: Math.abs(v) > 0.3 || throttle > 0, street, map: dashboard.map });

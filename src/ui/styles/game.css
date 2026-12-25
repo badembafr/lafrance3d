@@ -176,6 +176,10 @@
 .locator span {
   color: var(--soft);
 }
+.locator span.guided {
+  color: #8fbcff;
+  font-weight: 600;
+}
 
 /* Bottom right: speed. */
 .gauge {
@@ -874,6 +878,7 @@
 }
 .full-map header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   width: 100%;
@@ -889,9 +894,15 @@
   margin: 0;
   color: var(--soft);
 }
+.full-map header .choice {
+  margin-left: auto;
+}
+.full-map header button.quiet {
+  background: rgb(255 255 255 / 0.14);
+  color: inherit;
+}
 .full-map header button {
   min-height: 38px;
-  margin-left: auto;
   padding: 0 18px;
   border-radius: 19px;
   background: #fff;
