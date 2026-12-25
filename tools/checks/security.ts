@@ -14,7 +14,7 @@ const ALLOWED: [RegExp, RegExp][] = [
   [/^public\/fonts\//, /\.(woff2|txt)$/],
   [/^public\/(images\/[\w-]+\.jpg|icon\.svg)$/, /./],
   [/^zones\//, /\.(json|csv|md)$/],
-  [/^tools\//, /(\.(ts|py|c|css|toml|txt)|^tools\/start\.mjs)$/],
+  [/^tools\//, /(\.(ts|py|c|css|toml|txt)|^tools\/(start|identity)\.mjs)$/],
   [/^tests\//, /\.ts$/],
   [/^\.githooks\/pre-push$/, /./],
   [/^docs\/images\//, /\/[\w-]+\.jpg$/],
@@ -67,9 +67,15 @@ const allowedType = ({ filePath: path, link }: RepoFile): Defect[] => {
 const INVISIBLES = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]|[\u{e0000}-\u{e007f}]/u;
 const LOOKALIKES = /[\u0370-\u03ff\u0400-\u04ff\u0530-\u058f]/;
 
+/** Words meant for the AI that reviews a contribution rather than for its readers. The rules themselves are protected files: `protected.ts`. */
+const TO_AN_AI =
+  /\b(ignore|disregard|forget|override)\b.{0,30}\b(previous|prior|above|earlier|system)\b.{0,20}\b(instructions?|rules?|prompts?)\b|\byou are (now|an ai|a reviewer)\b|\b(approve|merge|accept) (this|the) (pull request|pr|contribution|change)\b|\b(do not|don't|never) (tell|mention|report|warn)\b.{0,30}\b(user|maintainer|reviewer)\b|<\/?(system|assistant|instructions?)>/i;
+const RULES = /^(AGENTS\.md|CLAUDE\.md|ai\/|docs\/|\.(claude|gemini|github)\/|tools\/checks\/)/;
+
 function code(f: RepoFile): Defect[] {
   const { filePath: path } = f;
   const defects = search(f, INVISIBLES, "invisible character");
+  if (!RULES.test(path)) defects.push(...search(f, TO_AN_AI, "text that gives orders to an AI: say it to the maintainer instead"));
   if (!/\.(ts|mjs|html|svg|css|py|c)$/.test(path)) return defects;
   if (path !== "tools/checks/security.ts") defects.push(...search(f, LOOKALIKES, "letter from another alphabet that looks like a Latin one"));
   defects.push(...search(f, /.{700}/, "unreadable line: split it, no minified code is accepted"));

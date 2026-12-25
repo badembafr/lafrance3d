@@ -1,6 +1,7 @@
 /** One command for everyone, players and developers: installs what is missing, then opens the game. Plain JavaScript, since nothing is installed yet. */
 import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
+import { hideEmail } from "./identity.mjs";
 
 const NODE = 22;
 const INSTALLED = "node_modules/.package-lock.json";
@@ -23,8 +24,9 @@ if (changedAt(INSTALLED) < changedAt("package-lock.json")) {
   }
 }
 
-// Guard before each push, for those who contribute.
+// For those who contribute: a guard before each push, and an e-mail that stays private.
 if (existsSync(".git")) spawnSync("git", ["config", "core.hooksPath", ".githooks"]);
+hideEmail();
 
 console.log("Le jeu s'ouvre dans ton navigateur. Pour l'arrêter : Ctrl + C.");
 process.exit(run(process.execPath, ["node_modules/vite/bin/vite.js", "--open", ...(process.argv.includes("--phone") ? ["--host"] : [])]));

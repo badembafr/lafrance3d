@@ -6,10 +6,12 @@ The rules are in [AGENTS.md](../AGENTS.md), at the root, because tools look for 
 |---|---|
 | continue the project | [resume.md](resume.md) |
 | do more with fewer tokens, choose a model | [spend-less.md](spend-less.md) |
+| avoid the traps already met | [../docs/lessons.md](../docs/lessons.md) |
+| know where the project is going | [../docs/roadmap.md](../docs/roadmap.md) |
 | know which places are forbidden | [../docs/sensitive-places.md](../docs/sensitive-places.md) |
 | add or improve a district | [../docs/add-a-district.md](../docs/add-a-district.md) |
 | put the game online as a Claude artifact | [publish-artifact.md](publish-artifact.md) |
 | save, synchronize, open a pull request | [sync.md](sync.md) |
 | review a contribution | [review.md](review.md) |
 
-Small files elsewhere only point here, because each tool has its own place: `CLAUDE.md`, `.claude/` (three agents: scout, builder, critic), `.gemini/`, `.github/copilot-instructions.md`. Cursor and Codex read `AGENTS.md` by themselves.
+Small files elsewhere only point here, because each tool has its own place: `CLAUDE.md`, `.claude/` (six agents: lead, scout, builder, performance, tester, critic), `.gemini/`, `.github/copilot-instructions.md`. Cursor and Codex read `AGENTS.md` by themselves.

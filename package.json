@@ -15,7 +15,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "artifact": "tsc --noEmit && vite build --mode artifact --outDir artifact --emptyOutDir",
-    "setup": "git config core.hooksPath .githooks",
+    "setup": "git config core.hooksPath .githooks && node tools/identity.mjs",
     "sync": "git pull --rebase --autostash && npm ci",
     "district": "tsx tools/zone/download.ts --build",
     "district:download": "tsx tools/zone/download.ts",

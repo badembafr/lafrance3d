@@ -2,7 +2,7 @@
 
 Start of a session: `npm run sync` (gets the latest version and its packages).
 
-**Before the first commit**, check who signs: `git config user.name && git config user.email`. It must be the person's GitHub name and their private address, `<number>+<name>@users.noreply.github.com`, shown on GitHub in Settings > Emails once "Keep my email addresses private" is on. That box also hides the address when the pull request is merged. Ask the person to tick it; never sign as an AI.
+**Before the first commit**, `npm run setup` hides the e-mail for this project. Check who signs: `git config user.name && git config user.email`. It should be the person's GitHub name and their private address, `<number>+<name>@users.noreply.github.com`, shown on GitHub in Settings > Emails once "Keep my email addresses private" is on. That box also hides the address when the pull request is merged. Ask the person to tick it; never sign as an AI.
 
 Contributors work in their own fork; nobody but the maintainer can write to the original project. During the work, on a branch:
 

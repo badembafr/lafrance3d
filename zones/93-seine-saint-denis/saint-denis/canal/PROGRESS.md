@@ -21,7 +21,7 @@ Computed wall by wall from the files of the district, by `npm run report -- --zo
 | 11 | Boulevard Jules Guesde, near Villa Danré | 12 m high, 39 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.7% | `BATIMENT0000000243400853` |
 | 12 | Impasse de Châteaudun, near Boulevard Marcel Sembat | 16 m high, 71 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.7% | `BATIMENT0000000243400512` |
 
-60 smaller ones will follow once these are done.
+61 smaller ones will follow once these are done.
 
 Open the game at `#93-seine-saint-denis/saint-denis/canal-plan` and click on a building: its photos, its name, and where to stand for a new photo. Write what you see in `facades.json`, then `npm run district:build -- --zone 93-seine-saint-denis/saint-denis/canal`, `npm run look` and `npm run report`.
 
@@ -30,7 +30,7 @@ Open the game at `#93-seine-saint-denis/saint-denis/canal-plan` and click on a b
 | Place | Walls | Detailed | Worth it | State |
 |---|---|---|---|---|
 | Boulevard Marcel Sembat | 854 m | █████░░░░░ 47% | 60% | to improve |
-| Boulevard Jules Guesde | 430 m | ████░░░░░░ 36% | 60% | to improve |
+| Boulevard Jules Guesde | 430 m | ████░░░░░░ 35% | 60% | to improve |
 | Impasse de Châteaudun | 347 m | ████░░░░░░ 36% | 45% | to improve |
 | Rue Denfert-Rochereau | 177 m | ████░░░░░░ 37% | 45% | to improve |
 | Villa Danré | 135 m | ████░░░░░░ 35% | 45% | to improve |

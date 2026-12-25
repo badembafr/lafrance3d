@@ -15,7 +15,8 @@ Les immeubles, le relief et les arbres viennent de mesures réelles : laser aér
 - **Conduire** : poids qui bascule, pneus qui lâchent peu à peu, frein à main, traces et fumée. Une berline 6 cylindres ou un coupé électrique, en quatre couleurs, et trois moteurs au choix.
 - **Bouger** : marche, course, saut, et un vélo qui monte à 54 km/h.
 - **Regarder** : clique dans la rue et la souris tourne la vue, comme dans un jeu de voiture. Vue cockpit ou extérieure.
-- **Partout** : ordinateur, tablette et téléphone, avec des réglages de Bas à Ultra.
+- **Vivre la ville** : parle aux passants, monte dans le tram à l'arrêt, prends la barque du canal. Le GPS te guide sur la mini-carte.
+- **Partout** : ordinateur, tablette et téléphone, avec des réglages de Bas à Ultra et un mode Performance : très beau, le plus fluide possible.
 
 ## Lancer
 
@@ -38,6 +39,8 @@ C'est tout : la première fois, la commande installe ce qu'il faut, puis le jeu 
 | `npm run district -- --place "..."` | ajoute un quartier : le script trouve son nom et range ses fichiers |
 | `npm run report` | dit où en est chaque rue, et quoi améliorer en premier |
 | `npm run look` | prend six vues du quartier sur une seule image |
+| `npm run inspect` | cherche tout seul ce qui cloche : objet sur la route, pont fermé, trou, voitures l'une dans l'autre |
+| `npm run restyle` | applique une nouvelle façade en une seconde |
 | `npm run artifact` | prépare la page à publier dans Claude |
 
 ## Reprendre, partager, synchroniser
@@ -57,9 +60,11 @@ C'est tout : la première fois, la commande installe ce qu'il faut, puis le jeu 
 | Maj | courir, ou pédaler à fond |
 | Espace | frein à main, ou saut à vélo et à pied |
 | C, G | vue cockpit ou extérieure, changer de voiture |
-| V, E | voiture ou vélo, descendre ou remonter |
+| V | voiture ou vélo |
+| E | descendre, remonter, parler, prendre le tram ou la barque |
 | H | klaxon ou sonnette |
-| M, N, P | carte, moment de la journée, photo |
+| M, N, P | carte et GPS, moment de la journée, photo |
+| F | plein écran |
 | U | jouer sans boutons |
 
 Sur téléphone : le pouce gauche tourne, le pouce droit a les pédales.
@@ -76,8 +81,8 @@ Choisis un lieu public, jamais une adresse personnelle ni un [lieu sensible](doc
 
 Cinq réflexes qui évitent les allers-retours :
 
-1. **Cache ton e-mail** : sur GitHub, Settings, Emails, coche « Keep my email addresses private ». Sans cela, ton adresse peut rester pour toujours dans l'historique public.
-2. **Signe toi-même** : ton assistant IA ne doit être ni auteur ni co-auteur, et ne laisse aucun lien vers sa session.
+1. **Cache ton e-mail** : `npm start` le fait dans ce projet. Fais-le aussi sur GitHub : Settings, Emails, coche « Keep my email addresses private ». Sans cela, ton adresse peut rester pour toujours dans l'historique public.
+2. **Signe toi-même** : demande à ton assistant IA de ne pas s'ajouter comme co-auteur, ni de laisser un lien vers sa session. S'il n'y arrive pas, dis-le, ce n'est pas bloquant.
 3. **Un seul sujet par proposition** : un quartier dans l'une, un changement du code dans une autre, avec un titre clair et des images.
 4. **Repars de la dernière version** juste avant d'envoyer, puis lance `npm run verify`.
 5. **Dis ce qui manque** : un défaut écrit dans `FIDELITY.md` ne bloque rien, un défaut caché si. Si un de nos outils plante, dis-le aussi.

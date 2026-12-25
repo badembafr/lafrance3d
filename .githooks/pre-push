@@ -1,4 +1,16 @@
 #!/bin/sh
-# Refuses to push what could harm someone: hostile code, private data, files without a license. GitHub checks again at the merge.
+# Refuses to push what could harm someone: hostile code, private data, files without a license, a real e-mail. GitHub checks again at the merge.
+zero=0000000000000000000000000000000000000000
+while read -r _ local _ remote; do
+  [ "$local" = "$zero" ] && continue
+  if [ "$remote" = "$zero" ]; then range="$local --not --remotes"; else range="$remote..$local"; fi
+  # shellcheck disable=SC2086
+  seen=$(git log --format='%ae%n%ce' $range 2>/dev/null | sort -u | grep -vE '@users\.noreply\.github\.com$|@lafrance3d\.invalid$|^noreply@github\.com$')
+  if [ -n "$seen" ]; then
+    echo "Refused: a real e-mail would become public in the history."
+    echo "Run: npm run setup, then: git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main"
+    exit 1
+  fi
+done
 [ -d node_modules ] || npm ci --silent
 npm run --silent checks -- --essential

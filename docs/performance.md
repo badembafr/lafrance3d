@@ -18,6 +18,8 @@ Canal Saint-Denis, for reference: 4.4 MB, 420 to 760 draw calls, 2 to 3.5 millio
 - **One draw call for many**: the same object several times is an instanced mesh (`repeat` in `helpers3d.ts`); different shapes with the same material are merged.
 - **Detail only up close**: a heavy object has a simple version for the distance, like cars, trees and people.
 - **Nothing created in the loop**: `advance` and `draw` run sixty times a second. Reuse vectors and matrices, allocate nothing.
+- **Less often from afar**: distant shadows, reflections and faraway people are drawn once every few frames.
+- **Fewer pixels, same sharpness**: the image is computed smaller and rebuilt from the previous ones. The Performance setting goes furthest: it lowers the resolution only as long as that brings frames (`resolution.ts`).
 - **Compute once**: light, shadows of the sky and roofs are prepared by the tools, not in the browser.
 - **Images**: WebP, sides that are powers of two or multiples of 256, 2048 pixels at most.
 - **Free what you create**: geometries, textures and listeners go away with the session (`stop`, abort signal).

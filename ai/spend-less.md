@@ -7,6 +7,8 @@
 | What is in this district, what is missing? | `npm run report -- --zone <id>` | opening megabytes of data |
 | Where does work change the most? | `zones/<id>/PROGRESS.md`: detail of each street in percent, and the level worth reaching | polishing what nobody sees |
 | How does it look, is it fast? | `npm run look -- --zone <id>`: six views on one picture, with their cost | playing and taking screenshots |
+| Does something make no sense? | `npm run inspect -- --zone <id>`: a list with coordinates | walking through every street |
+| How do I change a facade? | one line with a recipe, then `npm run restyle -- --zone <id>`: one second | building the district again |
 | Is it correct? | `npm run fix`, then `npm run verify` | reading everything again |
 
 **Read little.** Never open `public/zones/`, `public/models/` or `package-lock.json`. Search for a name, then read only that part of the file. `docs/architecture.md` tells where things are.
@@ -19,6 +21,8 @@
 |---|---|---|---|
 | run a command, fill in a list | small | agent `scout` | the smallest model |
 | make one change already described | medium | agent `builder` | the usual coding model |
-| judge the picture, find a hard bug, review | large, briefly | agent `critic` | the strongest model |
+| judge the picture, review | large, briefly | agent `critic` | the strongest model |
+| order several wishes, share the work | large, briefly | agent `lead` | the strongest model |
+| make it faster; try to break it | medium to large | agents `performance`, `tester` | the usual coding model |
 
 **Know when to stop.** Critic, builder, critic: that is one round. Three rounds at most per district, then propose it. The next person will continue.
