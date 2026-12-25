@@ -28,6 +28,7 @@ function prepare(id: string): Promise<Session> {
     await prev?.session.then((p) => p.stop()).catch(() => {});
     const [{ prepareSession }, zone] = await Promise.all([import("./game/session.ts"), loadZone(id)]);
     if (!zone) throw new Error("this district does not exist yet");
+    if (!entry.abandoned) home?.plan(zone);
     const progress = (part: number) => {
       if (entry.abandoned) throw new Error("another district was chosen");
       home?.advance(part);

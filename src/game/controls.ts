@@ -39,6 +39,8 @@ const RIGHT = ["KeyD", "ArrowRight"];
 const FAST = ["ShiftLeft", "ShiftRight"];
 const PIVOT_LEFT = ["KeyQ"];
 const PIVOT_RIGHT = ["KeyE"];
+/** Distance the thumb travels to give everything, as a share of the stick. */
+const REACH = 0.42;
 
 /** Keyboard, mouse and fingers, brought down to a single driving command. */
 export class Controls {
@@ -86,6 +88,8 @@ export class Controls {
     );
     addEventListener("pointerup", (e) => this.release(e), o);
     addEventListener("pointercancel", (e) => this.release(e), o);
+    // Two quick taps, or two fingers, never zoom the page: there would be no way back.
+    for (const kind of ["dblclick", "gesturestart"]) document.addEventListener(kind, (e) => e.preventDefault(), o);
     stick.addEventListener(
       "pointerdown",
       (e) => {
@@ -136,7 +140,7 @@ export class Controls {
       advance: Math.min(1, pressed(ADVANCE) + Number(pedals.gas) + Math.max(0, -y)),
       brake: Math.min(1, pressed(BRAKE) + Number(pedals.brake) + Math.max(0, y)),
       // Gentle around the center, full at the edge.
-      turn: pressed(RIGHT) - pressed(LEFT) + Math.sign(thumb.x) * Math.abs(thumb.x) ** 1.5,
+      turn: clamp(pressed(RIGHT) - pressed(LEFT) + Math.sign(thumb.x) * Math.abs(thumb.x) ** 1.25, -1, 1),
       // A finger all the way to the edge of the stick: sprint, in any direction on foot.
       fast: pressed(FAST) > 0 || (this.actions.mode() === "foot" ? Math.hypot(thumb.x, y) > 0.93 : y < -0.93),
       wheelie: this.pressed.has("KeyX"),
@@ -212,8 +216,9 @@ export class Controls {
     }
     if (e.pointerId === this.thumb.id) {
       const b = this.stick.getBoundingClientRect();
-      const x = (e.clientX - b.left - b.width / 2) / (b.width / 2);
-      const y = (e.clientY - b.top - b.height / 2) / (b.height / 2);
+      const reach = b.width * REACH;
+      const x = (e.clientX - b.left - b.width / 2) / reach;
+      const y = (e.clientY - b.top - b.height / 2) / reach;
       const l = Math.max(1, Math.hypot(x, y));
       this.pose(x / l, y / l);
     }
@@ -233,6 +238,6 @@ export class Controls {
     this.thumb.x = x;
     this.thumb.y = y;
     const disc = this.stick.firstElementChild as HTMLElement;
-    disc.style.transform = x || y ? `translate(${x * 34}px, ${this.actions.mode() === "car" ? 0 : y * 34}px)` : "";
+    disc.style.transform = x || y ? `translate(${x * 26}px, ${this.actions.mode() === "car" ? 0 : y * 26}px)` : "";
   }
 }

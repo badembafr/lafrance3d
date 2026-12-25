@@ -12,6 +12,10 @@
 * {
   box-sizing: border-box;
 }
+/* Two quick taps never zoom the page. */
+html {
+  touch-action: manipulation;
+}
 body {
   margin: 0;
   font:

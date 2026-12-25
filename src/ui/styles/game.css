@@ -17,6 +17,7 @@
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+  touch-action: none;
 }
 /* The view gets ready behind the home page, then appears at once. */
 .scene:not(.ready) {
@@ -371,8 +372,8 @@
   position: absolute;
   left: calc(var(--edge) + 10px);
   bottom: 92px;
-  width: 116px;
-  height: 116px;
+  width: 92px;
+  height: 92px;
   border: 1px solid rgb(255 255 255 / 0.22);
   border-radius: 50%;
   background: rgb(255 255 255 / 0.07);
@@ -388,7 +389,7 @@
 }
 .stick i {
   position: absolute;
-  inset: 34px;
+  inset: 27px;
   border-radius: 50%;
   background: rgb(255 255 255 / 0.82);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.3);
@@ -396,28 +397,28 @@
 .thumbs {
   position: absolute;
   right: calc(var(--edge) + 2px);
-  bottom: 84px;
+  bottom: 74px;
   display: grid;
   grid-template-columns: auto auto;
   align-items: end;
   justify-items: end;
-  gap: 12px;
+  gap: 9px;
 }
 .thumbs button {
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   touch-action: none;
 }
-.thumbs :is(.gas, .brake) {
-  width: 72px;
-  height: 84px;
-  border-radius: 24px;
+.thumbs .brake {
+  width: 54px;
+  height: 54px;
 }
 .thumbs .gas {
-  height: 104px;
+  width: 64px;
+  height: 64px;
 }
 .thumbs button:active {
   background: rgb(255 255 255 / 0.32);
@@ -456,13 +457,21 @@
 @media (pointer: coarse), (max-width: 760px) {
   /* The top line belongs to the buttons: the name goes under the map. */
   .locator {
-    top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 44px);
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
+  }
+  .back,
+  .toolbar {
+    top: max(10px, env(safe-area-inset-top));
+    border-radius: 18px;
+  }
+  .scene .back {
+    padding: 8px;
   }
   .scene canvas.map {
-    width: 84px;
-    height: 84px;
+    width: 64px;
+    height: 64px;
   }
   .locator p {
     height: auto;
@@ -470,44 +479,67 @@
     margin: 0;
   }
   .locator strong {
-    font-size: 13px;
+    font-size: 12px;
   }
   .locator span {
     display: none;
   }
   .gauge {
-    top: calc(max(14px, env(safe-area-inset-top)) + 48px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 40px);
     bottom: auto;
-    width: 84px;
-    height: 84px;
+    width: 62px;
+    height: 62px;
   }
   .gauge b {
-    font-size: 27px;
+    font-size: 21px;
   }
   .gauge small {
-    margin-top: 1px;
-    font-size: 9px;
+    margin-top: 0;
+    font-size: 8px;
   }
   .scene.bare .gauge {
     top: 10px;
     right: 50%;
     transform: translateX(50%);
   }
+  /* One button at the top and one at the bottom; a touch unfolds the rest. */
+  .toolbar {
+    padding: 0 2px;
+  }
+  .toolbar button {
+    width: 34px;
+    height: 34px;
+  }
+  .scene:not(.more) .toolbar button:not(.more),
   .scene .toolbar input {
     display: none;
   }
+  .modes {
+    bottom: 18px;
+    padding: 2px;
+  }
+  .modes button {
+    min-width: 38px;
+    height: 34px;
+    padding: 0 9px;
+  }
+  .modes button[aria-pressed="true"] span {
+    display: none;
+  }
+  .scene:not(.choosing, [data-mode="flyover"]) .modes button:not([aria-pressed="true"]) {
+    display: none;
+  }
   .prompts {
-    top: calc(max(14px, env(safe-area-inset-top)) + 180px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 138px);
     right: auto;
     bottom: auto;
     left: var(--edge);
     justify-items: start;
   }
-  .modes {
-    bottom: 24px;
-  }
-  .modes button[aria-pressed="true"] span {
-    display: none;
+  .prompts button {
+    height: 27px;
+    padding: 0 10px;
+    font-size: 12px;
   }
   .help {
     top: 38%;
@@ -520,8 +552,10 @@
     width: 70%;
   }
   .scene .credits:not([open]) {
+    bottom: 2px;
     left: 50%;
     max-width: 90%;
+    font-size: 8px;
     transform: translateX(-50%);
   }
 }
@@ -529,30 +563,26 @@
 @media (pointer: coarse) and (orientation: landscape) {
   .locator {
     top: max(10px, env(safe-area-inset-top));
-    left: calc(var(--edge) + 56px);
+    left: calc(var(--edge) + 46px);
+    flex-direction: row;
+    align-items: center;
   }
   .stick {
-    left: calc(var(--edge) + 26px);
-    bottom: 34px;
+    left: calc(var(--edge) + 22px);
+    bottom: 28px;
   }
   .thumbs {
     grid-template-columns: repeat(4, auto);
-    right: calc(var(--edge) + 14px);
-    bottom: 26px;
+    right: calc(var(--edge) + 10px);
+    bottom: 22px;
   }
   .prompts {
-    top: calc(max(10px, env(safe-area-inset-top)) + 122px);
-    left: calc(var(--edge) + 56px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 72px);
+    left: calc(var(--edge) + 46px);
     grid-auto-flow: column;
   }
   .modes {
-    top: max(14px, env(safe-area-inset-top));
-    bottom: auto;
-    padding: 1px;
-  }
-  .modes button {
-    min-width: 40px;
-    padding: 0 9px;
+    bottom: 14px;
   }
   .help {
     top: 30%;

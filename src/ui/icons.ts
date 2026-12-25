@@ -23,6 +23,11 @@ const LINES = {
   gas: "M6.5 12.5 12 7l5.5 5.5M6.5 18 12 12.5l5.5 5.5",
   brake: "M6.5 6 12 11.5 17.5 6M6.5 11.5 12 17l5.5-5.5",
   slide: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v5M12 15.8v.2",
+  more: "M5.5 12h.01M12 12h.01M18.5 12h.01",
+  share: "M12 15V4.5M8 8l4-3.8L16 8M7 11H5.5v9h13v-9H17",
+  install: "M7 3.5h10v17H7zM12 7.5v7M9.2 11.8l2.8 2.8 2.8-2.8",
+  talk: "M4.5 5.5h15v10h-8l-4 3.6v-3.6h-3z",
+  tram: "M7 4.5h10v12H7zM7 11.5h10M9 19.5l1.4-3M15 19.5l-1.4-3M9.6 14h.01M14.4 14h.01M10 4.5 12 2.5l2 2",
   jump: "M5.5 19.5h13M12 15.5v-11M7.5 9 12 4.5 16.5 9",
 } as const;
 export type IconName = keyof typeof LINES;

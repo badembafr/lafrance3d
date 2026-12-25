@@ -322,6 +322,106 @@
   outline-offset: 2px;
 }
 
+/* The district in lines, over the picture, until the real one is there. */
+.home .sketch {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 66%;
+  height: 100%;
+  background: radial-gradient(closest-side, rgb(8 14 20 / 0.72), transparent);
+  pointer-events: none;
+  transition: opacity 0.9s;
+}
+.home .sketch.done {
+  opacity: 0;
+}
+.home .tip {
+  min-height: 1.5em;
+  margin: 0 4px 12px;
+  color: var(--lamp);
+  font-size: 14px;
+  line-height: 1.5;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
+}
+.home .tip:empty {
+  display: none;
+}
+.home .tip span {
+  display: block;
+  animation: read 0.5s ease-out both;
+}
+@keyframes read {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+.home .extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.home .extras button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  background: rgb(18 25 33 / 0.55);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.home .extras button:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+.sheet {
+  width: min(400px, calc(100vw - 32px));
+  padding: 22px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 24px;
+  background: #121a22;
+  color: #eef2f5;
+}
+.sheet::backdrop {
+  background: rgb(5 8 12 / 0.6);
+}
+.sheet h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+.sheet ol {
+  margin: 0 0 18px;
+  padding-left: 22px;
+}
+.sheet li + li {
+  margin-top: 8px;
+}
+.sheet input {
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 11px;
+  background: #0b1117;
+  color: inherit;
+  font: inherit;
+}
+.sheet .ok {
+  min-height: 44px;
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  background: #ffce80;
+  color: #17110a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 /* Map of France with the open districts. */
 .picker {
   box-sizing: border-box;
@@ -554,6 +654,11 @@
     display: none;
   }
   /* On a phone the street stays above the menu. */
+  .home .sketch {
+    inset: 0 0 auto;
+    width: 100%;
+    height: 48%;
+  }
   .home .backdrop img {
     height: 55%;
   }
@@ -643,6 +748,7 @@
 @media (prefers-reduced-motion: reduce) {
   .home,
   .home .start,
+  .home .tip span,
   .home .loading i,
   .home .loading div::after,
   .home .backdrop img {

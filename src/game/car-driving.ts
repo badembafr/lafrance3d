@@ -67,6 +67,8 @@ export const newDriver = (): Driver => ({
 });
 
 const G = 9.81;
+/** Real tires hold about 1 g. The game doubles it: the car goes where the player looks, in a street as on a boulevard. */
+const HOLD = 1.75;
 /** From the center of gravity to each axle, and its height, in meters. */
 const FRONT = 1.36;
 const REAR = 1.44;
@@ -106,10 +108,10 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, pede
   p.brake = emergency ? 1 : reversing ? 0 : k.brake;
 
   // Steering: full lock when parking, a few degrees on the highway, and quicker to straighten than to turn. It helps catch a slide.
-  const lock = clamp(0.62 / (1 + (Math.abs(p.v) / 15) ** 1.7), 0.05, 0.62);
+  const lock = clamp(0.7 / (1 + (Math.abs(p.v) / 19) ** 1.7), 0.07, 0.7);
   const catching = Math.abs(p.v) > 6 ? clamp(Math.atan2(p.drift, Math.abs(p.v)) * 0.75, -0.42, 0.42) : 0;
   const wanted = clamp(k.turn, -1, 1) * lock + catching;
-  const quick = Math.sign(wanted - p.steering) === Math.sign(p.steering) ? 6.5 : 11;
+  const quick = Math.sign(wanted - p.steering) === Math.sign(p.steering) ? 9.5 : 15;
   p.steering += (wanted - p.steering) * Math.min(1, dt * quick);
 
   const steps = Math.max(1, Math.ceil(dt / STEP));
@@ -154,10 +156,10 @@ function roll(p: Driver, handbrake: boolean, reversing: boolean, dt: number, car
 
   // The weight goes back when pulling and forward when braking: the tires that carry it grip more.
   const lean = clamp((motor - way * p.brake * 9) * (HEIGHT / WHEELBASE), -2.2, 2.2);
-  const limitFront = Math.max(1, (G * REAR) / WHEELBASE - lean) * car.grip;
-  const limitRear = Math.max(1, (G * FRONT) / WHEELBASE + lean) * car.grip;
+  const limitFront = Math.max(1, (G * REAR) / WHEELBASE - lean) * car.grip * HOLD;
+  const limitRear = Math.max(1, (G * FRONT) / WHEELBASE + lean) * car.grip * HOLD;
 
-  const brakes = p.brake * 13;
+  const brakes = p.brake * 19;
   let alongFront = motor * (1 - car.rear) - way * Math.min(brakes * 0.62, limitFront * 0.96) * Math.min(1, fast / 0.4);
   let alongRear = motor * car.rear - way * Math.min(brakes * 0.38, limitRear * 0.9) * Math.min(1, fast / 0.4);
   if (handbrake) alongRear = -way * limitRear * 0.62 * Math.min(1, fast / 0.4);

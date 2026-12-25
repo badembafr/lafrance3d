@@ -70,6 +70,15 @@ export interface Structures {
   fountains?: { p: V2; h: number; l: number; heading: number }[];
   markers?: { p: V2; yellow?: boolean }[];
 }
+/** Highest edge a wheel or a foot climbs by itself, in meters. */
+const CLIMB = 0.25;
+/** Low edge, such as the kerb of a refuge: its two ends, half its width and its height. */
+export interface Step {
+  a: V2;
+  b: V2;
+  half: number;
+  h: number;
+}
 type Ground = (x: number, z: number) => number;
 type Part = [THREE.BufferGeometry, number];
 const hexa = (s: string) => parseInt(s.slice(1), 16);
@@ -374,6 +383,8 @@ export interface Built {
   grilles: Heap;
   dirt: Heap;
   obstacles: [V2, V2][];
+  /** What is too low to stop anyone: the ground simply rises there. */
+  steps: Step[];
   discs: [number, number, number][];
   deck: ((x: number, z: number) => number) | null;
   bridge: [V2, V2][];
@@ -388,6 +399,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   const mat: Part[] = [];
   const glass: Part[] = [];
   const obstacles: [V2, V2][] = [];
+  const steps: Step[] = [];
   const discs: [number, number, number][] = [];
   const lamps: Built["lamps"] = [];
   let deck: Built["deck"] = null;
@@ -513,7 +525,8 @@ export function buildStructures(structures: Structures, supports: Support[], raw
       );
       for (const [x, z] of end(m.pts, 2.5)) metal.push([cylinder(0.022, 0.022, m.wireFence + 0.05, x, rawGround(x, z) + m.h, z, 6), 0x5b8a70]);
     }
-    follow(m.pts);
+    if (m.h > CLIMB || m.wireFence) follow(m.pts);
+    else for (let i = 1; i < m.pts.length; i++) steps.push({ a: m.pts[i - 1], b: m.pts[i], half: m.ep / 2, h: m.h });
   }
   for (const g of structures.gates ?? []) {
     const L = Math.hypot(g.a[0] - g.de[0], g.a[1] - g.de[1]);
@@ -863,7 +876,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   if (mat.length) pose(parts(mat), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })), "structures-mats");
   if (glass.length)
     pose(parts(glass), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.1 })), "structures-glass");
-  return { group, walls, grilles, dirt, obstacles, discs, deck, bridge, lamps };
+  return { group, walls, grilles, dirt, obstacles, steps, discs, deck, bridge, lamps };
 
   function face3(T: Heap, P: number[][], N: number[], u0: number, u1: number, H: number, f: number) {
     const uv = [

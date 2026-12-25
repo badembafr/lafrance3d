@@ -44,8 +44,6 @@ import { Traffic } from "./traffic.ts";
 /** A frame that took more than a quarter of a second is a pause: lost time is not caught up. */
 const PAUSE_MS = 250;
 const MAX_STEP = 0.05;
-/** The city is seen from the sky while the title screen fades. */
-const DELAY_BEFORE_DIVE = 650;
 const DASHBOARD_REFRESH_MS = 100;
 /** In meters. */
 const STREET_REACH = 30;
@@ -185,7 +183,7 @@ export class Session {
   private tourStart = 0;
   private bikeReturned = false;
   /** The player drives from the seat rather than from behind the car. */
-  private inside = storage.read("view") !== "outside";
+  private inside = storage.read("view") === "cockpit";
   private lastFrame = 0;
   private lastDashboard = 0;
   private lastStep = 0.016;
@@ -327,13 +325,11 @@ export class Session {
     await this.warmUp(progress);
   }
 
-  /** Starts the session: from the sky, the camera dives into the street. */
+  /** Starts the session above the district: the player picks the street where they land, on a bike. */
   begin() {
     document.title = `${this.zone.name} en 3D - ${PROJECT.name}`;
     this.start();
-    setTimeout(() => {
-      if (!this.stopped && this.mode === "flyover") this.pass("car");
-    }, DELAY_BEFORE_DIVE);
+    this.view.drift(true);
   }
 
   private start() {

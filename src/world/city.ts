@@ -16,6 +16,7 @@ import { buildGround } from "./street/ground.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
+import { steps } from "./street/steps.ts";
 import { type Built, buildStructures, type Structures, type Support } from "./structures.ts";
 
 /** Written by tools/zone/build.ts: lengths in whole centimeters, stored as successive differences. */
@@ -289,12 +290,14 @@ export async function loadCity(
   const opening = O ? buildStructures(O, v.supports ?? [], grounds.ground) : null;
   const deck = opening?.deck;
   const localFrame = { y: 99, threshold: (O?.footbridge?.level ?? 0) - 2 };
+  const raised = steps(opening?.steps ?? []);
+  const low = (x: number, y: number) => grounds.ground(x, y) + raised(x, y);
   const groundHeight = deck
     ? (x: number, y: number) => {
         const t = deck(x, y);
-        return Number.isNaN(t) || localFrame.y < localFrame.threshold ? grounds.ground(x, y) : t;
+        return Number.isNaN(t) || localFrame.y < localFrame.threshold ? low(x, y) : t;
       }
-    : grounds.ground;
+    : low;
   for (const l of buildLowWalls(lowWalls, groundHeight)) {
     if (l.walls.nb) group.add(meshData(l.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "lowWalls"));
     if (l.grilles.nb) group.add(meshData(l.grilles.geo([["what", 4]], [["tint", 4]]), mGrille, true, "lowWalls"));

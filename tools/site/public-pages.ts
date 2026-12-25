@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import sharp from "sharp";
 import type { Plugin } from "vite";
 import { PROJECT } from "../../src/project.ts";
 
@@ -24,6 +25,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
   "font-src 'self'",
+  "manifest-src 'self'",
   "connect-src 'self'",
   "worker-src 'self'",
   "media-src 'self' blob:",
@@ -79,6 +81,7 @@ function headTags(html: string, { site, repo, artifact }: Options) {
     ...(repo && { sameAs: repo }),
   };
   const tags = [
+    !artifact && `<link rel="manifest" href="./manifest.webmanifest" />\n<link rel="apple-touch-icon" href="./icon-180.png" />`,
     artifact ? `<meta name="claude:search" content="${description}" />` : `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`,
     site && `<link rel="canonical" href="${site}/" />`,
     `<meta property="og:type" content="website" />`,
@@ -150,6 +153,24 @@ ${districts()
 ${repo ? `- [Code source et contribution](${repo})\n` : ""}`;
 }
 
+/** Sizes of the icon: Apple home screen, then Android. */
+const ICONS = [180, 192, 512];
+/** Lets a phone or a computer install the game: its own icon, and the whole screen. */
+const MANIFEST = JSON.stringify({
+  name: PROJECT.name,
+  short_name: "France 3D",
+  description: "Les vraies rues de France en 3D.",
+  lang: "fr",
+  start_url: "./",
+  scope: "./",
+  display: "fullscreen",
+  display_override: ["fullscreen", "standalone"],
+  background_color: "#0a0f14",
+  theme_color: "#0a0f14",
+  categories: ["games"],
+  icons: ICONS.map((s) => ({ src: `./icon-${s}.png`, sizes: `${s}x${s}`, type: "image/png", purpose: "any" })),
+});
+
 const siteMap = (site: string) => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${["", ...districts().map((q) => `quartier/${q.id}/`)].map((p) => `<url><loc>${site}/${p}</loc></url>`).join("\n")}
@@ -168,13 +189,20 @@ export function publicPages(options: Options): Plugin {
         : html;
       return bind.replace("</title>", `</title>\n${headTags(html, o)}`);
     },
-    generateBundle() {
-      const add = (fileName: string, source: string) => this.emitFile({ type: "asset", fileName, source });
+    async generateBundle() {
+      const add = (fileName: string, source: string | Uint8Array) => this.emitFile({ type: "asset", fileName, source });
       for (const q of districts()) add(`quartier/${q.id}/index.html`, districtPage(q, o));
       add("district.css", readFileSync(path.resolve("tools/site/district.css"), "utf8"));
       add("llms.txt", forAssistants(o));
       add("robots.txt", `User-agent: *\nAllow: /\n${o.site ? `Sitemap: ${o.site}/sitemap.xml\n` : ""}`);
       if (o.site) add("sitemap.xml", siteMap(o.site));
+      if (o.artifact) return; // its host decides how it is installed
+      add("manifest.webmanifest", MANIFEST);
+      for (const size of ICONS)
+        add(
+          `icon-${size}.png`,
+          await sharp(path.resolve("public/icon.svg"), { density: 600 }).resize(size, size).flatten({ background: "#1b2a41" }).png().toBuffer(),
+        );
     },
   };
 }

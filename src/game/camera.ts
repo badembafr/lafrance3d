@@ -90,6 +90,13 @@ export class GameCamera {
     });
   }
 
+  /** Turns slowly around the district until the player touches the view. */
+  drift(yes: boolean) {
+    this.orbit.autoRotate = yes;
+    this.orbit.autoRotateSpeed = 0.45;
+    if (yes) this.orbit.addEventListener("start", () => this.drift(false));
+  }
+
   get flying() {
     return this.flight !== null;
   }
@@ -109,6 +116,7 @@ export class GameCamera {
     const departure = { position: camera.position.clone(), orientation: camera.quaternion.clone(), fov: camera.fov };
     const mount = mode === "flyover";
     orbit.enabled = mount;
+    if (previous !== mode) orbit.autoRotate = false;
     if (mount) {
       camera.fov = this.flyoverFov;
       camera.updateProjectionMatrix();
@@ -153,6 +161,7 @@ export class GameCamera {
   private keyboardFlyover(dt: number) {
     const { camera, orbit, terrain } = this;
     const k = this.controls().read();
+    if (k.advance || k.brake || k.turn || k.pivot) this.orbit.autoRotate = false;
     const toward = new THREE.Vector3().subVectors(orbit.target, camera.position);
     const pace = (toward.length() * 0.7 + 12) * (k.fast ? 2.2 : 1) * dt;
     toward.setY(0).normalize();

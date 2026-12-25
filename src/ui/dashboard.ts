@@ -121,7 +121,12 @@ export class Dashboard {
     this.volume.addEventListener("pointerup", () => this.volume.blur());
 
     this.modeButtons = MODES.map(([mode, name]) => {
-      const b = button(name, mode, () => actions.mode(mode));
+      // On a phone, only the current way to move is shown: a touch unfolds the others.
+      const b = button(name, mode, () => {
+        const unfolds = this.mobile && this.scene.dataset.mode === mode;
+        this.scene.classList.toggle("choosing", unfolds && !this.scene.classList.contains("choosing"));
+        if (!unfolds) actions.mode(mode);
+      });
       b.append(el("span", {}, name));
       return [mode, b];
     });
@@ -159,6 +164,7 @@ export class Dashboard {
         ...(this.mobile && document.fullscreenEnabled ? [button("Plein écran", "screen", () => void this.fillScreen())] : []),
         button("Réglages", "settings", actions.settings),
         button(this.mobile ? "Masquer les boutons" : "Masquer les boutons (U)", "eye", actions.toggleInterface),
+        ...(this.mobile ? [button("Plus de boutons", "more", () => this.scene.classList.toggle("more"), { class: "more" })] : []),
       ),
       button("Afficher les boutons", "eye", actions.toggleInterface, { class: "restore" }),
       this.locator,
