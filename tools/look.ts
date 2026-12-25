@@ -1,13 +1,11 @@
 /**
  * Six views of a district on a single picture, and what they cost to draw: enough to judge a change without playing.
- * Uses the Chrome or Edge of this computer; CHROME_PATH points to another one.
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { type Browser, chromium } from "playwright-core";
 import sharp from "sharp";
-import { createServer } from "vite";
+import { openGame } from "./game-page.ts";
 import { findZone } from "./zone/zone-index.ts";
 
 const { values } = parseArgs({ options: { zone: { type: "string" } } });
@@ -34,28 +32,8 @@ function spots() {
     .map(([x, y]): [number, number] => [x - origin.x, origin.y - y]);
 }
 
-async function openBrowser(): Promise<Browser> {
-  const args = ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
-  if (process.env.CHROME_PATH) return chromium.launch({ executablePath: process.env.CHROME_PATH, args });
-  for (const channel of ["chrome", "msedge"]) {
-    const browser = await chromium.launch({ channel, args }).catch(() => null);
-    if (browser) return browser;
-  }
-  throw new Error("Chrome or Edge is needed; or set CHROME_PATH");
-}
-
-const server = await createServer({ logLevel: "error", server: { port: 5290 } });
-await server.listen();
-const browser = await openBrowser();
-const errors: string[] = [];
+const { page, errors, loading, close } = await openGame(id, VIEW);
 try {
-  const page = await browser.newPage({ viewport: VIEW });
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
-  const start = Date.now();
-  await page.goto(`${server.resolvedUrls!.local[0]}#${id}`);
-  await page.waitForFunction(() => "lafrance3d" in window, null, { timeout: 300_000 });
-  const loading = (Date.now() - start) / 1000;
   await page.addStyleTag({ content: ".scene > *:not(canvas.view3d) { display: none }" });
 
   const [a, b = a, c = a, d = b] = spots();
@@ -98,8 +76,7 @@ try {
     .toFile(output);
   console.log(`loaded in ${loading.toFixed(1)} s, budget ${BUDGET.calls} calls and ${BUDGET.triangles / 1e6} M triangles\n${output}`);
 } finally {
-  await browser.close();
-  await server.close();
+  await close();
 }
 if (errors.length) {
   console.error([...new Set(errors)].slice(0, 5).join("\n"));

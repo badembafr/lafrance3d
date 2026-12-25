@@ -1,0 +1,47 @@
+import { type Browser, chromium, type Page } from "playwright-core";
+import { createServer } from "vite";
+
+/** Uses the Chrome or Edge of this computer; CHROME_PATH points to another one. */
+async function openBrowser(): Promise<Browser> {
+  const args = ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+  if (process.env.CHROME_PATH) return chromium.launch({ executablePath: process.env.CHROME_PATH, args });
+  for (const channel of ["chrome", "msedge"]) {
+    const browser = await chromium.launch({ channel, args }).catch(() => null);
+    if (browser) return browser;
+  }
+  throw new Error("Chrome or Edge is needed; or set CHROME_PATH");
+}
+
+export interface GamePage {
+  page: Page;
+  /** Seconds needed to load the district. */
+  loading: number;
+  errors: string[];
+  close: () => Promise<void>;
+}
+
+/** Opens a district in a browser that nobody sees, ready to be driven through `window.lafrance3d`. */
+export async function openGame(id: string, viewport: { width: number; height: number }): Promise<GamePage> {
+  const server = await createServer({ logLevel: "error", server: { port: 5290 } });
+  await server.listen();
+  const browser = await openBrowser();
+  const close = async () => {
+    await browser.close();
+    await server.close();
+  };
+  const errors: string[] = [];
+  try {
+    const page = await browser.newPage({ viewport });
+    // The compiler names functions through a helper that the page does not have.
+    await page.addInitScript("globalThis.__name = (f) => f");
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
+    const start = Date.now();
+    await page.goto(`${server.resolvedUrls!.local[0]}#${id}`);
+    await page.waitForFunction(() => "lafrance3d" in window, null, { timeout: 300_000 });
+    return { page, errors, close, loading: (Date.now() - start) / 1000 };
+  } catch (e) {
+    await close();
+    throw e;
+  }
+}

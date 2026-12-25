@@ -29,7 +29,7 @@ import { buildScenery, type Scenery } from "../world/scenery.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { Bike, shadow } from "./bike.ts";
 import { GameCamera } from "./camera.ts";
-import { driver, newDriver } from "./car-driving.ts";
+import { bump, driver, newDriver } from "./car-driving.ts";
 import { Controls } from "./controls.ts";
 import { conversation } from "./dialogue.ts";
 import { Encounters } from "./encounters.ts";
@@ -196,6 +196,8 @@ export class Session {
   /** The player drives from the seat rather than from behind the car. */
   private inside = storage.read("view") === "cockpit";
   private lastFrame = 0;
+  /** Ground under the front and rear axles at the last step, while driving. */
+  private wheelHeights: [number, number] | null = null;
   private lastDashboard = 0;
   private lastStep = 0.016;
   private turn = 0;
@@ -234,7 +236,7 @@ export class Session {
       },
       mobile,
     );
-    this.crowd = new Crowd(zone, scene, { walls, road: city.road, ground: city.ground, trams: tram.lines, mobile }, scenery.spots, {
+    this.crowd = new Crowd(zone, scene, { walls, road: city.road, ground: scenery.ground, trams: tram.lines, mobile }, scenery.spots, {
       bodies: () => this.bodies(),
       vehicles: () => this.traffic.vehicles(),
     });
@@ -432,6 +434,7 @@ export class Session {
     if (mode !== "foot") this.encounters.stop();
     this.view.change(front, mode, front === "foot" ? p : mode === "car" ? this.driver : c, animate);
     this.mode = mode;
+    this.wheelHeights = null;
     this.bike.mount(mode !== "foot");
     this.pedestrian.group.visible = this.pedestrianShadow.visible = mode === "foot";
     this.dashboard.mode(mode);
@@ -805,10 +808,21 @@ export class Session {
     const [dx, dz] = [Math.cos(a.heading), Math.sin(a.heading)];
     const [ahead, behind] = [ground(a.x + dx * front, a.z + dz * front), ground(a.x + dx * rear, a.z + dz * rear)];
     const [left, right] = [ground(a.x + dz * track, a.z - dx * track), ground(a.x - dz * track, a.z + dx * track)];
+    // What the slope does not explain is an edge that the wheels have just met.
+    const heights: [number, number] = [ahead, behind];
+    if (this.wheelHeights) {
+      const expected = Math.tan(a.slope) * a.v * dt;
+      const before = a.impact;
+      heights.forEach((h, k) => {
+        bump(a, h - this.wheelHeights![k] - expected, (k === 0) === a.v > 0, left - right);
+      });
+      if (a.impact > before + 0.1) this.sounds.thud(Math.min(1, a.impact / 4));
+    }
+    this.wheelHeights = heights;
     a.y += ((ahead + behind) / 2 - a.y) * (a.y ? Math.min(1, dt * 14) : 1);
     a.slope += (Math.atan2(ahead - behind, front - rear) - a.slope) * Math.min(1, dt * 10);
     const camber = Math.atan2(left - right, track * 2);
-    car.group.position.set(a.x, a.y, a.z);
+    car.group.position.set(a.x, a.y + a.heave, a.z);
     car.group.rotation.set(car.group.rotation.x + (camber - car.group.rotation.x) * Math.min(1, dt * 10), -a.heading, a.slope);
     car.animate(a.v * dt, a.steering, a.bodyRoll, a.pitch, a.brake);
     carShadow.position.set(a.x, a.y + 0.025, a.z);
@@ -915,7 +929,10 @@ export class Session {
     const [dx, dz] = [Math.cos(c.heading), Math.sin(c.heading)];
     const front = ground(c.x + dx * 0.57, c.z + dz * 0.57);
     const rear = ground(c.x - dx * 0.52, c.z - dz * 0.52);
-    c.y += ((front + rear) / 2 - c.y) * (c.y ? Math.min(1, dt * 12) : 1);
+    // A bike loses more on a high edge than on a low curb.
+    const rise = (front + rear) / 2 - c.y;
+    if (c.y && rise > 0.05 && rise < 0.6 && c.h <= 0) c.v *= Math.exp(-dt * rise * 14);
+    c.y += rise * (c.y ? Math.min(1, dt * 12) : 1);
     c.pitch += (Math.atan2(front - rear, WHEELBASE) - c.pitch) * Math.min(1, dt * 8);
     // During a wheelie, the bike pivots around the rear axle.
     const standoff = (1 - Math.cos(c.wheelie)) * 0.52;

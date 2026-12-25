@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Zone } from "../../src/data/zone.ts";
 import type { V2 } from "../../src/shared/coordinates.ts";
-import { rampHeight, readRelief } from "../../src/world/street/relief.ts";
+import { holdGround, rampHeight, readRelief } from "../../src/world/street/relief.ts";
 
 const SIDE = 41;
 /** Flat ground 30 m above the sea, a building in the north, and a hollow of this depth in front of it. */
@@ -51,4 +51,16 @@ test("relief: a hollow drawn by hand is left alone", () => {
   const drawn = place(2);
   readRelief(drawn.zone, drawn.terrain, () => true, anywhere);
   assert.ok(Math.min(...drawn.alt) < 28.5);
+});
+
+test("relief: the pit of an underpass does not spill over its retaining wall", () => {
+  const { alt, terrain } = place(0);
+  for (let z = 5; z < 30; z++) for (let x = 10; x < 24; x++) alt[z * SIDE + x] = 25; // the underpass, two meters too wide on its left
+  const wall = [
+    [12, 5, 30, 25],
+    [12, 30, 30, 25],
+  ];
+  holdGround(terrain, [{ p: wall, side: 1 }]);
+  assert.equal(alt[15 * SIDE + 10], 30);
+  assert.equal(alt[15 * SIDE + 16], 25);
 });

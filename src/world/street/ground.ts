@@ -7,7 +7,7 @@ import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import type { Support } from "../structures.ts";
 import { closest, streets as network, tramTracks } from "./network.ts";
 import { cutCells, drawRamps, rampCollar, withRamps } from "./ramps.ts";
-import { readRelief } from "./relief.ts";
+import { holdGround, readRelief } from "./relief.ts";
 
 export interface Terrain {
   X0: number;
@@ -326,6 +326,7 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
 
 export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: number, rel: Surveys) {
   const { X0, Z0, L, H, l, h, alt } = T;
+  holdGround(T, rel.supports);
   // Whatever was drawn by hand, dug or flooded is not guessed.
   const dug = [
     ...rel.supports.flatMap((s) => s.p),

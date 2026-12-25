@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type Driver, driver, type Handling, newDriver } from "../../src/game/car-driving.ts";
+import { bump, type Driver, driver, type Handling, newDriver } from "../../src/game/car-driving.ts";
 import type { Command, Terrain } from "../../src/game/riding.ts";
 
 const CAR: Handling = { power: 270, pull: 10.4, rear: 0.6, grip: 1.12, topSpeed: 72, gears: null };
@@ -52,4 +52,17 @@ test("driving: the handbrake throws the rear out, without it the car follows its
   };
   assert.ok(slide(true) > 25);
   assert.ok(slide(false) < 12);
+});
+
+test("driving: a high platform slows the car more than a curb, and fast more than slowly", () => {
+  const lost = (v: number, rise: number) => {
+    const car = Object.assign(newDriver(), { v });
+    bump(car, rise, true, 0);
+    bump(car, rise, false, 0);
+    return 1 - car.v / v;
+  };
+  assert.ok(lost(8, 0.13) > 0.05 && lost(8, 0.13) < 0.25, `curb ${lost(8, 0.13).toFixed(2)}`);
+  assert.ok(lost(14, 0.29) > 0.35, `platform ${lost(14, 0.29).toFixed(2)}`);
+  assert.ok(lost(20, 0.29) > lost(5, 0.29));
+  assert.equal(lost(10, 0.01), 0);
 });

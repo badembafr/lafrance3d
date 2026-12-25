@@ -23,7 +23,7 @@ import { segments } from "./street/low-walls.ts";
 import { buildPalings } from "./street/palings.ts";
 import { inRamp } from "./street/relief.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
-import { platforms } from "./street/tram-stop.ts";
+import { platforms, withPlatforms } from "./street/tram-stop.ts";
 import { loadSurroundings, type Surroundings } from "./surroundings.ts";
 
 export type Disc = [number, number, number];
@@ -156,7 +156,8 @@ export async function buildScenery(
   walls.addDiscs([...street.discs, ...posts]);
   scene.add(contactShadows([...street.discs, ...(city.structures?.discs ?? []), ...posts], city.ground));
 
-  const slabs = platforms(zone, city.ground).map((o) => o.pts);
+  const stops = platforms(zone, city.ground);
+  const slabs = stops.map((o) => o.pts);
   plants.bushes = sortBushes(plants.bushes, city.isFree, street.shelters, tram.lines, city.road, slabs).concat(city.pots);
   const wood = await step(plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.trees ?? []) }, mobile));
   const deck = city.structures?.deck;
@@ -180,7 +181,7 @@ export async function buildScenery(
     carpet,
     horizon,
     walls,
-    ground: groundEverywhere,
+    ground: withPlatforms(stops, groundEverywhere),
     limits,
     leafy,
     spots: spotsOf(street, tram, city),

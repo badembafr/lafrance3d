@@ -22,6 +22,7 @@
     "district:build": "tsx tools/zone/build.ts",
     "restyle": "tsx tools/zone/restyle.ts",
     "report": "tsx tools/zone/report.ts",
+    "inspect": "tsx tools/inspect.ts",
     "look": "tsx tools/look.ts",
     "types": "tsc --noEmit",
     "lint": "biome check",

@@ -44,6 +44,34 @@ function spread(a: Float32Array, l: number, h: number, r: number, pick: (x: numb
   );
 }
 
+/** Behind a retaining wall, the ground is held at the top of it: how far, and what is too low to be true, in meters. */
+const HELD = { reach: 7, drop: 1.2, same: 0.3 };
+
+/**
+ * The measured ground of an underpass spills over its walls and digs pits in the streets around it.
+ * Behind each retaining wall, and past its ends, what is far below the top of the wall is raised to it. Changes `alt`.
+ */
+export function holdGround({ X0, Z0, l, h, alt }: Terrain, supports: { p: number[][]; side: number }[]) {
+  const pieces = supports.flatMap(({ p, side }) => p.slice(1).map((b, k) => ({ a: p[k], b, side })));
+  if (!pieces.length) return;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < l; i++) {
+      const p: V2 = [X0 + i, Z0 + j];
+      let near = HELD.reach;
+      const around = pieces.flatMap(({ a, b, side }) => {
+        const m = HELD.reach;
+        if (p[0] < Math.min(a[0], b[0]) - m || p[0] > Math.max(a[0], b[0]) + m || p[1] < Math.min(a[1], b[1]) - m || p[1] > Math.max(a[1], b[1]) + m)
+          return [];
+        const { d, t } = projected(p, [a[0], a[1]], [b[0], b[1]]);
+        near = Math.min(near, d);
+        const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+        return [{ d, top: a[2] + (b[2] - a[2]) * t, behind: ((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) * side < 0 }];
+      });
+      const top = Math.max(-Infinity, ...around.filter((w) => w.behind && w.d < near + HELD.same).map((w) => w.top));
+      if (alt[j * l + i] < top - HELD.drop) alt[j * l + i] = top;
+    }
+}
+
 /**
  * Reads the measured ground like a person would. The laser sees the bottom of a car park ramp and joins it to the street with soft slopes:
  * it looks like a hole in the sidewalk. A small hollow against a building is filled, and comes back as a real ramp when a car could use it.

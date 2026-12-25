@@ -153,6 +153,23 @@ export class Sounds {
     hit.connect(filter).connect(volume).connect(this.output);
     hit.start(now, Math.random() * 3, 0.2);
   }
+  /** Tires against a curb: `strength` from 0 to 1. */
+  thud(strength: number) {
+    if (!this.active || !this.c || !this.white) return;
+    const { c: audio } = this;
+    const [hit, filter, volume] = [audio.createBufferSource(), audio.createBiquadFilter(), audio.createGain()];
+    const now = audio.currentTime;
+    hit.buffer = this.white;
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(260, now);
+    filter.frequency.exponentialRampToValueAtTime(70, now + 0.16);
+    volume.gain.setValueAtTime(0.0001, now);
+    volume.gain.exponentialRampToValueAtTime(0.12 + 0.55 * strength, now + 0.006);
+    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    hit.connect(filter).connect(volume).connect(this.output);
+    hit.start(now, Math.random() * 3, 0.24);
+  }
+
   horn() {
     if (!this.c) this.create();
     void this.c!.resume();

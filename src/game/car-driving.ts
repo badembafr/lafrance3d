@@ -38,9 +38,31 @@ export interface Driver extends Mobile {
   pitch: number;
   pitchSpeed: number;
   slope: number;
+  /** The body bounces on its springs: height and speed. */
+  heave: number;
+  heaveSpeed: number;
   /** Strength of the last impact, in m/s; it fades within a second. */
   impact: number;
 }
+/** Lowest edge that is felt, height from which it costs its full price, and beyond which the car was simply moved elsewhere; in meters. */
+const EDGE = { felt: 0.035, full: 0.22, moved: 0.6 };
+
+/**
+ * An axle meets a curb or a platform. Climbing costs speed, more so when it is high and the car fast; the body jumps on its springs, and the tires thud.
+ * `rise`: sudden change of height, in meters, under the front or the rear wheels; `tilt`: how much more on the left than on the right.
+ */
+export function bump(p: Driver, rise: number, front: boolean, tilt: number) {
+  const pace = Math.abs(p.v);
+  const height = Math.abs(rise);
+  if (height < EDGE.felt || height > EDGE.moved || pace < 0.4) return;
+  const hard = height * Math.min(pace, 16);
+  if (rise > 0) p.v *= 1 - clamp(rise * (0.7 + pace * 0.05) * Math.min(1, rise / EDGE.full), 0, 0.5);
+  p.pitchSpeed += clamp(rise * Math.min(pace, 12) * (front ? 1.1 : -1.1), -1.6, 1.6);
+  p.rollSpeed += clamp(tilt * Math.min(pace, 12) * 0.9, -1.2, 1.2);
+  p.heaveSpeed += clamp(rise * Math.min(pace, 14) * 0.55, -1.4, 1.4);
+  p.impact = Math.max(p.impact, Math.min(4, hard * (rise > 0 ? 1.4 : 0.8)));
+}
+
 export const newDriver = (): Driver => ({
   x: 0,
   y: 0,
@@ -63,6 +85,8 @@ export const newDriver = (): Driver => ({
   pitch: 0,
   pitchSpeed: 0,
   slope: 0,
+  heave: 0,
+  heaveSpeed: 0,
   impact: 0,
 });
 
@@ -137,7 +161,9 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, pede
   p.rollSpeed = spring(p.bodyRoll, p.rollSpeed, clamp(felt[1] * 0.0052, -0.075, 0.075));
   p.bodyRoll += p.rollSpeed * dt;
   p.pitchSpeed = spring(p.pitch, p.pitchSpeed, clamp(felt[0] * 0.0031, -0.045, 0.04));
-  p.pitch += p.pitchSpeed * dt;
+  p.pitch = clamp(p.pitch + p.pitchSpeed * dt, -0.16, 0.16);
+  p.heaveSpeed = spring(p.heave, p.heaveSpeed, 0);
+  p.heave = clamp(p.heave + p.heaveSpeed * dt, -0.07, 0.16);
 }
 
 /** One small step of physics. Returns the acceleration felt, along the car and across it. */

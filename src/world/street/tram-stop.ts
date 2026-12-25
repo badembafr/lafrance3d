@@ -22,6 +22,20 @@ export const platforms = (zone: Zone, ground: (x: number, z: number) => number) 
       return { pts, center, top: ground(...center) + PLATFORM };
     });
 
+/** The same ground with the platforms on it: whoever drives or walks there climbs onto them. */
+export function withPlatforms(slabs: { pts: V2[]; top: number }[], ground: (x: number, z: number) => number) {
+  if (!slabs.length) return ground;
+  const boxes = slabs.map(({ pts, top }) => {
+    const [xs, zs] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+    return { pts, top, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  return (x: number, z: number) => {
+    const y = ground(x, z);
+    for (const b of boxes) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.top > y && b.top - y < 1 && inRing([x, z], b.pts)) return b.top;
+    return y;
+  };
+}
+
 /** Where the shelters of a tram stop go: on the mapped platforms, their back to the street and open to the tracks. */
 export function tramShelters(zone: Zone, trams: Line[], ground: (x: number, z: number) => number): { p: V2; y: number; heading: number }[] {
   return platforms(zone, ground).flatMap(({ pts, center, top: y }) => {

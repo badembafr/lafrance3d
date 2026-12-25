@@ -11,7 +11,7 @@ export function projected(p: V2, a: V2, b: V2) {
   const ey = b[1] - a[1];
   const u = clamp(((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey || 1), 0, 1);
   const q: V2 = [a[0] + u * ex, a[1] + u * ey];
-  return { q, d: d2(p, q), heading: Math.atan2(ey, ex) };
+  return { q, t: u, d: d2(p, q), heading: Math.atan2(ey, ex) };
 }
 
 export function inRing([x, y]: V2, ring: V2[]) {
