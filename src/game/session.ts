@@ -727,6 +727,7 @@ export class Session {
 
     const { x, z } = this.player;
     tram.advance(dt, [x, z]);
+    this.scenery.railway.advance(dt);
     this.traffic.advance(dt, this.time, [x, z], this.camera.position);
     const { target } = this.view.orbit;
     this.crowd.animate(dt, mode === "flyover" ? [target.x, target.z] : [x, z], [x, z], this.camera.position, this.frustum);

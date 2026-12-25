@@ -1,0 +1,182 @@
+import type { Zone } from "../../data/zone.ts";
+import type { V2 } from "../../shared/coordinates.ts";
+import { clamp, inPolygon, projected } from "../../shared/geometry.ts";
+import type { Terrain } from "./ground.ts";
+
+/** Way down to an underground car park: `q` in the middle of the door, on the facade, `out` away from the building. */
+export interface Ramp {
+  q: V2;
+  out: V2;
+  width: number;
+  length: number;
+  /** Height of the street at the top, and of the floor in front of the door. */
+  top: number;
+  floor: number;
+}
+
+/** A hollow is looked for in a window of this many meters around each point. */
+const WINDOW = 5;
+/** In meters: what is already a hollow, and how deep its lowest point must be. */
+const EDGE = 0.35;
+const DEEP = 0.5;
+/** A larger hollow is a sunken garden or a quay, not a ramp. In square meters. */
+const LARGE = 120;
+/** A door for cars, between a lone garage and a car park. */
+const RAMP = { minDepth: 1.1, maxDepth: 2.5, minArea: 8, widths: [3, 5.4], lengths: [5, 13] };
+
+/** Widest or lowest value within `r` cells, in one direction then the other. */
+function spread(a: Float32Array, l: number, h: number, r: number, pick: (x: number, y: number) => number) {
+  const pass = (from: Float32Array, step: number, size: number, index: (k: number) => number) => {
+    const to = new Float32Array(from.length);
+    for (let k = 0; k < from.length; k++) {
+      const i = index(k);
+      let v = from[k];
+      for (let d = -Math.min(r, i); d <= Math.min(r, size - 1 - i); d++) v = pick(v, from[k + d * step]);
+      to[k] = v;
+    }
+    return to;
+  };
+  return pass(
+    pass(a, 1, l, (k) => k % l),
+    l,
+    h,
+    (k) => Math.floor(k / l),
+  );
+}
+
+/**
+ * Reads the measured ground like a person would. The laser sees the bottom of a car park ramp and joins it to the street with soft slopes:
+ * it looks like a hole in the sidewalk. A small hollow against a building is filled, and comes back as a real ramp when a car could use it.
+ * `known`: places drawn by hand, where nothing is guessed. `drivable`: a car can get there, from a street or a car park. Changes `alt`.
+ */
+export function readRelief(
+  zone: Pick<Zone, "buildings">,
+  { X0, Z0, l, h, alt }: Terrain,
+  known: (p: V2) => boolean,
+  drivable: (p: V2) => boolean,
+): Ramp[] {
+  const at = (k: number): V2 => [X0 + (k % l), Z0 + Math.floor(k / l)];
+  const built = new Uint8Array(l * h);
+  for (const { polys } of zone.buildings)
+    for (const poly of polys) {
+      const xs = poly[0].map((p) => p[0]);
+      const zs = poly[0].map((p) => p[1]);
+      for (let j = Math.max(0, Math.floor(Math.min(...zs) - Z0)); j <= Math.min(h - 1, Math.max(...zs) - Z0); j++)
+        for (let i = Math.max(0, Math.floor(Math.min(...xs) - X0)); i <= Math.min(l - 1, Math.max(...xs) - X0); i++)
+          if (inPolygon([X0 + i, Z0 + j], poly)) built[j * l + i] = 1;
+    }
+  const full = spread(spread(alt, l, h, WINDOW, Math.max), l, h, WINDOW, Math.min);
+  const depth = full.map((v, k) => v - alt[k]);
+  const neighbors = (k: number) => [k - 1, k + 1, k - l, k + l].filter((q) => q >= 0 && q < l * h && Math.abs((q % l) - (k % l)) < 2);
+
+  const seen = new Uint8Array(l * h);
+  const ramps: Ramp[] = [];
+  for (let start = 0; start < l * h; start++) {
+    if (seen[start] || depth[start] < EDGE) continue;
+    const cells = [start];
+    seen[start] = 1;
+    for (let n = 0; n < cells.length; n++)
+      for (const q of neighbors(cells[n]))
+        if (!seen[q] && depth[q] >= EDGE) {
+          seen[q] = 1;
+          cells.push(q);
+        }
+    const lowest = Math.max(...cells.map((k) => depth[k]));
+    if (cells.length > LARGE || lowest < DEEP || cells.some((k) => known(at(k)))) continue;
+    const cell = (p: V2) => clamp(Math.round(p[1] - Z0), 0, h - 1) * l + clamp(Math.round(p[0] - X0), 0, l - 1);
+    const open = cells.filter((k) => !built[k]).map((k) => ({ p: at(k), depth: depth[k], top: full[k] }));
+    const ramp = rampIn(
+      zone,
+      open,
+      (p) => built[cell(p)] === 1,
+      (p) => alt[cell(p)],
+    );
+    // The soft slopes around go away with the hollow.
+    let rim = cells;
+    for (let ring = 0; ring < 4; ring++) {
+      for (const k of rim) alt[k] = full[k];
+      rim = rim.flatMap(neighbors).filter((q) => alt[q] < full[q] - 0.03);
+    }
+    if (
+      ramp &&
+      drivable([ramp.q[0] + ramp.out[0] * ramp.length, ramp.q[1] + ramp.out[1] * ramp.length]) &&
+      !ramps.some((o) => Math.hypot(o.q[0] - ramp.q[0], o.q[1] - ramp.q[1]) < 9)
+    )
+      ramps.push(ramp);
+  }
+  return ramps;
+}
+
+/** Rise behind the door that proves something is built above it, in meters. */
+const CLIFF = 1;
+/** Where a car goes under a raised car park or a garden: a cliff on one side, a gentle slope on the other. */
+function underDeck(low: V2, height: (p: V2) => number): { q: V2; out: V2 } | null {
+  const base = height(low);
+  let best = { score: CLIFF, out: [0, 0] as V2 };
+  for (let k = 0; k < 24; k++) {
+    const a = (k * Math.PI) / 12;
+    const out: V2 = [Math.cos(a), Math.sin(a)];
+    const rise = (d: number) => height([low[0] + out[0] * d, low[1] + out[1] * d]) - base;
+    const score = Math.min(rise(-2), rise(-3)) - Math.max(0, rise(2) - 0.5); // a ramp climbs half a meter in two
+    if (score > best.score && rise(8) > 0.5) best = { score, out };
+  }
+  const { out } = best;
+  return best.score > CLIFF ? { q: [low[0] - out[0] * 1.3, low[1] - out[1] * 1.3], out } : null;
+}
+
+function rampIn(
+  zone: Pick<Zone, "buildings">,
+  open: { p: V2; depth: number; top: number }[],
+  inBuilding: (p: V2) => boolean,
+  height: (p: V2) => number,
+): Ramp | null {
+  if (open.length < RAMP.minArea) return null;
+  const low = open.reduce((m, c) => (c.depth > m.depth ? c : m));
+  if (low.depth < RAMP.minDepth) return null;
+  // The door is on the facade closest to the lowest point.
+  let facade = { d: 4, q: low.p, heading: 0 };
+  for (const { polys } of zone.buildings)
+    for (const [ring] of polys)
+      for (let i = 1; i < ring.length; i++) {
+        const k = projected(low.p, ring[i - 1], ring[i]);
+        if (k.d < facade.d && Math.hypot(ring[i][0] - ring[i - 1][0], ring[i][1] - ring[i - 1][1]) > 2.6) facade = k;
+      }
+  let along: V2 = [Math.cos(facade.heading), Math.sin(facade.heading)];
+  let out: V2 = [-along[1], along[0]];
+  if (inBuilding([facade.q[0] + out[0] * 1.5, facade.q[1] + out[1] * 1.5])) out = [-out[0], -out[1]];
+  if (facade.d >= 4) {
+    const deck = underDeck(low.p, height);
+    if (!deck) return null;
+    out = deck.out;
+    along = [out[1], -out[0]];
+    facade.q = deck.q;
+  }
+  const side = ({ p }: { p: V2 }) => (p[0] - facade.q[0]) * along[0] + (p[1] - facade.q[1]) * along[1];
+  const away = ({ p }: { p: V2 }) => (p[0] - facade.q[0]) * out[0] + (p[1] - facade.q[1]) * out[1];
+  const bottom = open.filter((c) => c.depth > low.depth * 0.55 && away(c) > -0.5);
+  const sides = bottom.map(side);
+  const width = clamp(Math.max(...sides) - Math.min(...sides) + 1, RAMP.widths[0], RAMP.widths[1]);
+  const middle = (Math.max(...sides) + Math.min(...sides)) / 2;
+  const deep = Math.min(low.depth, RAMP.maxDepth);
+  const length = clamp(Math.max(...open.map(away)) + 1, Math.max(RAMP.lengths[0], deep * 2.4), RAMP.lengths[1]);
+  const q: V2 = [facade.q[0] + along[0] * middle, facade.q[1] + along[1] * middle];
+  // The whole ramp must be outside: another building in the way means the hollow was something else.
+  for (let s = 1; s <= length; s++)
+    for (const w of [-0.5, 0, 0.5]) if (inBuilding([q[0] + out[0] * s + along[0] * w * width, q[1] + out[1] * s + along[1] * w * width])) return null;
+  return { q, out, width, length, top: low.top, floor: low.top - deep };
+}
+
+/** Position on a ramp: `s` meters from the door and `w` from its middle. */
+export const onRamp = ({ q, out }: Ramp, x: number, z: number) => {
+  const [a, b] = [x - q[0], z - q[1]];
+  return { s: a * out[0] + b * out[1], w: -a * out[1] + b * out[0] };
+};
+/** Meters of flat floor in front of the door. */
+const FLAT = 1.2;
+/** Height of the ramp `s` meters from its door, once the street at its top is known. */
+export const rampHeight = ({ floor, length }: Ramp, s: number, street: number) =>
+  floor + (street - floor) * clamp((s - FLAT) / (length - FLAT), 0, 1);
+export const inRamp = (r: Ramp, x: number, z: number, margin = 0) => {
+  const { s, w } = onRamp(r, x, z);
+  return s > -margin && s < r.length + margin && Math.abs(w) < r.width / 2 + margin;
+};

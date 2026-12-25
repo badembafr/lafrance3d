@@ -74,7 +74,7 @@ export function sortBushes(
         (bushes[i].length > 4 || isFree(x, z)) &&
         !shelters.some((a) => Math.hypot(a[0] - x, a[1] - z) < 3) &&
         !platforms.some((p) => inRing([x, z], p)) &&
-        !trams.some((l) => l.chainage([x, z]).d < 2.4),
+        !trams.some((l) => l.chainage([x, z]).d < 3.5),
     )
     .flatMap((b) => {
       const { vanishing, keysDown } = standoff([b[0], b[2]], Math.max(0.62, b[3] * 0.36) + 0.3, road, 0.55);

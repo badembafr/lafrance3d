@@ -16,6 +16,8 @@ import { buildGround } from "./street/ground.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
+import { rampWalls } from "./street/ramps.ts";
+import type { Ramp } from "./street/relief.ts";
 import { steps } from "./street/steps.ts";
 import { type Built, buildStructures, type Structures, type Support } from "./structures.ts";
 
@@ -71,6 +73,9 @@ export interface City {
   quays: number[][] | null;
   structures: Built | null /** Altitude of the player, and threshold below which they pass under the footbridge. */;
   localFrame: { y: number; threshold: number };
+  /** Side walls of the car park ramps. */
+  rampWalls: [V2, V2][];
+  ramps: Ramp[];
   isFree: (x: number, z: number) => boolean /** Picks the shadow model of each block by distance. */;
   shadows: (here: THREE.Vector3) => void;
   supports: Support[] /** Slab joints where grass grows. */;
@@ -142,6 +147,7 @@ export async function loadCity(
     cobbleBond: v.structures?.cobbleBond,
     surfaces: v.structures?.surfaces ?? [],
     supports: v.supports ?? [],
+    drawn: (v.structures?.walls ?? []).map((m) => m.pts as V2[]),
     carriageways: v.structures?.carriageways ?? [],
     islands: v.structures?.islands ?? [],
     pits: v.pits ?? [],
@@ -481,6 +487,8 @@ export async function loadCity(
     ground: groundHeight,
     pots: potFoliage(built),
     road: grounds.road,
+    ramps: grounds.ramps,
+    rampWalls: grounds.ramps.flatMap(rampWalls),
     grass: grounds.grass,
     panels: v.panels,
     cars: [...(v.cars ?? []), ...(O?.cars ?? [])],

@@ -2,9 +2,12 @@ import * as THREE from "three";
 import type { Zone } from "../../data/zone.ts";
 import { applyLighting, shared } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
+import { inRing } from "../../shared/geometry.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import type { Support } from "../structures.ts";
 import { closest, streets as network, tramTracks } from "./network.ts";
+import { cutCells, drawRamps, rampCollar, withRamps } from "./ramps.ts";
+import { readRelief } from "./relief.ts";
 
 export interface Terrain {
   X0: number;
@@ -19,6 +22,8 @@ export interface Terrain {
 export interface Surveys {
   surfaces: { s: string; poly: V2[] }[];
   supports: Support[];
+  /** Walls drawn by hand. */
+  drawn: V2[][];
   carriageways: { poly: V2[] }[];
   islands: { s: string; poly: V2[] }[];
   pits: number[][] /** Hand-drawn walls and fences: dust and weeds gather at their foot. */;
@@ -30,8 +35,43 @@ const HOLLOW = 0.13;
 const THRESHOLD = 0.7;
 const BAND = 1.6;
 
+/** Meters of track judged at once: a tram line changes from lawn to paving at a street, not every two steps. */
+const WINDOW = 12;
+/**
+ * Stretches of tram track laid in a lawn. The aerial photo is full of shadows and dry patches: each stretch takes the look most of it has.
+ */
+function tramLawns(zone: Zone, T: Terrain, photo: THREE.Texture): V2[][] {
+  const tracks = tramTracks(zone);
+  if (!tracks.length) return [];
+  const image = photo.image as CanvasImageSource & { width: number; height: number };
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.min(image.width, 1200);
+  canvas.height = Math.round((canvas.width * T.H) / T.L);
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  const green = (x: number, z: number) => {
+    const o = (Math.floor(((z - T.Z0) / T.H) * canvas.height) * canvas.width + Math.floor(((x - T.X0) / T.L) * canvas.width)) * 4;
+    return data[o + 1] > data[o] + 3 && data[o + 1] > data[o + 2] + 5;
+  };
+  return tracks.flatMap((track) => {
+    const share = Array.from({ length: Math.ceil(track.L / WINDOW) }, (_, k) => {
+      let n = 0;
+      for (let s = 0; s < WINDOW; s++)
+        for (const w of [-1.4, -0.5, 0.5, 1.4]) {
+          const q = track.en(k * WINDOW + s);
+          if (green(q.x - Math.sin(q.heading) * w, q.z + Math.cos(q.heading) * w)) n++;
+        }
+      return n / (WINDOW * 4);
+    });
+    // A stretch follows its neighbors when it hesitates.
+    const lawn = share.map((v, k) => (v + 0.6 * (share[k - 1] ?? v) + 0.6 * (share[k + 1] ?? v)) / 2.2 > 0.36);
+    return lawn.flatMap((yes, k) => (yes ? [track.p.slice(k * WINDOW, (k + 1) * WINDOW + 1)] : []));
+  });
+}
+
 /** Surface plan: a = carriageway (255), gutter (215), curb (140), markings, water; b = cobbles, concrete, slabs. BD TOPO axes and widths, OpenStreetMap surfaces. */
-function plans(zone: Zone, T: Terrain, px: number, rel: Surveys) {
+function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) {
   const done = () => {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(T.L * px);
@@ -187,6 +227,13 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys) {
         r * 2,
         "rgb(255,0,255)",
       );
+  for (const l of lawns) line(B.x, l, 3.5, GROUNDS.grass);
+  // Railway land: gravel, whatever the aerial photo shows between the trains.
+  for (const o of zone.osm)
+    if (o.tags.railway === "rail" && o.pts.length > 1) {
+      line(A.x, o.pts, 9, "#000");
+      line(B.x, o.pts, 9, GROUNDS.soil);
+    }
   // Hand-surveyed surfaces; on each side of a retaining wall, the terrain gives way to two clean strips.
   for (const s of rel.surfaces) {
     area(A.x, [s.poly], "#000");
@@ -279,7 +326,25 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys) {
 
 export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: number, rel: Surveys) {
   const { X0, Z0, L, H, l, h, alt } = T;
-  const P = plans(zone, T, px, rel);
+  // Whatever was drawn by hand, dug or flooded is not guessed.
+  const dug = [
+    ...rel.supports.flatMap((s) => s.p),
+    ...zone.water.flat(2).flat(),
+    ...rel.drawn.flat(),
+    ...zone.roads.filter((r) => r.level < 0).flatMap((r) => r.pts),
+  ];
+  const carriageways = network(zone).filter((street) => street.road);
+  const carParks = zone.osm.filter((o) => o.tags.amenity === "parking" && o.pts.length > 3).map((o) => o.pts);
+  const ramps = readRelief(
+    zone,
+    T,
+    (p) => dug.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 4),
+    (p) => {
+      const street = closest(p, carriageways);
+      return street.d < street.r.l / 2 + 9 || carParks.some((c) => inRing(p, c));
+    },
+  );
+  const P = plans(zone, T, px, rel, tramLawns(zone, T, photo));
   const W = P.A.c.width;
   const Ht = P.A.c.height;
   const raw = P.A.x.getImageData(0, 0, W, Ht).data;
@@ -384,7 +449,9 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
       ? A[k] + (A[k + 1] - A[k]) * f + (A[k + l] - A[k]) * g
       : A[k + l + 1] + (A[k + l] - A[k + l + 1]) * (1 - f) + (A[k + 1] - A[k + l + 1]) * (1 - g);
   };
-  const ground = (x: number, zz: number) => (road(x, zz) > THRESHOLD ? tri(altR, x, zz) : tri(altT, x, zz));
+  const sidewalk = (x: number, zz: number) => tri(altT, x, zz);
+  const ground = withRamps(ramps, (x, zz) => (road(x, zz) > THRESHOLD ? tri(altR, x, zz) : sidewalk(x, zz)), sidewalk);
+  const cut = cutCells(ramps, X0, Z0);
 
   const sheet = (A: Float32Array, keep: ((i: number, j: number) => boolean) | null, what: number) => {
     const pos = new Float32Array(l * h * 3);
@@ -396,7 +463,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
         pos.set([X0 + i, A[k], Z0 + j], k * 3);
         uv.set([i / L, j / H], k * 2);
         cr.set([hollow[k], what], k * 2);
-        if (i + 1 < l && j + 1 < h && (!keep || keep(i, j))) ind.push(k, k + l, k + 1, k + 1, k + l, k + l + 1);
+        if (i + 1 < l && j + 1 < h && !cut.has(`${i},${j}`) && (!keep || keep(i, j))) ind.push(k, k + l, k + 1, k + 1, k + l, k + l + 1);
       }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -446,6 +513,32 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
   };
   tiles(sheet(altT, null, 0), "ground");
   tiles(sheet(altR, touches, 1), "ground-carriageway");
+  group.add(drawRamps(ramps, sidewalk));
+  for (const r of ramps) {
+    const { points, triangles } = rampCollar(r, X0, Z0);
+    const geometry = new THREE.BufferGeometry();
+    const position = points.flatMap(([x, zz]) => [x, sidewalk(x, zz), zz]);
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute(
+      "uv",
+      new THREE.Float32BufferAttribute(
+        points.flatMap(([x, zz]) => [(x - X0) / L, (zz - Z0) / H]),
+        2,
+      ),
+    );
+    geometry.setAttribute(
+      "cr",
+      new THREE.Float32BufferAttribute(
+        points.flatMap(() => [0, 2]),
+        2,
+      ),
+    );
+    const up = ([a, b2, c]: number[]) =>
+      (points[b2][0] - points[a][0]) * (points[c][1] - points[a][1]) - (points[b2][1] - points[a][1]) * (points[c][0] - points[a][0]) < 0;
+    geometry.setIndex(triangles.flatMap((t) => (up(t) ? t : [t[0], t[2], t[1]])));
+    geometry.computeVertexNormals();
+    pose(geometry, material, "ground-collar");
+  }
 
   // Ground strips at the foot and top of retaining walls: they reach the wall line, without a stray slope.
   if (rel.supports.length) {
@@ -672,7 +765,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     const j = Math.floor(((zz - Z0) / H) * hV);
     return i < 0 || j < 0 || i >= wV || j >= hV ? 0 : push[j * wV + i] / 255;
   };
-  return { group, ground, road, grass, sidewalk: (x: number, zz: number) => tri(altT, x, zz) };
+  return { group, ground, road, grass, sidewalk, ramps };
 }
 
 const uniGrounds = (s: THREE.WebGLProgramParametersWithUniforms) => {

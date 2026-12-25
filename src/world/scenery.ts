@@ -12,6 +12,7 @@ import { type City, loadCity } from "./city.ts";
 import type { Pose } from "./helpers3d.ts";
 import type { Spot } from "./life/crowd.ts";
 import { type Attitude, loadPeople } from "./life/human.ts";
+import { buildRailway, type Railway, RailwayLand } from "./life/railway.ts";
 import { buildTram, type Tram } from "./life/tram.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "./material-maps.ts";
 import { buildGrass, type Carpet } from "./nature/grass.ts";
@@ -19,6 +20,7 @@ import { type Plantation, plantTrees } from "./nature/trees.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
 import { loadFurniture } from "./street/furniture.ts";
 import { segments } from "./street/low-walls.ts";
+import { inRamp } from "./street/relief.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
 import { platforms } from "./street/tram-stop.ts";
 import { loadSurroundings, type Surroundings } from "./surroundings.ts";
@@ -30,6 +32,7 @@ export interface Scenery {
   surroundings: Surroundings | null;
   street: StreetScenery;
   tram: Tram;
+  railway: Railway;
   wood: Plantation;
   carpet: Carpet;
   horizon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -79,6 +82,9 @@ export async function buildScenery(
     return r;
   };
   const base = zoneFolder(zone.id);
+  // Service tracks of a railway are not streets: nobody drives or walks there.
+  const land = new RailwayLand(zone, zone.frame);
+  zone.roads = zone.roads.filter((r) => r.level !== 0 || land.share(r.pts) < 0.3);
   const rect = rectangle(zone.frame);
   const pendingPlants = readJSON<Plants>(`${base}trees.json`);
   const photo = groundPhoto(new THREE.TextureLoader().load(`${base}ortho.webp`));
@@ -126,8 +132,18 @@ export async function buildScenery(
     if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) applyLighting(o.material);
   });
 
+  const span = surroundings?.bounds ?? rect;
+  const railway = buildRailway(zone, land, groundEverywhere, { x0: span[0], z0: span[1], x1: span[2], z1: span[3] });
+  scene.add(railway.group);
+  walls.addWalls(railway.walls);
+  const offRails = (x: number, z: number) =>
+    !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
+  city.cars = city.cars.filter(([x, z]) => offRails(x, z));
+  plants.trees = plants.trees.filter(([x, , z]) => offRails(x, z));
+  plants.bushes = plants.bushes.filter(([x, , z]) => offRails(x, z));
   realignTrees(plants.trees, city.road, city.ground);
-  plants.trees = plants.trees.filter((t) => !tram.lines.some((l) => l.chainage([t[0], t[2]]).d < 2.3));
+  // A tram needs its clearance: no trunk stands next to a track. The laser measures crowns, and puts their trunk under the middle.
+  plants.trees = plants.trees.filter((t) => !tram.lines.some((l) => l.chainage([t[0], t[2]]).d < 3.7));
   const street = await step(
     buildStreet(zone, city.panels, city.cars, walls, city.ground, tram.lines, plants.trees, lamps.drop, mobile, city.road, city.supports),
   );
@@ -155,6 +171,7 @@ export async function buildScenery(
     surroundings,
     street,
     tram,
+    railway,
     wood,
     carpet,
     horizon,
@@ -183,6 +200,7 @@ function groundOf(city: City, surroundings: Surroundings | null, outside: (x: nu
 function obstaclesOf(zone: Zone, city: City) {
   const walls = new Obstacles(city.panels, zone, city.quays);
   walls.addWalls(segments(city.lowWalls));
+  walls.addWalls(city.rampWalls);
   const { structures } = city;
   if (!structures) return walls;
   walls.addWalls(structures.obstacles);
