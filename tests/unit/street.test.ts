@@ -96,16 +96,14 @@ test("traffic light: a sidewalk found sideways comes first, even if a corner is 
   close(light.z, 15.5, 0.3);
 });
 
-test("traffic light: with no sidewalk within reach, or a building in between, it stays where it is", () => {
+test("traffic light: with no sidewalk within reach, or a building in between, there is none rather than one in the street", () => {
   const tooFar = [-30, 14, -12, 30];
-  const [light] = lightsOn([[-4, 30]], { corners: [tooFar] });
-  close(light.x, USUAL.x);
-  close(light.z, USUAL.z);
+  assert.equal(lightsOn([[-4, 30]], { corners: [tooFar] }).length, 0);
   const facade: [V2, V2] = [
     [-40, 9],
     [40, 9],
   ];
-  close(lightsOn([[-4, 9]], { wall: facade })[0].z, USUAL.z);
+  assert.equal(lightsOn([[-4, 9]], { wall: facade }).length, 0);
 });
 
 test("traffic light: a tree behind the curb does not make it disappear", () => {

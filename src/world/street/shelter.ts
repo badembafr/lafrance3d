@@ -136,8 +136,10 @@ const show = (k: number) => {
 
 export interface Shelter extends Pose {
   name: string;
+  /** On a tram platform rather than at a bus stop. */
+  tram: boolean;
 }
-/** Bus and tram shelters: anthracite frame, glass walls, slatted bench, poster case, real name of the stop. */
+/** Bus shelters: anthracite frame, glass walls, slatted bench, poster case, real name of the stop. */
 export function placeShelters(l: Shelter[], plan: THREE.Material | null) {
   const group = new THREE.Group();
   if (!l.length) return { group, night: (_: number) => {} };

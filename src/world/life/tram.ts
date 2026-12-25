@@ -3,10 +3,11 @@ import type { Zone } from "../../data/zone.ts";
 import { underside } from "../../game/bike.ts";
 import { applyLighting } from "../../rendering/atmosphere.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { d2 } from "../../shared/geometry.ts";
+import { d2, inRing } from "../../shared/geometry.ts";
 import { cylinder, type Pose, parts, repeat } from "../helpers3d.ts";
 import { slabMaterial, trackMaterials } from "../street/ground.ts";
 import { type Line, tramTracks } from "../street/network.ts";
+import { platforms } from "../street/tram-stop.ts";
 import { MODULES, module, tramsetMaterials } from "./tramset.ts";
 
 export interface Tramset {
@@ -124,79 +125,67 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
   const mWhite = applyLighting(new THREE.MeshStandardMaterial({ color: 0xcfccc2, roughness: 0.8 }));
   const mPodo = applyLighting(new THREE.MeshStandardMaterial({ color: 0xb9b4a6, roughness: 0.9 }));
   const studs: Pose[] = [];
-  for (const o of zone.osm)
-    if (o.tags.railway === "platform" && o.pts.length > 3) {
-      const p = o.pts;
-      const c = p.reduce((m, q) => [m[0] + q[0] / p.length, m[1] + q[1] / p.length] as V2, [0, 0] as V2);
-      const h = ground(...c) + 0.05;
-      const top = h + 0.24;
-      const inside = (x: number, zz: number) => {
-        let d = false;
-        for (let i = 0, j = p.length - 1; i < p.length; j = i++)
-          if (p[i][1] > zz !== p[j][1] > zz && x < ((p[j][0] - p[i][0]) * (zz - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) d = !d;
-        return d;
-      };
-      const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, -y))), { depth: 0.24, bevelEnabled: false })
-        .rotateX(-Math.PI / 2)
-        .translate(0, h, 0);
-      const mesh = new THREE.Mesh(geometry, mQuay);
-      mesh.receiveShadow = mesh.castShadow = true;
-      group.add(mesh);
-      for (const line of lines)
-        for (const side of [-1, 1]) {
-          let edge = -1;
-          for (let e = 1.2; e < 3.4 && edge < 0; e += 0.05) {
-            let n = 0;
-            for (let s = 0; s < line.L; s += 2) {
-              const q = line.en(s);
-              if (inside(q.x - Math.sin(q.heading) * e * side, q.z + Math.cos(q.heading) * e * side)) n++;
-            }
-            if (n > 5) edge = e;
+  for (const { pts: p, top } of platforms(zone, ground)) {
+    const inside = (x: number, zz: number) => inRing([x, zz], p);
+    const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, -y))), { depth: 0.24, bevelEnabled: false })
+      .rotateX(-Math.PI / 2)
+      .translate(0, top - 0.24, 0);
+    const mesh = new THREE.Mesh(geometry, mQuay);
+    mesh.receiveShadow = mesh.castShadow = true;
+    group.add(mesh);
+    for (const line of lines)
+      for (const side of [-1, 1]) {
+        let edge = -1;
+        for (let e = 1.2; e < 3.4 && edge < 0; e += 0.05) {
+          let n = 0;
+          for (let s = 0; s < line.L; s += 2) {
+            const q = line.en(s);
+            if (inside(q.x - Math.sin(q.heading) * e * side, q.z + Math.cos(q.heading) * e * side)) n++;
           }
-          if (edge < 0) continue;
-          {
-            let k = 0;
-            for (let s = 3; s < line.L - 3; s += 1) {
-              const q = line.en(s);
-              const e = (edge + 1.15 + 0.5 * Math.abs(Math.sin(s * 3.7))) * side;
-              const x = q.x - Math.sin(q.heading) * e;
-              const zz = q.z + Math.cos(q.heading) * e;
-              if (!inside(x, zz)) continue;
-              if (k++ % 5 === 2) waitings.push([x, top, zz, Math.atan2(q.z - zz, q.x - x)]);
-            }
-          } // where people wait for the tram
-          for (const [d, w, mat] of [
-            [0.02, 0.28, mWhite],
-            [0.62, 0.42, mPodo],
-          ] as const) {
-            const pos: number[] = [];
-            for (let s = 0; s + 1 < line.L; s += 1) {
-              const a = line.en(s);
-              const b = line.en(s + 1);
-              const pt = (q: typeof a, e: number) => [q.x - Math.sin(q.heading) * e * side, top + 0.008, q.z + Math.cos(q.heading) * e * side];
-              const P = [pt(a, edge + d), pt(a, edge + d + w), pt(b, edge + d + w), pt(b, edge + d)];
-              if (!P.every((q) => inside(q[0], q[2]))) continue;
-              pos.push(
-                ...(side > 0 ? [...P[0], ...P[2], ...P[1], ...P[0], ...P[3], ...P[2]] : [...P[0], ...P[1], ...P[2], ...P[0], ...P[2], ...P[3]]),
-              );
-              if (d > 0.5)
-                for (let u = 0; u < 16; u++)
-                  for (let v = 0; v < 6; v++) {
-                    const q = line.en(s + (u + 0.5) / 16);
-                    const e = edge + d + ((v + 0.5) / 6) * w;
-                    studs.push({ x: q.x - Math.sin(q.heading) * e * side, y: top + 0.008, z: q.z + Math.cos(q.heading) * e * side });
-                  }
-            }
-            if (!pos.length) continue;
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-            geometry.computeVertexNormals();
-            const mesh = new THREE.Mesh(geometry, mat);
-            mesh.receiveShadow = true;
-            group.add(mesh);
-          }
+          if (n > 5) edge = e;
         }
-    }
+        if (edge < 0) continue;
+        {
+          let k = 0;
+          for (let s = 3; s < line.L - 3; s += 1) {
+            const q = line.en(s);
+            const e = (edge + 1.15 + 0.5 * Math.abs(Math.sin(s * 3.7))) * side;
+            const x = q.x - Math.sin(q.heading) * e;
+            const zz = q.z + Math.cos(q.heading) * e;
+            if (!inside(x, zz)) continue;
+            if (k++ % 5 === 2) waitings.push([x, top, zz, Math.atan2(q.z - zz, q.x - x)]);
+          }
+        } // where people wait for the tram
+        for (const [d, w, mat] of [
+          [0.02, 0.28, mWhite],
+          [0.62, 0.42, mPodo],
+        ] as const) {
+          const pos: number[] = [];
+          for (let s = 0; s + 1 < line.L; s += 1) {
+            const a = line.en(s);
+            const b = line.en(s + 1);
+            const pt = (q: typeof a, e: number) => [q.x - Math.sin(q.heading) * e * side, top + 0.008, q.z + Math.cos(q.heading) * e * side];
+            const P = [pt(a, edge + d), pt(a, edge + d + w), pt(b, edge + d + w), pt(b, edge + d)];
+            if (!P.every((q) => inside(q[0], q[2]))) continue;
+            pos.push(...(side > 0 ? [...P[0], ...P[2], ...P[1], ...P[0], ...P[3], ...P[2]] : [...P[0], ...P[1], ...P[2], ...P[0], ...P[2], ...P[3]]));
+            if (d > 0.5)
+              for (let u = 0; u < 16; u++)
+                for (let v = 0; v < 6; v++) {
+                  const q = line.en(s + (u + 0.5) / 16);
+                  const e = edge + d + ((v + 0.5) / 6) * w;
+                  studs.push({ x: q.x - Math.sin(q.heading) * e * side, y: top + 0.008, z: q.z + Math.cos(q.heading) * e * side });
+                }
+          }
+          if (!pos.length) continue;
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+          geometry.computeVertexNormals();
+          const mesh = new THREE.Mesh(geometry, mat);
+          mesh.receiveShadow = true;
+          group.add(mesh);
+        }
+      }
+  }
   if (studs.length) group.add(repeat(new THREE.CylinderGeometry(0.01, 0.016, 0.006, 4, 1, true).translate(0, 0.003, 0), mPodo, studs, false));
 
   // Trams

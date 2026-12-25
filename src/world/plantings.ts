@@ -1,4 +1,5 @@
 import type { V2 } from "../shared/coordinates.ts";
+import { inRing } from "../shared/geometry.ts";
 import type { Line } from "./street/network.ts";
 
 /** trees.json file: [x, ground, z, height, radius, ...] per tree and [x, ground, z, height, ...] per bush. */
@@ -58,12 +59,21 @@ function standoff([x, z]: V2, radius: number, road: Road, threshold: number) {
 }
 
 /** Discards what the LiDAR saw but a survey, a shelter or the tram occupies; a hedge stops at the curb. */
-export function sortBushes(bushes: number[][], isFree: (x: number, z: number) => boolean, shelters: V2[], trams: Line[], road: Road) {
+export function sortBushes(
+  bushes: number[][],
+  isFree: (x: number, z: number) => boolean,
+  shelters: V2[],
+  trams: Line[],
+  road: Road,
+  /** Tram platforms: nothing grows there. */
+  platforms: V2[][],
+) {
   return bushes
     .filter(
       ([x, , z], i) =>
         (bushes[i].length > 4 || isFree(x, z)) &&
         !shelters.some((a) => Math.hypot(a[0] - x, a[1] - z) < 3) &&
+        !platforms.some((p) => inRing([x, z], p)) &&
         !trams.some((l) => l.chainage([x, z]).d < 2.4),
     )
     .flatMap((b) => {
