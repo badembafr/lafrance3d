@@ -128,6 +128,7 @@ export class SettingsPanel {
   private advice(r: Settings) {
     const chosen = presetOf(r);
     if (!chosen) return "Réglages personnalisés.";
+    if (chosen === "performance") return "Très beau, et le plus d'images par seconde possible.";
     if (chosen === recommended(this.mobile)) return "Conseillé pour ton appareil.";
     const order = PRESETS.map(([name]) => name);
     const heavier = order.indexOf(chosen) > order.indexOf(recommended(this.mobile));

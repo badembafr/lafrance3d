@@ -49,10 +49,12 @@ function loadSky(timeOfDay: TimeOfDay, zone: string, lite: boolean) {
   return load;
 }
 
-/** Sun shadows: the near zone follows each frame, the far zone is redrawn one frame out of three. */
+/** Sun shadows: the near zone follows each frame, the far zone is redrawn from time to time. */
 class CascadedShadows extends SunLightShadow {
   /** Photo mode: every zone redrawn at each exposure. */
   whole = false;
+  /** The far zone is redrawn once every so many frames. */
+  pace = 3;
   private n = 0;
   private hop = false;
   private requested = false;
@@ -65,7 +67,7 @@ class CascadedShadows extends SunLightShadow {
     cam.getWorldDirection(d);
     const f = (this.camera as THREE.OrthographicCamera).far;
     const jump = f !== this.range || !this.map || this.here.distanceTo(cam.position) > 4 || d.dot(this.toward) < 0.97;
-    this.hop = !this.whole && !jump && this.n % 3 !== 0;
+    this.hop = !this.whole && !jump && this.n % this.pace !== 0;
     this.n = jump ? 1 : this.n + 1;
     this.requested = this.autoUpdate;
     if (!this.hop) {

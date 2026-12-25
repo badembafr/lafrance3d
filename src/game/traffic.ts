@@ -7,7 +7,7 @@ import { type Shape, TINTS, type TrafficCar, trafficCar } from "../world/life/ca
 import type { Tramset } from "../world/life/tram.ts";
 import type { Light } from "../world/street/street.ts";
 import { Bike, shadow, underside } from "./bike.ts";
-import { Itinerary, type Position } from "./itinerary.ts";
+import { Itinerary } from "./itinerary.ts";
 import type { Obstacles } from "./obstacles.ts";
 import type { Circle } from "./riding.ts";
 import { lean, SEEDS } from "./state.ts";
@@ -69,6 +69,9 @@ export interface RidingCyclist {
   d: number;
   v: number;
   steering: number;
+  side: number;
+  aim: number;
+  stuck: number;
 }
 /** Everything vehicles need to drive without hitting anything. */
 export interface Street {
@@ -84,15 +87,6 @@ export interface Street {
   player: () => Box;
   /** 0 on the sidewalk, 1 on the carriageway. */
   road: (x: number, z: number) => number;
-}
-
-/** Position of a point seen from a vehicle: ahead and to the side, in meters. */
-function seenFrom(p: Position, x: number, z: number) {
-  const dx = x - p.x;
-  const dz = z - p.z;
-  const c = Math.cos(p.heading);
-  const s = Math.sin(p.heading);
-  return { ahead: dx * c + dz * s, side: Math.abs(-dx * s + dz * c) };
 }
 
 /** Cars and bikes moving in the real streets, each on its own itinerary. */
@@ -134,7 +128,7 @@ export class Traffic {
       const underBike = shadow(2.1, 0.75, 0.55);
       bike.group.rotation.order = "YZX";
       scene.add(bike.group, underBike);
-      this.cyclists.push({ itinerary, bike, shadow: underBike, d: 12 + i * 40, v: 4, steering: 0 });
+      this.cyclists.push({ itinerary, bike, shadow: underBike, d: 12 + i * 40, v: 4, steering: 0, side: 0, aim: 0, stuck: 0 });
     });
   }
 
@@ -156,7 +150,7 @@ export class Traffic {
     for (const t of this.street.tramsets()) for (const m of t.modules) if (m.visible) yield { ...tramBox(m), v: t.v };
   }
 
-  advance(dt: number, time: number, player: V2, camera: THREE.Camera) {
+  advance(dt: number, time: number, camera: THREE.Camera) {
     const { others, street } = this;
     others.length = 0;
     others.push(street.player());
@@ -165,7 +159,7 @@ export class Traffic {
     for (const c of this.cyclists)
       others.push({ x: c.bike.group.position.x, z: c.bike.group.position.z, heading: -c.bike.group.rotation.y, half: 0.95, wide: 0.35 });
     for (const v of this.cars) this.rollOn(v, dt, time, camera);
-    for (const c of this.cyclists) this.pedal(c, dt, player, camera.position);
+    for (const c of this.cyclists) this.pedal(c, dt, camera.position);
   }
 
   /** A vehicle right against the lens would block the view: it fades out. */
@@ -322,23 +316,41 @@ export class Traffic {
     return true;
   }
 
-  private pedal(c: RidingCyclist, dt: number, player: V2, camera: THREE.Vector3) {
-    const p = c.itinerary.en(c.d);
-    const occupied = (x: number, z: number, until: number, wide: number) => {
-      const { ahead, side } = seenFrom(p, x, z);
-      return ahead > 0.4 && ahead < until && side < wide;
+  private pedal(c: RidingCyclist, dt: number, camera: THREE.Vector3) {
+    const { itinerary } = c;
+    const at = (d: number, side: number): Box => {
+      const q = itinerary.en(d);
+      return { x: q.x - Math.sin(q.heading) * side, z: q.z + Math.cos(q.heading) * side, heading: q.heading, half: 0.95, wide: 0.36 };
     };
-    let isFree = !occupied(player[0], player[1], 4.5, 0.9);
-    for (const [x, z, r] of this.circles()) {
-      if (Math.hypot(x - p.x, z - p.z) > 1 && occupied(x, z, 6, r + 0.3)) isFree = false;
+    const here = at(c.d, c.side);
+    const list = [...this.others, ...this.boxes.values()].filter(
+      (o) => Math.abs(o.x - here.x) < 14 && Math.abs(o.z - here.z) < 14 && !touch(here, o),
+    );
+    /** Free distance ahead while drifting toward `aim`. */
+    const room = (aim: number) => {
+      for (let k = 0.7; k < 7; k += 0.7)
+        if (list.some((o) => touch(at(c.d + k, c.side + clamp(aim - c.side, -0.4 * k, 0.4 * k)), o, 0.15))) return k - 0.7;
+      return 7;
+    };
+    const free = room(c.aim);
+    c.stuck = free < 1.6 ? c.stuck + dt : 0;
+    if (c.aim !== 0 && room(0) >= 7) c.aim = 0;
+    else if (c.stuck > 1) {
+      // A bike slips past what is stopped, on the side where there is room.
+      const { walls } = this.street;
+      const passes = (side: number) => room(side) >= 7 && [2, 4, 6].every((k) => !walls.pushOut(at(c.d + k, side), 0.4).hit);
+      c.aim = [-1, 1, -1.7, 1.7, -2.4, 2.4].find(passes) ?? c.aim;
     }
-    for (const q of this.street.pedestrians()) if (occupied(q.x, q.z, 4, 0.8)) isFree = false;
-
-    const aim = isFree ? clamp(5 - Math.abs(wrapAngle(c.itinerary.en(c.d + 4).heading - p.heading)) * 3, 2.2, 5) : 0;
-    c.v += (aim - c.v) * Math.min(1, dt * (aim ? 1.2 : 3.5));
-    c.d += c.v * dt;
-    if (c.d > c.itinerary.length - 8) c.d = 3;
-    const steering = clamp(wrapAngle(c.itinerary.en(c.d + 1.4).heading - p.heading) * 0.7, -0.5, 0.5);
+    const bend = Math.abs(wrapAngle(itinerary.en(c.d + 4).heading - here.heading));
+    const aim = free < 7 ? Math.min(5, stopping(free - 0.8)) : clamp(5 - bend * 3, 2.2, 5);
+    c.v += clamp(aim - c.v, -6 * dt, 1.4 * dt);
+    if (c.v < 0.05) c.v = 0;
+    const step = c.v * dt;
+    c.d += step;
+    c.side += clamp(c.aim - c.side, -0.4 * step, 0.4 * step);
+    if (c.d > itinerary.length - 8) c.d = 3;
+    const p = at(c.d, c.side);
+    const steering = clamp(wrapAngle(itinerary.en(c.d + 1.4).heading - p.heading) * 0.7 + (c.aim - c.side) * 0.15, -0.5, 0.5);
     c.steering += (steering - c.steering) * Math.min(1, dt * 5);
 
     const { ground } = this.street;

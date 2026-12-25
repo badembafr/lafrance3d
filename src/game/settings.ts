@@ -44,6 +44,11 @@ export interface Settings {
   reflections: boolean;
   /** Motion blur. */
   blur: boolean;
+  /**
+   * Fluidity above all: fewer pixels are computed, then rebuilt at full sharpness from the previous images,
+   * and what the eye does not follow (distant shadows, reflections, light in the air) is drawn less often.
+   */
+  boost: boolean;
   /** Shows the frames per second. */
   counter: boolean;
   /** From 0 to 1. */
@@ -60,15 +65,18 @@ const effects = (quality: Quality) => {
   return { contact: yes, reflections: yes, blur: yes };
 };
 type Image = Omit<Settings, "counter" | "volume" | "look" | "motor">;
-export type Preset = "low" | "medium" | "high" | "ultra";
+export type Preset = "low" | "performance" | "medium" | "high" | "ultra";
 export const PRESETS: [Preset, string][] = [
   ["low", "Bas"],
+  ["performance", "Performance"],
   ["medium", "Moyen"],
   ["high", "Élevé"],
   ["ultra", "Ultra"],
 ];
 /** Ready-made image settings, from the lightest to the most beautiful. All but the last one let the machine adjust the sharpness to stay smooth. */
 export function preset(name: Preset): Image {
+  if (name === "performance")
+    return { quality: "medium", fineness: null, ips: "120", textures: "fines", contact: true, reflections: true, blur: false, boost: true };
   const quality = name === "ultra" ? "high" : name;
   return {
     quality,
@@ -76,6 +84,7 @@ export function preset(name: Preset): Image {
     ips: name === "ultra" ? "0" : "60",
     textures: name === "low" ? "lite" : "fines",
     ...effects(quality),
+    boost: false,
   };
 }
 export const defaultSettings = (mobile: boolean): Settings => ({
@@ -89,7 +98,7 @@ export const defaultSettings = (mobile: boolean): Settings => ({
 export const presetOf = (r: Settings) =>
   PRESETS.find(([name]) => Object.entries(preset(name)).every(([k, v]) => r[k as keyof Settings] === v))?.[0] ?? null;
 /** Choosing a quality resets the effects and fineness that go with it. */
-export const withQuality = (r: Settings, quality: Quality): Settings => ({ ...r, quality, fineness: null, ...effects(quality) });
+export const withQuality = (r: Settings, quality: Quality): Settings => ({ ...r, quality, fineness: null, ...effects(quality), boost: false });
 
 /** Reads the saved settings back; any damaged or unknown value is replaced by the default one. */
 export function readSettings(mobile: boolean): Settings {
@@ -113,6 +122,7 @@ export function readSettings(mobile: boolean): Settings {
     contact: yes(keep.contact, usual.contact),
     reflections: yes(keep.reflections, usual.reflections),
     blur: yes(keep.blur, usual.blur),
+    boost: yes(keep.boost, departure.boost),
     counter: yes(keep.counter, departure.counter),
     volume: num(keep.volume, 0, 1, departure.volume),
     look: num(keep.look, LOOK.min, LOOK.max, departure.look),

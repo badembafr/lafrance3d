@@ -676,6 +676,7 @@ export class Session {
     if (motor !== this.car.motor && this.mode === "car" && this.sounds.active) this.sounds.startMotor(motor);
     this.car.motor = motor;
     this.resolution.configure(settings);
+    this.atmosphere.shadows.pace = settings.boost ? 6 : 3;
     this.sounds.setVolume(settings.volume);
     this.dashboard.placeVolume(settings.volume);
     this.controls.sensitivity = settings.look;
@@ -767,7 +768,7 @@ export class Session {
     if (mode === "foot") this.encounters.advance(p);
     this.view.riding = aboard;
     this.scenery.railway.advance(dt);
-    this.traffic.advance(dt, this.time, [x, z], this.camera);
+    this.traffic.advance(dt, this.time, this.camera);
     const { target } = this.view.orbit;
     this.crowd.animate(dt, mode === "flyover" ? [target.x, target.z] : [x, z], [x, z], this.camera.position, this.frustum);
     this.traffic.display(this.camera.position, mode === "flyover" || this.view.seat !== null);
@@ -840,7 +841,9 @@ export class Session {
     this.image.render(atmosphere.air, this.lastStep);
 
     if (!this.probe || !this.settings.reflections) return;
-    const phase = this.studio.active ? 0 : ++this.turn & 1;
+    this.turn++;
+    if (this.settings.boost && this.turn % 3) return;
+    const phase = this.studio.active ? 0 : Math.floor(this.turn / (this.settings.boost ? 3 : 1)) & 1;
     this.probe.render(this.renderer, this.scene, position, this.outOfReflections, phase, this.scenery.ground(position.x, position.z));
   }
 

@@ -626,7 +626,9 @@ export interface Level {
   occ: boolean;
   taa: boolean;
   msaa: number;
-  effects?: boolean /** Motion blur; on unless refused. */;
+  effects?: boolean;
+  /** Leaves out the light in the air, which costs much and shows little. */
+  quick?: boolean /** Motion blur; on unless refused. */;
   blur?: boolean;
 }
 /** Moving object: its box (center and half-sizes, in its frame) serves to find its pixels and their speed. */
@@ -939,7 +941,7 @@ export class ImagePipeline {
       this.oc.reverse();
       this.VPo.copy(matrix);
     }
-    const vol = shadow && !!N.effects && a.veil > 0;
+    const vol = shadow && !!N.effects && !N.quick && a.veil > 0;
     if (vol)
       this.pL.goTo(renderer, this.vo, {
         ...view,

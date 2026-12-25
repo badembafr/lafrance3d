@@ -5,6 +5,10 @@ import type { ImagePipeline } from "./image-pipeline.ts";
 /** Frames counted before judging smoothness. */
 const BATCH = 45;
 const MIN_FINENESS = 0.7;
+/** In performance mode, half the pixels on each side are enough: the previous images give back the rest. */
+const BOOSTED = { start: 0.77, min: 0.5 };
+/** A drop in sharpness that gains less than this share of frames is useless: something else holds the machine, often the screen itself. */
+const WORTH = 1.05;
 /** Half-resolution passes line up when the sides are multiples of four. */
 const multipleOf4 = (v: number) => Math.max(8, 4 * Math.round(v / 4));
 
@@ -16,6 +20,9 @@ export class Resolution {
   private calm = 0;
   private images = 0;
   private duration = 0;
+  /** Frames per second before the last drop, and sharpness to go back to if it was useless. */
+  private before: { ips: number; fineness: number } | null = null;
+  private settled = false;
 
   constructor(
     private readonly frame: HTMLElement,
@@ -34,8 +41,10 @@ export class Resolution {
     this.fineness = settings.fineness ?? this.full();
     const { contact: occ, blur } = settings;
     const simple = settings.quality === "low";
-    this.image.level = simple ? { occ, taa: false, msaa: 4 } : { occ, taa: true, msaa: 0, effects: true, blur };
+    this.image.level = simple ? { occ, taa: false, msaa: 4 } : { occ, taa: true, msaa: 0, effects: true, blur, quick: settings.boost };
     this.drops = this.calm = 0;
+    this.before = null;
+    this.settled = false;
     this.forget();
     this.fit();
   }
@@ -51,7 +60,7 @@ export class Resolution {
     const h = this.frame.clientHeight;
     if (!l || !h) return;
     const { fineness, image, renderer } = this;
-    const shown = Math.max(fineness, Math.min(devicePixelRatio, this.settings.quality === "high" ? 2 : 1.6));
+    const shown = Math.max(fineness, Math.min(devicePixelRatio, this.settings.quality === "high" || this.settings.boost ? 2 : 1.6));
     const output = image.level.taa && shown / fineness > 1.02 ? shown : fineness;
     const [L, H] = [multipleOf4(l * output), multipleOf4(h * output)];
     renderer.setPixelRatio(1);
@@ -68,6 +77,7 @@ export class Resolution {
     this.forget();
     this.onMeasure();
     if (this.settings.fineness !== null) return; // the player has chosen
+    if (this.settings.boost) return this.race();
     const aimed = Math.min(60, Number(this.settings.ips) || 60);
     if (this.ips < aimed * 0.9 && this.fineness > MIN_FINENESS) {
       this.fineness = Math.max(MIN_FINENESS, this.fineness * (this.ips < aimed / 2 ? 0.75 : 0.88));
@@ -78,6 +88,24 @@ export class Resolution {
       this.calm = 0;
       this.fit();
     }
+  }
+
+  /** Performance mode: trades sharpness for frames as long as it brings some, up to what the screen can show. */
+  private race() {
+    const { before, ips } = this;
+    if (before && ips < before.ips * WORTH) {
+      this.fineness = before.fineness;
+      this.settled = true;
+      this.before = null;
+      return this.fit();
+    }
+    this.before = null;
+    const wanted = Number(this.settings.ips) || 120;
+    // Once settled, only a real slowdown starts the search again.
+    if (ips >= (this.settled ? 50 : wanted * 0.92) || this.fineness <= BOOSTED.min) return;
+    this.before = { ips, fineness: this.fineness };
+    this.fineness = Math.max(BOOSTED.min, this.fineness * 0.86);
+    this.fit();
   }
 
   /** Minimum duration of a frame, in milliseconds, from the chosen limit. */
@@ -97,7 +125,8 @@ export class Resolution {
   }
 
   private full() {
-    const { quality } = this.settings;
+    const { quality, boost } = this.settings;
+    if (boost) return BOOSTED.start * Math.min(devicePixelRatio, 1.5);
     const max = quality === "low" ? (this.mobile ? 1.5 : 1) : quality === "medium" ? 1.15 : 1.6;
     return Math.min(devicePixelRatio, max);
   }
