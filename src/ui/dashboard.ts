@@ -64,7 +64,7 @@ const HINTS: Record<Mode, { keys: [string, string][]; finger: string }> = {
     keys: [
       ["ZQSD", "marcher"],
       ["Maj", "courir"],
-      ["E", "remonter à vélo"],
+      ["E", "vélo, tram, parler"],
       ["U", "masquer"],
     ],
     finger: "Pouce gauche pour marcher, pouce droit pour regarder.",
@@ -96,6 +96,7 @@ export class Dashboard {
   private readonly street = el("strong");
   private readonly locator: HTMLElement;
   private readonly banner = el("p", { class: "place" });
+  private readonly speech = el("p", { class: "speech glass", role: "status", hidden: true });
   private readonly help = el("p", { class: "help" });
   private noticeUntil = 0;
   private place = "";
@@ -174,6 +175,7 @@ export class Dashboard {
       this.stick,
       el("div", { class: "thumbs", hidden: true }, ...Object.values(this.thumbs)),
       el("div", { class: "prompts" }, onClick(this.contextButton, actions.spot), onClick(this.viewButton, actions.view)),
+      this.speech,
       this.help,
       el("details", { class: "credits" }, el("summary", {}, `${digest(zone)} `, el("u", {}, "Crédits")), el("p", {}, credits(zone))),
     );
@@ -287,6 +289,12 @@ export class Dashboard {
     this.place = text;
     this.banner.textContent = text;
     this.banner.classList.add("seen");
+  }
+
+  /** What someone met in the street says; an empty string closes the bubble. */
+  speak(words: string) {
+    this.speech.hidden = !words;
+    this.speech.textContent = words;
   }
 
   /** Place being passed, or an empty string. */

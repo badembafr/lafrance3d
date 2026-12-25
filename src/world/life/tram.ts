@@ -202,7 +202,7 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
     const halts = zone.osm
       .filter((o) => o.tags.railway === "tram_stop")
       .map((o) => line.chainage(o.pts[0]))
-      .filter((a) => a.d < 4)
+      .filter((a) => a.d < 1.6) // the stop of the other direction is on the other track
       .map((a) => Math.min(line.L - 2, a.s + 16));
     return { modules, l: line, s: k ? 40 : line.L * 0.45, v: 8, halts, waiting: 0, done: -1 };
   });

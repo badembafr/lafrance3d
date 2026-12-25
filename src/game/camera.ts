@@ -48,6 +48,8 @@ const NEAR = { outside: 0.25, inside: 0.1 };
 /** Shoulder camera in the street, aerial view handled like a map, and the flight between the two. */
 export class GameCamera {
   readonly orbit: MapControls;
+  /** Passenger of the tram: the view steps back to show it whole. */
+  riding = false;
   /** Direction of the look on foot, independent of the body. */
   yaw = 0;
   /** Driver's eye when the player looks from inside the car. */
@@ -330,11 +332,12 @@ export class GameCamera {
       look.dx = wrapAngle(look.dx) * Math.exp(-dt * 2.4);
       look.dy *= Math.exp(-dt * 2);
     }
+    if (this.riding) c = { ...c, standoff: 11, height: 4.6, aimH: 1.7, advance: 0, shoulder: 0 };
     if (mode === "tour" && time - lastLook > 4) c = this.tourShot(c, Math.floor((time - tourStart) / 9) % 5);
 
     const obstructed = (angle: number, standoff: number) =>
       this.hinders(player.x + Math.cos(angle) * standoff, player.y + c.height, player.z + Math.sin(angle) * standoff);
-    if (mode !== "car" && obstructed(back + c.aside, c.standoff)) {
+    if (mode !== "car" && !this.riding && obstructed(back + c.aside, c.standoff)) {
       const wayout = RESCUE.find(([gap, standoff]) => !obstructed(back + gap, standoff));
       if (wayout) c = { ...c, aside: wayout[0], standoff: wayout[1], height: wayout[1] > 2.9 ? 1.95 : 1.65, advance: 1.8, shoulder: 0 };
     }

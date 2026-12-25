@@ -308,6 +308,20 @@
   align-items: center;
   gap: 7px;
 }
+.speech {
+  position: absolute;
+  left: 50%;
+  bottom: 148px;
+  width: max-content;
+  max-width: min(84%, 420px);
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: 18px;
+  font-size: 17px;
+  line-height: 1.4;
+  text-align: center;
+  transform: translateX(-50%);
+}
 .help.gone {
   opacity: 0;
 }

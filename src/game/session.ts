@@ -31,6 +31,8 @@ import { Bike, shadow } from "./bike.ts";
 import { GameCamera } from "./camera.ts";
 import { driver, newDriver } from "./car-driving.ts";
 import { Controls } from "./controls.ts";
+import { conversation } from "./dialogue.ts";
+import { Encounters } from "./encounters.ts";
 import { Itinerary } from "./itinerary.ts";
 import { NightLights } from "./night-lights.ts";
 import { Places } from "./places.ts";
@@ -58,6 +60,8 @@ const COMPILED = 0.72;
 const FIRST_DRAWINGS = 24;
 /** Size of the image while nobody sees it, in pixels. */
 const TINY = [64, 64] as const;
+/** Where nobody is in the way. */
+const NOWHERE: V2 = [1e6, 1e6];
 const HORIZON = { day: 0x8b877c, night: 0x1d1b20 };
 
 const next = <T>(list: [T, string][], v: T) => list[(list.findIndex(([x]) => x === v) + 1) % list.length][0];
@@ -153,6 +157,7 @@ export class Session {
   readonly circuit: Itinerary;
   readonly traffic: Traffic;
   readonly crowd: Crowd;
+  readonly encounters: Encounters;
   readonly image: ImagePipeline;
   readonly probe: Probe | null;
   readonly studio: PhotoMode;
@@ -233,6 +238,9 @@ export class Session {
       bodies: () => this.bodies(),
       vehicles: () => this.traffic.vehicles(),
     });
+    this.encounters = new Encounters(this.crowd, tram, dashboard, (seed) =>
+      conversation(seed, { street: this.places.street([this.walker.x, this.walker.z]), time: atmosphere.timeOfDay, tram: tram.tramsets.length > 0 }),
+    );
     this.image = new ImagePipeline(renderer, scene, this.camera);
     this.probe = mobile ? null : new Probe(256);
     const backdrop = { zone, trams: tram.lines, around: scenery.surroundings };
@@ -421,6 +429,7 @@ export class Session {
       this.tourStart = this.time;
     }
     if (mode === "flyover") this.controls.free();
+    if (mode !== "foot") this.encounters.stop();
     this.view.change(front, mode, front === "foot" ? p : mode === "car" ? this.driver : c, animate);
     this.mode = mode;
     this.bike.mount(mode !== "foot");
@@ -483,6 +492,9 @@ export class Session {
   }
 
   private getOnOrOff() {
+    const offer = this.offer();
+    if (offer) return offer.act();
+    if (this.encounters.aboard) return this.dashboard.announce("Attends l'arrêt pour descendre");
     if (this.station()) return this.useStation();
     const { driver: at, walker: p } = this;
     const near = this.car.group.visible && Math.hypot(at.x - p.x, at.z - p.z) < 3.2;
@@ -547,8 +559,20 @@ export class Session {
 
   /** The bottom button is for the bike station, or for switching cars. */
   bottomButton() {
-    if (this.mode === "car") void this.switchCar();
+    if (this.mode === "car") return void this.switchCar();
+    const offer = this.offer();
+    if (offer) offer.act();
     else this.useStation();
+  }
+
+  /** What there is to do with the people or the tram next to the player. */
+  private offer() {
+    if (this.mode !== "foot") return null;
+    return this.encounters.offer(this.walker, (at) => {
+      const [x, z] = this.clear(...at);
+      Object.assign(this.walker, { x, z, y: this.scenery.ground(x, z) });
+      this.image.cut();
+    });
   }
 
   /** Returns the bike to the station, or takes another one. */
@@ -731,14 +755,17 @@ export class Session {
     else c.v = 0;
     if (mode === "car") this.rollOn(dt);
     this.marks.animate(mode === "car" ? this.driver : null, dt);
-    if (mode === "foot") walk(p, this.controls.read(), dt, this.terrain, this.view.yaw);
+    const { aboard } = this.encounters;
+    if (mode === "foot" && !aboard) walk(p, this.controls.read(), dt, this.terrain, this.view.yaw);
     fall(c, dt);
     fall(p, dt);
     this.placeBike(dt, pedal);
     if (mode === "foot") this.placePedestrian(dt);
 
     const { x, z } = this.player;
-    tram.advance(dt, [x, z]);
+    tram.advance(dt, aboard ? NOWHERE : [x, z]);
+    if (mode === "foot") this.encounters.advance(p);
+    this.view.riding = aboard;
     this.scenery.railway.advance(dt);
     this.traffic.advance(dt, this.time, [x, z], this.camera);
     const { target } = this.view.orbit;
@@ -752,7 +779,7 @@ export class Session {
   /** Space taken by the player: a car, a bike or someone on foot; nothing from the sky. */
   private footprint(): Box {
     const { x, z, heading } = this.player;
-    if (this.mode === "flyover") return { x: 1e6, z: 1e6, heading, half: 0, wide: 0 };
+    if (this.mode === "flyover" || this.encounters.aboard) return { x: NOWHERE[0], z: NOWHERE[1], heading, half: 0, wide: 0 };
     if (this.mode === "car") return { x, z, heading, half: this.car.dimensions.length / 2, wide: 0.95 };
     return { x, z, heading, half: this.mode === "foot" ? 0.3 : 0.95, wide: 0.35 };
   }
@@ -824,7 +851,9 @@ export class Session {
     const street = this.places.street([x, z]);
     dashboard.rollOn(this.mode === "car" ? this.driver.v : this.cyclist.v, this.mode === "car", street);
     const station = this.station();
+    const offer = this.offer();
     if (this.mode === "car") dashboard.spot("Changer de voiture", "G");
+    else if (offer) dashboard.spot(offer.text, "E");
     else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), "E");
     dashboard.pass(this.places.here([x, z]));
     const tramsets = this.scenery.tram.tramsets.filter((r) => r.modules[2].visible).map((r) => r.modules[2].position);
@@ -899,7 +928,7 @@ export class Session {
 
   private placePedestrian(dt: number) {
     const p = this.walker;
-    p.y += (this.scenery.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
+    if (!this.encounters.aboard) p.y += (this.scenery.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
     this.pedestrian.place(p, dt);
     if (this.pedestrian.stepped() && p.h <= 0 && p.v > 0.4) this.sounds.step(p.v);
     this.pedestrianShadow.position.set(p.x, p.y + 0.03, p.z);
