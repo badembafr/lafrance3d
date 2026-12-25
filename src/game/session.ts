@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { type Zone, zoneFolder } from "../data/zone.ts";
 import { PROJECT } from "../project.ts";
 import { Atmosphere, applyLighting, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
-import { type Mobile as Box, ImagePipeline, Probe } from "../rendering/image-pipeline.ts";
+import { ImagePipeline, type Mobile as Moving, Probe } from "../rendering/image-pipeline.ts";
 import { fineness } from "../rendering/lighting.ts";
 import { Rescue, Resolution } from "../rendering/resolution.ts";
 import { TIMES_OF_DAY } from "../rendering/times-of-day.ts";
+import type { Box } from "../shared/boxes.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { clamp } from "../shared/geometry.ts";
 import { cardReady, painted } from "../shared/pacing.ts";
@@ -33,7 +34,7 @@ import { Controls } from "./controls.ts";
 import { Itinerary } from "./itinerary.ts";
 import { NightLights } from "./night-lights.ts";
 import { Places } from "./places.ts";
-import { fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
+import { type Circle, fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
 import { defaultSettings, keep, readSettings, type Settings, withQuality } from "./settings.ts";
 import { Sounds } from "./sounds.ts";
 import { lean, type Mode, newCyclist, newWalker, SEEDS, WHEELBASE } from "./state.ts";
@@ -218,10 +219,15 @@ export class Session {
         lightColor: street.green,
         tramsets: () => tram.tramsets,
         pedestrians: () => this.crowd.walkers.map((m) => m.human.group.position),
+        player: () => this.footprint(),
+        road: city.road,
       },
       mobile,
     );
-    this.crowd = new Crowd(zone, scene, { walls, road: city.road, ground: city.ground, trams: tram.lines, mobile }, scenery.spots);
+    this.crowd = new Crowd(zone, scene, { walls, road: city.road, ground: city.ground, trams: tram.lines, mobile }, scenery.spots, {
+      bodies: () => this.bodies(),
+      vehicles: () => this.traffic.vehicles(),
+    });
     this.image = new ImagePipeline(renderer, scene, this.camera);
     this.probe = mobile ? null : new Probe(256);
     const backdrop = { zone, trams: tram.lines, around: scenery.surroundings };
@@ -728,13 +734,32 @@ export class Session {
     const { x, z } = this.player;
     tram.advance(dt, [x, z]);
     this.scenery.railway.advance(dt);
-    this.traffic.advance(dt, this.time, [x, z], this.camera.position);
+    this.traffic.advance(dt, this.time, [x, z], this.camera);
     const { target } = this.view.orbit;
     this.crowd.animate(dt, mode === "flyover" ? [target.x, target.z] : [x, z], [x, z], this.camera.position, this.frustum);
     this.traffic.display(this.camera.position, mode === "flyover" || this.view.seat !== null);
     this.view.advance(dt, mode, this.player, this.time, this.tourStart);
     street.animate(this.time, shared.night.value);
     this.atmosphere.animate(this.time, this.camera.position);
+  }
+
+  /** Space taken by the player: a car, a bike or someone on foot; nothing from the sky. */
+  private footprint(): Box {
+    const { x, z, heading } = this.player;
+    if (this.mode === "flyover") return { x: 1e6, z: 1e6, heading, half: 0, wide: 0 };
+    if (this.mode === "car") return { x, z, heading, half: this.car.dimensions.length / 2, wide: 0.95 };
+    return { x, z, heading, half: this.mode === "foot" ? 0.3 : 0.95, wide: 0.35 };
+  }
+
+  /** The player and everything that moves, as pedestrians walk around them. */
+  private *bodies(): Generator<Circle> {
+    const { x, z, heading, half, wide } = this.footprint();
+    const n = Math.max(1, Math.ceil(half / Math.max(0.1, wide)));
+    for (let k = 0; k < n; k++) {
+      const at = n > 1 ? (half - wide) * ((2 * k) / (n - 1) - 1) : 0;
+      yield [x + Math.cos(heading) * at, z + Math.sin(heading) * at, wide];
+    }
+    yield* this.traffic.circles();
   }
 
   private rollOn(dt: number) {
@@ -1000,8 +1025,8 @@ export class Session {
   }
 
   /** Boxes of everything that moves: they give the speed of each pixel, for motion blur. */
-  private movingObjects(): Box[] {
-    const box = (o: THREE.Object3D, L: number, H: number, l: number): Box => ({
+  private movingObjects(): Moving[] {
+    const box = (o: THREE.Object3D, L: number, H: number, l: number): Moving => ({
       o,
       c: new THREE.Vector3(0, H / 2, 0),
       h: new THREE.Vector3(L / 2 + 0.12, H / 2 + 0.12, l / 2 + 0.12),

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { underside } from "../../../game/bike.ts";
 import { shared } from "../../../rendering/atmosphere.ts";
+import { drawing } from "../../helpers3d.ts";
 import { assemble, FAR, NEAR, shadowShell, wheel } from "./assembly.ts";
 import type { CarDesign } from "./design.ts";
 import { ESTATE } from "./estate.ts";
@@ -51,40 +52,67 @@ function modelOf(kind: Kind): Model {
 const positionsOf = ({ dimensions: { front, rear, radius, track } }: CarDesign) =>
   [front, rear].flatMap((x) => [1, -1].map((side) => ({ x, y: radius, z: side * track, side, front: x === front })));
 
+/** Variation on a kind of car: with a few numbers, four designs become a whole street. */
+export interface Shape {
+  kind: Kind;
+  /** Scale of the length, of the height, of the width and of the wheels. */
+  long?: number;
+  tall?: number;
+  wide?: number;
+  wheels?: number;
+  /** Lit sign on the roof, or box of a delivery truck. */
+  extra?: "taxi" | "truck";
+}
 export interface TrafficCar {
   group: THREE.Group;
   design: CarDesign;
+  /** Half its width, in meters. */
+  wide: number;
   roll: (d: number, steer: number, brake: number) => void;
+  /** Farther away, the car is drawn with far fewer triangles. */
+  far: (away: boolean) => void;
 }
+const scaled = ([x, y, z]: [number, number, number], [long, tall, wide]: number[]): [number, number, number] => [x * long, y * tall, z * wide];
+
 /** A moving car: wheels that spin and steer, headlights at night, brake lights when braking. */
-export function trafficCar(kind: Kind, hue: number, lite: boolean): TrafficCar {
+export function trafficCar({ kind, long = 1, tall = 1, wide = 1, wheels: big = 1, extra }: Shape, hue: number, lite: boolean): TrafficCar {
   const { design, near, far, shell } = modelOf(kind);
-  const shapes = lite ? far : near;
   const group = new THREE.Group();
   const lights = { value: new THREE.Vector2() };
   const material = paint(design, { lights, moving: true, simple: lite, dirt: DIRT, driver: 0.13 + ((hue * 0.6180339) % 0.85) });
   material.color.set(hue);
-  const body = new THREE.Mesh(shapes.body, material);
+  const body = new THREE.Mesh(lite ? far.body : near.body, material);
   const shadow = new THREE.Mesh(shell, shadowMaterial);
   body.receiveShadow = shadow.castShadow = true;
   shadow.layers.set(SHADOW_LAYER);
+  for (const part of [body, shadow]) part.scale.set(long, tall, wide);
   group.add(body, shadow);
+  if (extra) group.add(extra === "taxi" ? taxiSign(design.dimensions.height * tall) : cargoBox());
   const rubber = colored(true);
   const wheels = positionsOf(design).map(({ x, y, z, side, front }) => {
     const steered = new THREE.Object3D();
     const face = new THREE.Object3D();
-    const spinning = new THREE.Mesh(shapes.wheel, rubber);
-    steered.position.set(x, y, z);
+    const spinning = new THREE.Mesh(lite ? far.wheel : near.wheel, rubber);
+    steered.position.set(x * long, y * big, z * wide);
+    face.scale.setScalar(big);
     if (side < 0) face.rotation.y = Math.PI;
     group.add(steered.add(face.add(spinning)));
     return { steered, spinning, front, side };
   });
+  const { dimensions: size, lamps } = design;
+  const scale = [long, tall, wide];
   let angle = 0;
+  let away = lite;
   return {
     group,
-    design,
+    wide: (size.track + 0.13) * wide,
+    design: {
+      ...design,
+      dimensions: { ...size, length: size.length * long, height: size.height * tall },
+      lamps: { front: scaled(lamps.front, scale), rear: scaled(lamps.rear, scale) },
+    },
     roll: (d, steer, brake) => {
-      angle += d / design.dimensions.radius;
+      angle += d / (size.radius * big);
       for (const w of wheels) {
         w.spinning.rotation.z = -angle * w.side;
         if (w.front) w.steered.rotation.y = -steer;
@@ -92,7 +120,39 @@ export function trafficCar(kind: Kind, hue: number, lite: boolean): TrafficCar {
       const night = shared.night.value > 0.1;
       lights.value.set(night ? 6 : 0.4, (night ? 2.6 : 0.3) + brake * 5);
     },
+    far: (now) => {
+      if (lite || now === away) return;
+      away = now;
+      const shapes = now ? far : near;
+      body.geometry = shapes.body;
+      for (const w of wheels) w.spinning.geometry = shapes.wheel;
+    },
   };
+}
+
+function taxiSign(height: number) {
+  const sign = drawing(0.42, 0.14, 400, (c, W, H) => {
+    c.fillStyle = "#e9f3ea";
+    c.fillRect(0, 0, W, H);
+    c.fillStyle = "#15522c";
+    c.font = `700 ${H * 0.72}px Arial, sans-serif`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("TAXI", W / 2, H * 0.55);
+  });
+  const material = new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: 0x66a877, emissiveIntensity: 0.5, roughness: 0.4 });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.14).rotateY(Math.PI / 2), material);
+  mesh.position.set(-0.15, height + 0.06, 0);
+  return mesh;
+}
+
+/** White box behind the cabin of a van. */
+function cargoBox() {
+  const material = new THREE.MeshStandardMaterial({ color: 0xe4e5e3, roughness: 0.55, metalness: 0.1 });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(3.7, 2.15, 2.1), material);
+  mesh.position.set(-1.15, 1.85, 0);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
 
 export interface ParkedCar {

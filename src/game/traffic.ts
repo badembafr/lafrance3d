@@ -1,8 +1,9 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { Zone } from "../data/zone.ts";
+import { type Box, touch } from "../shared/boxes.ts";
 import type { Frame, V2 } from "../shared/coordinates.ts";
-import { clamp, wrapAngle } from "../shared/geometry.ts";
-import { type Kind, TINTS, type TrafficCar, trafficCar } from "../world/life/cars/traffic-cars.ts";
+import { clamp, d2, wrapAngle } from "../shared/geometry.ts";
+import { type Shape, TINTS, type TrafficCar, trafficCar } from "../world/life/cars/traffic-cars.ts";
 import type { Tramset } from "../world/life/tram.ts";
 import type { Light } from "../world/street/street.ts";
 import { Bike, shadow, underside } from "./bike.ts";
@@ -11,12 +12,37 @@ import type { Obstacles } from "./obstacles.ts";
 import type { Circle } from "./riding.ts";
 import { lean, SEEDS } from "./state.ts";
 
-const FLEET: Kind[] = ["sedan", "hatchback", "van", "estate", "sedan", "hatchback", "estate"];
+/** What drives by, with its color when it matters: no two of them look the same. */
+const FLEET: (Shape & { tint?: number })[] = [
+  { kind: "sedan" },
+  { kind: "hatchback", long: 0.88, tall: 1.03, wide: 0.95, tint: 0x9db7b0 },
+  { kind: "van", tint: 0xecedea },
+  { kind: "estate", tall: 1.17, wide: 1.05, wheels: 1.1, tint: 0x33373c },
+  { kind: "hatchback" },
+  { kind: "estate", extra: "taxi", tint: 0x16181b },
+  { kind: "van", extra: "truck", tint: 0x2d4a72 },
+  { kind: "hatchback", tall: 1.1, wide: 1.04, wheels: 1.12, tint: 0xb5562c },
+  { kind: "sedan", long: 1.05, tall: 0.98, tint: 0x5a5f65 },
+  { kind: "van", long: 0.86, tall: 0.86, wide: 0.94, wheels: 0.92, tint: 0xd8c25a },
+];
+const FLEET_SIZE = { phone: 5, computer: FLEET.length };
 const CYCLISTS: [string, number][] = [
   ["man2", 0x2d4a78],
   ["woman3", 0x8c2f2a],
 ];
-const VAN_WHITE = 0xecedea;
+/** Cruising speed in town, in m/s, comfortable braking in m/s², and gap kept when stopped, in meters. */
+const CRUISE = 9;
+const BRAKING = 3;
+const GAP = 1.7;
+/** Distance checked along the way, in meters, and between two checks. */
+const SIGHT = 19;
+const CHECK = 1.2;
+/** Seconds behind an obstacle before driving around it, backing up, then leaving for another street out of sight. */
+const PATIENCE = { around: 1.6, back: 7, leave: 11 };
+/** Sideways, in meters: to pass a stopped obstacle, the closest first. */
+const DETOURS = [-1.6, 1.6, -2.4, 2.4, -3.1, 3.1];
+/** Sideways meters per meter driven. */
+const SWERVE = 0.32;
 
 export interface DrivingCar {
   itinerary: Itinerary;
@@ -27,9 +53,12 @@ export interface DrivingCar {
   d: number;
   v: number;
   lights: { s: number; light: Light }[];
-  /** Time spent behind another vehicle, and until when it forces its way. */
-  wait: number;
-  force: number;
+  /** Distance beside the itinerary, to the right, and the one aimed at to pass an obstacle. */
+  side: number;
+  aim: number;
+  /** Time spent unable to drive, and still to spend backing up. */
+  stuck: number;
+  back: number;
 }
 export interface RidingCyclist {
   itinerary: Itinerary;
@@ -49,6 +78,10 @@ export interface Street {
   lightColor: (light: Light, time: number) => 0 | 1 | 2;
   tramsets: () => Tramset[];
   pedestrians: () => Iterable<THREE.Vector3>;
+  /** Space taken by the player, whatever they drive. */
+  player: () => Box;
+  /** 0 on the sidewalk, 1 on the carriageway. */
+  road: (x: number, z: number) => number;
 }
 
 /** Position of a point seen from a vehicle: ahead and to the side, in meters. */
@@ -64,6 +97,9 @@ function seenFrom(p: Position, x: number, z: number) {
 export class Traffic {
   readonly cars: DrivingCar[] = [];
   readonly cyclists: RidingCyclist[] = [];
+  private readonly boxes = new Map<DrivingCar, Box>();
+  private readonly others: Box[] = [];
+  private readonly gaze = new THREE.Vector3();
 
   constructor(
     scene: THREE.Scene,
@@ -72,16 +108,19 @@ export class Traffic {
   ) {
     const { zone, walls } = street;
     const around = (angle: number, part: number): V2 => onEllipse(zone.frame, angle, part);
-    FLEET.slice(0, mobile ? 4 : 7).forEach((kind, i) => {
+    FLEET.slice(0, FLEET_SIZE[mobile ? "phone" : "computer"]).forEach((shape, i) => {
       const options = { seed: SEEDS.cars + i * 31, length: 3000, bike: false, margin: 6, departure: around(i * 2.1, 0.5) };
       const itinerary = new Itinerary(zone, walls, options);
       if (itinerary.length <= 30) return;
-      const tint = kind === "van" ? VAN_WHITE : TINTS[(i * 5 + 3) % TINTS.length];
-      const model = trafficCar(kind, tint, mobile);
+      const model = trafficCar(shape, shape.tint ?? TINTS[(i * 5 + 3) % TINTS.length], mobile);
       const underBody = underside(model.design.dimensions.length, 1.8);
       scene.add(model.group, underBody);
       const lights = lightsOn(itinerary, street.lights);
-      this.cars.push({ itinerary, model, object: model.group, shadow: underBody, d: 10 + i * 9, v: 6, lights, wait: 0, force: 0 });
+      const car = { itinerary, model, object: model.group, shadow: underBody, d: 10, v: 6, lights, side: 0, aim: 0, stuck: 0, back: 0 };
+      this.boxes.set(car, this.boxOf(car, 10, 0));
+      // Nobody starts inside somebody else.
+      for (let d = 10 + i * 9; d < itinerary.length - 12; d += 7) if (this.settle(car, d)) break;
+      this.cars.push(car);
     });
     CYCLISTS.slice(0, mobile ? 1 : 2).forEach(([who, color], i) => {
       const options = { seed: SEEDS.cyclists + i * 57, length: 3600, bike: true, margin: 10, departure: around(1 + i * 3, 0.6) };
@@ -97,16 +136,32 @@ export class Traffic {
 
   /** Space taken by vehicles and trams, as circles. */
   *circles(): Generator<Circle> {
-    for (const { object } of this.cars) for (const k of [-1.2, 0, 1.2]) yield [...along(object, k), 0.95];
+    for (const { object, model } of this.cars) {
+      const end = model.design.dimensions.length / 2 - 0.95;
+      for (const k of [-end, 0, end]) yield [...along(object, k), 0.95];
+    }
     for (const { bike } of this.cyclists) yield [bike.group.position.x, bike.group.position.z, 0.45];
     for (const tramset of this.street.tramsets()) {
       for (const module of tramset.modules) if (module.visible) for (const k of [-2.2, 0, 2.2]) yield [...along(module, k), 1.45];
     }
   }
 
-  advance(dt: number, time: number, player: V2, camera: THREE.Vector3) {
-    for (const v of this.cars) this.rollOn(v, dt, time, player);
-    for (const c of this.cyclists) this.pedal(c, dt, player, camera);
+  /** Cars and trams, with their speed. */
+  *vehicles(): Generator<Box & { v: number }> {
+    for (const [car, box] of this.boxes) yield { ...box, v: car.back > 0 ? 0 : car.v };
+    for (const t of this.street.tramsets()) for (const m of t.modules) if (m.visible) yield { ...tramBox(m), v: t.v };
+  }
+
+  advance(dt: number, time: number, player: V2, camera: THREE.Camera) {
+    const { others, street } = this;
+    others.length = 0;
+    others.push(street.player());
+    for (const q of street.pedestrians()) others.push({ x: q.x, z: q.z, heading: 0, half: 0.35, wide: 0.35 });
+    for (const t of street.tramsets()) for (const m of t.modules) if (m.visible) others.push(tramBox(m));
+    for (const c of this.cyclists)
+      others.push({ x: c.bike.group.position.x, z: c.bike.group.position.z, heading: -c.bike.group.rotation.y, half: 0.95, wide: 0.35 });
+    for (const v of this.cars) this.rollOn(v, dt, time, camera);
+    for (const c of this.cyclists) this.pedal(c, dt, player, camera.position);
   }
 
   /** A vehicle right against the lens would block the view: it fades out. */
@@ -116,47 +171,151 @@ export class Traffic {
     for (const c of this.cyclists) c.bike.group.visible = c.shadow.visible = far(c.bike.group, 2.2);
   }
 
-  private rollOn(v: DrivingCar, dt: number, time: number, player: V2) {
-    const p = v.itinerary.en(v.d);
-    const aim = this.canDrive(v, p, dt, time, player) ? clamp(8 - Math.abs(wrapAngle(v.itinerary.en(v.d + 6).heading - p.heading)) * 6, 2.5, 8) : 0;
-    const front = v.v;
-    v.v += (aim - v.v) * Math.min(1, dt * (aim ? 1 : 4));
-    v.d += v.v * dt;
-    const steering = clamp(wrapAngle(v.itinerary.en(v.d + 2.6).heading - p.heading) * 0.9, -0.55, 0.55);
-    const brake = v.v < front - dt * 0.6 || v.v < 0.3;
-    v.model.roll(v.v * dt, steering, brake ? 1 : 0);
-    if (v.d > v.itinerary.length - 9) v.d = 3;
+  /** Where a car would be at a distance along its itinerary, `side` meters to the right of it. */
+  private boxOf(v: DrivingCar, d: number, side: number): Box {
+    const p = v.itinerary.en(d);
+    return {
+      x: p.x - Math.sin(p.heading) * side,
+      z: p.z + Math.cos(p.heading) * side,
+      heading: p.heading,
+      half: v.model.design.dimensions.length / 2,
+      wide: v.model.wide,
+    };
+  }
 
+  /** What a car must not touch, among what is close enough. */
+  private around(v: DrivingCar, reach: number) {
+    const here = this.boxes.get(v)!;
+    const near = (o: Box) => Math.abs(o.x - here.x) < reach + 8 && Math.abs(o.z - here.z) < reach + 8;
+    const list = this.others.filter(near);
+    for (const [o, box] of this.boxes) if (o !== v && near(box)) list.push(box);
+    return list;
+  }
+
+  /** Free distance ahead, in meters, while moving sideways toward `aim`. */
+  private room(v: DrivingCar, aim: number, list: Box[], sight = SIGHT) {
+    // What already touches the car will not be avoided by standing still.
+    const here = this.boxOf(v, v.d, v.side);
+    const rest = list.filter((o) => !touch(here, o));
+    for (let k = CHECK; k < sight; k += CHECK) {
+      const box = this.boxOf(v, v.d + k, v.side + clamp(aim - v.side, -SWERVE * k, SWERVE * k));
+      if (rest.some((o) => touch(box, o, 0.25))) return k - CHECK;
+    }
+    return sight;
+  }
+
+  /** Cars coming from the right go first: where they are about to be is already taken. */
+  private priorities(v: DrivingCar): Box[] {
+    const here = this.boxes.get(v)!;
+    const [c, s] = [Math.cos(here.heading), Math.sin(here.heading)];
+    const list: Box[] = [];
+    for (const [o, box] of this.boxes) {
+      if (o === v || o.v < 1 || d2([box.x, box.z], [here.x, here.z]) > 26) continue;
+      const turn = Math.abs(wrapAngle(box.heading - here.heading));
+      const onRight = (box.z - here.z) * c - (box.x - here.x) * s > 0;
+      if (turn > 0.6 && turn < 2.5 && onRight) for (const t of [0.7, 1.4]) list.push(this.boxOf(o, o.d + o.v * t, o.side));
+    }
+    return list;
+  }
+
+  private rollOn(v: DrivingCar, dt: number, time: number, camera: THREE.Camera) {
+    const list = this.around(v, SIGHT);
+    const before = v.v;
+    const from = v.d;
+    if (v.back > 0) {
+      v.back -= dt;
+      const behind = this.boxOf(v, v.d - 0.9, v.side);
+      v.v = v.d < 8 || list.some((o) => touch(behind, o, 0.4)) ? 0 : 1.2;
+      v.d -= v.v * dt;
+    } else {
+      const free = this.room(v, v.aim, v.stuck > 3 ? list : [...list, ...this.priorities(v)]);
+      const bend = Math.abs(wrapAngle(v.itinerary.en(v.d + 7).heading - v.itinerary.en(v.d).heading));
+      const cruise = clamp(CRUISE - bend * 6, 2.8, CRUISE) * (Math.abs(v.aim - v.side) > 0.3 ? 0.6 : 1);
+      const speed = Math.min(cruise, stopping(free < SIGHT ? free - GAP : Infinity), stopping(this.redLight(v, time)));
+      v.v += clamp(speed - v.v, -8 * dt, 2.2 * dt);
+      if (v.v < 0.05 && speed < 0.3) v.v = 0;
+      v.stuck = free < GAP + 1 && v.v < 0.4 ? v.stuck + dt : Math.max(0, v.stuck - dt * 2);
+      this.goAround(v, list);
+      const step = v.v * dt;
+      const side = v.side + clamp(v.aim - v.side, -SWERVE * step, SWERVE * step);
+      const box = this.boxOf(v, v.d + step, side);
+      // Whatever happens above, two bodies never overlap.
+      if (list.some((o) => touch(box, o) && !touch(this.boxes.get(v)!, o))) v.v = 0;
+      else [v.d, v.side] = [v.d + step, side];
+      if (v.stuck > PATIENCE.leave && this.unseen(v.object.position, camera)) this.elsewhere(v, camera);
+      else if (v.stuck > PATIENCE.back) [v.back, v.stuck] = [2.5, PATIENCE.around];
+    }
+    if (v.d > v.itinerary.length - 9 && !this.elsewhere(v, camera)) v.d = v.itinerary.length - 9;
+
+    const p = this.boxOf(v, v.d, v.side);
+    this.boxes.set(v, p);
+    const heading = p.heading + (v.back > 0 || v.v < 0.2 ? 0 : clamp((v.aim - v.side) * 0.4, -SWERVE, SWERVE));
+    const steering = clamp(wrapAngle(v.itinerary.en(v.d + 2.6).heading - p.heading) * 0.9 + heading - p.heading, -0.55, 0.55);
+    v.model.roll(v.d - from, steering, v.v < before - dt * 0.6 || v.v < 0.3 ? 1 : 0);
+    v.model.far(Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 38);
     const { ground } = this.street;
     const y = ground(p.x, p.z);
     const dx = Math.cos(p.heading) * 1.4;
     const dz = Math.sin(p.heading) * 1.4;
     const slope = Math.atan2(ground(p.x + dx, p.z + dz) - ground(p.x - dx, p.z - dz), 2.8);
+    const turned = -v.object.rotation.y + wrapAngle(heading + v.object.rotation.y) * Math.min(1, dt * 6);
     v.object.position.set(p.x, y, p.z);
-    v.object.rotation.set(0, -p.heading, slope, "YZX");
+    v.object.rotation.set(0, -turned, slope, "YZX");
     v.shadow.position.set(p.x, y + 0.04, p.z);
-    v.shadow.rotation.y = -p.heading;
+    v.shadow.rotation.y = -turned;
   }
 
-  /** The way is clear: no player, vehicle, pedestrian, tram or red light right ahead. */
-  private canDrive(v: DrivingCar, p: Position, dt: number, time: number, player: V2) {
-    const occupied = (x: number, z: number, until: number, wide: number, des = 0.5) => {
-      const { ahead, side } = seenFrom(p, x, z);
-      return ahead >= des && ahead <= until && side <= wide;
-    };
-    const blocker = v.force > time ? undefined : this.cars.find((o) => o !== v && occupied(o.object.position.x, o.object.position.z, 10, 1.8));
-    if (blocker) {
-      v.wait += dt;
-      if (v.wait > 5 && blocker.wait > 0) v.force = time + 5;
-      return false;
+  /** Distance left before the red light, in meters. */
+  private redLight(v: DrivingCar, time: number) {
+    const front = v.model.design.dimensions.length / 2 + 1.2;
+    const red = v.lights.find(({ s, light }) => s - v.d > front - 1 && s - v.d < 26 && this.street.lightColor(light, time) > 0);
+    return red ? Math.max(0, red.s - v.d - front) : Infinity;
+  }
+
+  /** Passes beside what does not move, then comes back to its lane as soon as there is room. */
+  private goAround(v: DrivingCar, list: Box[]) {
+    if (v.aim !== 0 && this.room(v, 0, list, 9) >= 9) v.aim = 0;
+    if (v.stuck < PATIENCE.around || Math.abs(v.aim - v.side) > 0.3) return;
+    const { walls, road } = this.street;
+    for (const aim of DETOURS) {
+      if (this.room(v, aim, list, 15) < 15) continue;
+      let clear = true;
+      for (let k = 2; k < 15 && clear; k += 1.5) {
+        const { x, z, wide } = this.boxOf(v, v.d + k, v.side + clamp(aim - v.side, -SWERVE * k, SWERVE * k));
+        clear = road(x, z) > 0.5 && !walls.pushOut({ x, z }, wide + 0.1).hit;
+      }
+      if (!clear) continue;
+      v.aim = aim;
+      v.stuck = 0;
+      return;
     }
-    v.wait = Math.max(0, v.wait - dt);
-    if (occupied(player[0], player[1], 13, 1.8, -1.6)) return false;
-    for (const q of this.street.pedestrians()) if (occupied(q.x, q.z, 7, 1.3)) return false;
-    for (const tramset of this.street.tramsets()) {
-      for (const m of tramset.modules) if (m.visible && occupied(m.position.x, m.position.z, 11, 4)) return false;
+  }
+
+  private unseen(p: THREE.Vector3, camera: THREE.Camera) {
+    const [dx, dz] = [p.x - camera.position.x, p.z - camera.position.z];
+    const d = Math.hypot(dx, dz);
+    camera.getWorldDirection(this.gaze);
+    return d > 90 || (d > 14 && dx * this.gaze.x + dz * this.gaze.z < 0);
+  }
+
+  /** Puts a car somewhere else on its itinerary, out of sight. */
+  private elsewhere(v: DrivingCar, camera: THREE.Camera) {
+    for (let k = 1; k < 24; k++) {
+      const d = 4 + ((v.d + k * 97) % Math.max(1, v.itinerary.length - 20));
+      const { x, z } = v.itinerary.en(d);
+      if (this.unseen(new THREE.Vector3(x, 0, z), camera) && this.settle(v, d)) return true;
     }
-    return !v.lights.some(({ s, light }) => s - v.d > 3.5 && s - v.d < 11 && this.street.lightColor(light, time) > 0);
+    return false;
+  }
+
+  private settle(v: DrivingCar, d: number) {
+    const box = this.boxOf(v, d, 0);
+    for (const [o, other] of this.boxes) if (o !== v && touch(box, other, 3)) return false;
+    if (this.others.some((o) => touch(box, o, 3))) return false;
+    Object.assign(v, { d, v: 4, side: 0, aim: 0, stuck: 0, back: 0 });
+    v.object.rotation.y = -box.heading;
+    this.boxes.set(v, box);
+    return true;
   }
 
   private pedal(c: RidingCyclist, dt: number, player: V2, camera: THREE.Vector3) {
@@ -194,6 +353,10 @@ export class Traffic {
     if (distance < 90) c.bike.animate(c.v, c.steering, clamp(lean(c.v, c.steering), -0.4, 0.4), dt, c.v > 0.5);
   }
 }
+
+/** Highest speed that still allows stopping in `d` meters. */
+const stopping = (d: number) => (d <= 0 ? 0 : Math.sqrt(2 * BRAKING * d));
+const tramBox = (m: THREE.Object3D): Box => ({ x: m.position.x, z: m.position.z, heading: -m.rotation.y, half: 3.6, wide: 1.35 });
 
 const along = (o: THREE.Object3D, k: number): V2 => [o.position.x + Math.cos(o.rotation.y) * k, o.position.z - Math.sin(o.rotation.y) * k];
 

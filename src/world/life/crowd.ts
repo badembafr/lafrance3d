@@ -1,11 +1,14 @@
 import * as THREE from "three";
 import type { Zone } from "../../data/zone.ts";
 import { shadow } from "../../game/bike.ts";
+import { type Box, touch } from "../../shared/boxes.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../../shared/geometry.ts";
 import { rand } from "../../shared/random.ts";
 import type { Line } from "../street/network.ts";
 import { type Attitude, Frozen, Human, PEDESTRIANS } from "./human.ts";
+import { type Exit, type Passage, passages, TRAM_GAP } from "./passages.ts";
+import { type Body, LOOK, sidestep } from "./sidestep.ts";
 import { type Place, sidewalks } from "./sidewalks.ts";
 
 export interface Walker {
@@ -15,10 +18,20 @@ export interface Walker {
   /** Distance along the sidewalk, and speed: negative when walking toward the start. */
   s: number;
   v: number;
-  /** Sideways shift, to walk in pairs. */
+  /** Way between two sidewalks being followed, if any. */
+  passage: Passage | null;
+  /** Usual sideways shift, to walk in pairs, then the present one and the one aimed at to pass beside someone. */
   shifted: number;
+  side: number;
+  aim: number;
+  /** From 0, standing, to 1, at their own speed. */
+  pace: number;
   heading: number;
   pause: number;
+  /** Time spent with nowhere to go. */
+  stuck: number;
+  /** Someone is talking to them. */
+  listening: boolean;
   /** The person being accompanied. */
   follow: Walker | null;
   tick: number;
@@ -33,6 +46,15 @@ export interface Spot {
   seat?: number;
   name?: string;
 }
+/** What moves in the street, as pedestrians see it. */
+export interface Vehicle extends Box {
+  v: number;
+}
+export interface Surroundings {
+  /** The player and everything that moves, as discs. */
+  bodies: () => Iterable<Body>;
+  vehicles: () => Iterable<Vehicle>;
+}
 type Seen = (x: number, z: number) => boolean;
 
 const WALKERS = { computer: 28, phone: 9 };
@@ -41,8 +63,12 @@ const GROUPS = { computer: 6, phone: 2 };
 const FAR = 64;
 /** At this distance, a silhouette that appears goes unnoticed. */
 const INVISIBLE = 58;
-/** Two sidewalks whose ends are this close are one. */
-const JUNCTION = 5;
+/** One pedestrian in three takes the crossing they walk past. */
+const CROSSES = 0.34;
+/** Fastest sidestep, in m/s. */
+const SIDEWAYS = 1.1;
+/** Time needed to cross a street without hurrying, in seconds. */
+const TO_CROSS = 5;
 
 const position = (m: Walker): V2 => [m.human.group.position.x, m.human.group.position.z];
 
@@ -51,6 +77,10 @@ export class Crowd {
   readonly walkers: Walker[] = [];
   readonly frozen: { frozen: Frozen; x: number; z: number }[] = [];
   readonly lines: Line[];
+  readonly passages: Passage[];
+  /** Passages that start from each sidewalk. */
+  private readonly doors = new Map<Line, { s: number; passage: Passage; way: 1 | -1 }[]>();
+  private readonly bodies: Body[] = [];
   private readonly random = rand(77);
   private readonly sphere = new THREE.Sphere();
   private first = true;
@@ -60,9 +90,15 @@ export class Crowd {
     private readonly scene: THREE.Scene,
     private readonly place: Place,
     spots: Spot[],
+    private readonly around: Surroundings,
   ) {
     const bond = place.mobile ? "phone" : "computer";
     this.lines = sidewalks(zone, place);
+    this.passages = passages(zone, place, this.lines);
+    for (const passage of this.passages)
+      passage.exits.forEach(({ line, s }, i) => {
+        this.doors.set(line, [...(this.doors.get(line) ?? []), { s, passage, way: i ? -1 : 1 }]);
+      });
     if (this.lines.length) for (let i = 0; i < WALKERS[bond]; i++) this.addWalker(i);
     for (const p of spots) this.spot(p);
     this.formGroups(GROUPS[bond]);
@@ -75,13 +111,15 @@ export class Crowd {
       this.sphere.radius = 1.3;
       return frustum.intersectsSphere(this.sphere);
     };
+    this.bodies.length = 0;
+    this.bodies.push(...this.around.bodies());
     for (const m of this.walkers) {
       if (m.follow) {
-        const { line, s, v, pause } = m.follow;
-        Object.assign(m, { line, s, v, pause });
+        const { line, s, v, pause, pace, passage, side, shifted } = m.follow;
+        Object.assign(m, { line, s, v, pause, pace, passage, side: m.shifted + side - shifted });
       } else {
-        if (this.first || this.offscreen(m, focus, camera, seen)) this.replace(m, focus, seen);
-        this.walk(m, dt, player);
+        if (this.first || (!m.listening && this.offscreen(m, focus, camera, seen))) this.replace(m, focus, seen);
+        this.walk(m, dt);
       }
       this.pose(m, dt, player, camera);
     }
@@ -107,9 +145,15 @@ export class Crowd {
       line: this.lines[0],
       s: 0,
       v: (0.98 + random() * 0.5) * (random() < 0.5 ? -1 : 1),
+      passage: null,
       shifted: inPair ? 0.34 : (random() - 0.5) * 0.3,
+      side: 0,
+      aim: 0,
+      pace: 1,
       heading: 0,
       pause: 0,
+      stuck: 0,
+      listening: false,
       follow: inPair ? neighbor : null,
       tick: i,
     });
@@ -146,6 +190,7 @@ export class Crowd {
       const c: V2 = [a.x - Math.sin(a.heading) * gap, a.z + Math.cos(a.heading) * gap];
       const occupied =
         road(...c) > 0.02 ||
+        this.place.trams.some((l) => l.chainage(c).d < TRAM_GAP + 0.6) ||
         walls.pushOut({ x: c[0], z: c[1] }, 0.85).hit ||
         !walls.isFree([a.x, a.z], c) ||
         this.frozen.some((f) => d2([f.x, f.z], c) < 16) ||
@@ -191,7 +236,9 @@ export class Crowd {
     const toFocus = Math.cos(q.heading) * (focus[0] - q.x) + Math.sin(q.heading) * (focus[1] - q.z) > 0 ? 1 : -1;
     m.line = best.line;
     m.s = best.s;
-    m.pause = 0;
+    m.passage = null;
+    m.pause = m.stuck = 0;
+    m.side = m.aim = m.shifted;
     m.v = Math.abs(m.v) * (random() < 0.68 ? toFocus : -toFocus);
     m.heading = q.heading + (m.v < 0 ? Math.PI : 0);
     m.human.group.position.set(q.x, 0, q.z);
@@ -205,57 +252,167 @@ export class Crowd {
     return a.L > b.L ? a : b;
   }
 
-  private walk(m: Walker, dt: number, player: V2) {
-    if (m.pause > 0) {
+  private walk(m: Walker, dt: number) {
+    if (m.pause > 0 || m.listening) {
+      m.pace = 0;
+      if (m.listening) return;
       m.pause -= dt;
       if (m.pause <= 0) m.v = -m.v;
       return;
     }
-    const q = m.line.en(m.s);
-    if (d2([q.x, q.z], player) < 1.35) return; // let the bike go by
-    m.s += m.v * dt;
-    const end = m.line.L - 0.6;
-    if (m.s >= 0.4 && m.s <= end) return;
-    if (this.link(m)) return;
-    m.s = clamp(m.s, 0.5, end - 0.1);
-    m.pause = 2.5 + this.random() * 5;
+    if (m.passage?.road && m.s < 1.6 !== m.v < 0 && Math.min(m.s, m.line.L - m.s) < 1.6 && !this.canCross(m)) {
+      m.pace = 0;
+      return;
+    }
+    const halt = this.dodge(m, dt);
+    m.pace += clamp((halt ? 0 : 1) - m.pace, -4 * dt, 1.6 * dt);
+    const before = m.s;
+    m.s += m.v * m.pace * dt;
+    if (!m.passage) this.crossHere(m, before);
+    if (m.s >= 0.2 && m.s <= m.line.L - 0.2) return;
+    if (m.passage) this.comeOut(m, m.passage.exits[m.v > 0 ? 1 : 0]);
+    else if (!this.turnCorner(m)) {
+      m.s = clamp(m.s, 0.5, m.line.L - 0.6);
+      m.pause = 2.5 + this.random() * 5;
+    }
   }
 
-  /** At the end of a sidewalk, continues on the one that starts right after. */
-  private link(m: Walker) {
-    const end = m.line.p[m.v > 0 ? m.line.p.length - 1 : 0];
-    for (const line of this.lines) {
-      if (line === m.line) continue;
-      const start = d2(line.p[0], end) < JUNCTION;
-      if (!start && d2(line.p[line.p.length - 1], end) >= JUNCTION) continue;
-      m.line = line;
-      m.s = start ? 0.5 : line.L - 0.7;
-      m.v = Math.abs(m.v) * (start ? 1 : -1);
-      return true;
+  /** Moves sideways to pass beside whatever is in the way. Returns true when there is no room left. */
+  private dodge(m: Walker, dt: number) {
+    const q = m.line.en(m.s);
+    const way = m.v > 0 ? 1 : -1;
+    if (m.tick % 6 === 0) {
+      const { walls, road, trams } = this.place;
+      const [c, s] = [Math.cos(q.heading), Math.sin(q.heading)];
+      const spot = (ahead: number, side: number): V2 => [q.x + c * way * ahead - s * side, q.z + s * way * ahead + c * side];
+      const room = (side: number, onRoad: boolean) =>
+        [0.6, 1.5].every((ahead) => {
+          const p = spot(ahead, side);
+          return (
+            (onRoad || road(...p) < 0.5) && !walls.pushOut({ x: p[0], z: p[1] }, 0.24).hit && !trams.some((l) => l.chainage(p).d < TRAM_GAP - 0.3)
+          );
+        });
+      const step = { ...q, way, now: m.side, wish: m.shifted } as const;
+      const others = [...this.others(m, [q.x, q.z])];
+      // A car across the sidewalk leaves no choice but the edge of the road.
+      const aim = sidestep(step, others, (p) => room(p, !!m.passage?.road)) ?? sidestep(step, others, (p) => room(p, true));
+      m.stuck = aim === null ? m.stuck + dt * 6 : 0;
+      if (aim !== null) m.aim = aim;
+      if (m.stuck > 1.6) {
+        m.v = -m.v;
+        m.stuck = 0;
+      }
     }
-    return false;
+    m.side += clamp(m.aim - m.side, -SIDEWAYS * dt, SIDEWAYS * dt);
+    // Never closer than shoulder to shoulder.
+    const x = q.x - Math.sin(q.heading) * m.side;
+    const z = q.z + Math.cos(q.heading) * m.side;
+    for (const [bx, bz, r] of this.others(m, [x, z])) {
+      const [dx, dz] = [x - bx, z - bz];
+      const gap = r + 0.26 - Math.hypot(dx, dz);
+      if (gap <= 0) continue;
+      const across = dz * Math.cos(q.heading) - dx * Math.sin(q.heading);
+      m.side += Math.min(gap, 3 * dt) * (across < 0 ? -1 : 1);
+      if ((dx * Math.cos(q.heading) + dz * Math.sin(q.heading)) * way < 0) return true;
+    }
+    return m.stuck > 0;
+  }
+
+  /** Everybody and everything within reach of someone. */
+  private *others(m: Walker, [x, z]: V2): Generator<Body> {
+    const near = (bx: number, bz: number, r: number) => Math.abs(bx - x) < LOOK + r + 1 && Math.abs(bz - z) < LOOK + r + 1;
+    for (const b of this.bodies) if (near(...b)) yield b;
+    for (const o of this.walkers) {
+      if (o === m || o.follow === m || m.follow === o) continue;
+      const [ox, oz] = position(o);
+      if (near(ox, oz, 0.3)) yield [ox, oz, 0.27];
+    }
+  }
+
+  /** No car and no tram would be on the crossing before the other side is reached. */
+  private canCross(m: Walker) {
+    const { line } = m;
+    const middle = line.en(line.L / 2);
+    const crossing: Box = { ...middle, half: line.L / 2, wide: 1.4 };
+    for (const o of this.around.vehicles()) {
+      if (d2([o.x, o.z], [middle.x, middle.z]) > 60) continue;
+      const run = Math.max(0, o.v) * TO_CROSS;
+      const [c, s] = [Math.cos(o.heading), Math.sin(o.heading)];
+      if (touch(crossing, { x: o.x + (c * run) / 2, z: o.z + (s * run) / 2, heading: o.heading, half: o.half + run / 2, wide: o.wide })) return false;
+    }
+    return true;
+  }
+
+  /** Some of those who walk past a crossing take it. */
+  private crossHere(m: Walker, before: number) {
+    for (const { s, passage, way } of this.doors.get(m.line) ?? []) {
+      if (!passage.road || before < s === m.s < s || this.random() > CROSSES) continue;
+      this.enter(m, passage, way);
+      return;
+    }
+  }
+
+  /** At the end of a sidewalk, continues on one of those that start right after. */
+  private turnCorner(m: Walker) {
+    const end = m.v > 0 ? m.line.L : 0;
+    const open = (this.doors.get(m.line) ?? []).filter((d) => !d.passage.road && Math.abs(d.s - end) < 1);
+    if (!open.length) return false;
+    const { passage, way } = open[Math.floor(this.random() * open.length)];
+    this.enter(m, passage, way);
+    return true;
+  }
+
+  private enter(m: Walker, passage: Passage, way: 1 | -1) {
+    m.passage = passage;
+    m.line = passage.line;
+    m.s = way > 0 ? 0.21 : passage.line.L - 0.21;
+    m.v = Math.abs(m.v) * way;
+    m.aim = m.shifted;
+  }
+
+  private comeOut(m: Walker, { line, s }: Exit) {
+    const way = s < 2 ? 1 : s > line.L - 2 ? -1 : this.random() < 0.5 ? 1 : -1;
+    Object.assign(m, { passage: null, line, s: clamp(s, 0.3, line.L - 0.3), v: Math.abs(m.v) * way, aim: m.shifted });
+  }
+
+  /** The person that someone at `p` can talk to, among those who walk or stand near them. */
+  within(p: V2, reach: number) {
+    let best: Walker | null = null;
+    let gap = reach;
+    for (const m of this.walkers) {
+      const d = d2(position(m), p);
+      if (d >= gap || !m.human.group.visible) continue;
+      best = m;
+      gap = d;
+    }
+    return best;
   }
 
   private pose(m: Walker, dt: number, player: V2, camera: THREE.Vector3) {
     const q = m.line.en(m.s);
-    const x = q.x - Math.sin(q.heading) * m.shifted;
-    const z = q.z + Math.cos(q.heading) * m.shifted;
-    const y = this.place.ground(x, z);
     const { group } = m.human;
-    // From one sidewalk to the next, the pedestrian slides instead of jumping.
-    const jump = d2([x, z], position(m));
-    const k = jump > 0.2 && jump < JUNCTION * 1.5 ? Math.min(1, dt * 2.4) : 1;
-    group.position.set(group.position.x + (x - group.position.x) * k, y, group.position.z + (z - group.position.z) * k);
-    m.heading += wrapAngle(q.heading + (m.v < 0 ? Math.PI : 0) - m.heading) * Math.min(1, dt * 4.5);
+    const [px, pz] = position(m);
+    let x = q.x - Math.sin(q.heading) * m.side;
+    let z = q.z + Math.cos(q.heading) * m.side;
+    // Around a corner, people walk to their new path instead of jumping onto it.
+    const jump = d2([x, z], [px, pz]);
+    const stride = (Math.abs(m.v) * m.pace + SIDEWAYS) * dt;
+    if (jump > stride && jump < 3) [x, z] = [px + ((x - px) * stride) / jump, pz + ((z - pz) * stride) / jump];
+    const y = this.place.ground(x, z);
+    group.position.set(x, y, z);
+    const dodging = m.pace > 0.2 ? clamp((m.aim - m.side) * 0.9, -0.6, 0.6) : 0;
+    const wanted = m.listening ? Math.atan2(player[1] - z, player[0] - x) : q.heading + (m.v < 0 ? Math.PI - dodging : dodging);
+    m.heading += wrapAngle(wanted - m.heading) * Math.min(1, dt * 5);
     group.rotation.y = -m.heading;
     m.shadow.position.set(group.position.x, y + 0.03, group.position.z);
 
     const distance = Math.hypot(x - camera.x, y + 1 - camera.y, z - camera.z);
     group.visible = m.shadow.visible = distance < 170;
-    const near = distance < 38;
-    if (distance >= 90 || (!near && !(m.tick++ & 1))) return; // far away, every other frame is enough
-    const halt = m.pause > 0 || d2([q.x, q.z], player) < 1.35;
+    m.tick++;
+    // The farther away, the fewer drawings per second: nobody sees the difference, and the processor rests.
+    const every = distance < 30 ? 1 : distance < 55 ? 2 : 4;
+    if (distance >= 90 || m.tick % every) return;
     m.human.far(distance > 17);
-    m.human.walk(halt ? 0 : Math.abs(m.v), near ? dt : dt * 2);
+    m.human.walk(Math.abs(m.v) * m.pace, dt * every);
   }
 }
