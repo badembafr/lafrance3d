@@ -28,6 +28,7 @@ import { sunDir } from "../world/nature/trees.ts";
 import { buildScenery, type Scenery } from "../world/scenery.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { Bike, shadow } from "./bike.ts";
+import { Boat } from "./boat.ts";
 import { GameCamera } from "./camera.ts";
 import { bump, driver, newDriver } from "./car-driving.ts";
 import { Controls } from "./controls.ts";
@@ -158,6 +159,8 @@ export class Session {
   readonly traffic: Traffic;
   readonly crowd: Crowd;
   readonly encounters: Encounters;
+  /** Waits on the canal, if the district has one. */
+  readonly boat: Boat | null;
   readonly image: ImagePipeline;
   readonly probe: Probe | null;
   readonly studio: PhotoMode;
@@ -240,8 +243,20 @@ export class Session {
       bodies: () => this.bodies(),
       vehicles: () => this.traffic.vehicles(),
     });
-    this.encounters = new Encounters(this.crowd, tram, dashboard, (seed) =>
-      conversation(seed, { street: this.places.street([this.walker.x, this.walker.z]), time: atmosphere.timeOfDay, tram: tram.tramsets.length > 0 }),
+    this.boat = Boat.moored(zone, city.quays);
+    if (this.boat) scene.add(this.boat.group);
+    this.encounters = new Encounters(
+      this.crowd,
+      tram,
+      this.boat,
+      () => this.boat!.ashore(scenery.ground),
+      dashboard,
+      (seed) =>
+        conversation(seed, {
+          street: this.places.street([this.walker.x, this.walker.z]),
+          time: atmosphere.timeOfDay,
+          tram: tram.tramsets.length > 0,
+        }),
     );
     this.image = new ImagePipeline(renderer, scene, this.camera);
     this.probe = mobile ? null : new Probe(256);
@@ -497,7 +512,8 @@ export class Session {
   private getOnOrOff() {
     const offer = this.offer();
     if (offer) return offer.act();
-    if (this.encounters.aboard) return this.dashboard.announce("Attends l'arrêt pour descendre");
+    if (this.encounters.aboard)
+      return this.dashboard.announce(this.encounters.sailing ? "Approche-toi du bord et ralentis" : "Attends l'arrêt pour descendre");
     if (this.station()) return this.useStation();
     const { driver: at, walker: p } = this;
     const near = this.car.group.visible && Math.hypot(at.x - p.x, at.z - p.z) < 3.2;
@@ -767,6 +783,8 @@ export class Session {
     if (mode === "foot") this.placePedestrian(dt);
 
     const { x, z } = this.player;
+    if (this.encounters.sailing) this.boat!.steer(this.controls.read(), dt, this.terrain);
+    this.boat?.place(this.time, dt);
     tram.advance(dt, aboard ? NOWHERE : [x, z]);
     if (mode === "foot") this.encounters.advance(p);
     this.view.riding = aboard;
