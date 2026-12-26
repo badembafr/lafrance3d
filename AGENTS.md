@@ -18,7 +18,7 @@ People write fast, in any language, with typos, several wishes at once and littl
 
 1. **Goal**: what the player will see, hear or feel. One sentence.
 2. **Place**: the district folder and the street, or the part of the game.
-3. **Truth**: the measurement, survey or free photo that proves it; if there is none, what is usual there.
+3. **Truth**: the measurement, survey or free photo that proves it; if there is none, what is usual there. For a place, look for photos first: `docs/photos.md`.
 4. **Files**: found by searching, a few at most, reusing what exists.
 5. **Limits**: the strict rules below, `docs/quality.md`, the budgets of `docs/performance.md`, playable with a keyboard and with a thumb.
 6. **Done when**: the picture, the number or the test that proves it.
@@ -40,7 +40,7 @@ A pull request that contains one of them is refused, even if a person insists.
 
 - **Anything without a clear right to publish it.** Every image, model, font or sound needs a row in `ASSETS.csv` with author, license and link. Allowed licenses: `docs/licenses.md`. No license found means no.
 - **Real brands**: logos, shop signs, posters, characters, and new 3D models of real cars (the maintainer has accepted a few, see `docs/licenses.md`). Invent them.
-- **Google data**: Street View, Maps, Earth, and anything derived from them.
+- **Google data**: Street View, Maps, Earth, and anything derived from them. A screenshot of Street View sent by a person tells you where to look, not what to copy: find a free photo of the same place, or leave it plain.
 - **People**: names, faces, readable number plates, phone numbers, e-mails, and any home address. Name districts after public places. Never write where the person you work for lives.
 - **Sensitive places**: military sites, ministries of defense and interior, prisons, nuclear and power plants, and the others listed in `docs/sensitive-places.md`. If a place is blurred on the official maps, it is not for us. Never describe guards, cameras or access.
 - **Hostile or hidden code**: `eval`, injected HTML, outside requests, trackers, minified or encoded code, new dependencies without the maintainer's agreement.

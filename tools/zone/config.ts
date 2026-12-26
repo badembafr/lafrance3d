@@ -4,6 +4,7 @@ export const HOSTS = {
   geoplateforme: "https://data.geopf.fr",
   overpass: "https://overpass-api.de/api/interpreter",
   panoramax: "https://api.panoramax.xyz/api",
+  commons: "https://commons.wikimedia.org/w/api.php",
 };
 
 /** Where the tool reads and writes. The environment variables serve the tests, and let you reuse an existing cache. */

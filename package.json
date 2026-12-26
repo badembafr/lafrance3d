@@ -20,6 +20,7 @@
     "district": "tsx tools/zone/download.ts --build",
     "district:download": "tsx tools/zone/download.ts",
     "district:build": "tsx tools/zone/build.ts",
+    "photos": "tsx tools/zone/photos.ts",
     "restyle": "tsx tools/zone/restyle.ts",
     "report": "tsx tools/zone/report.ts",
     "inspect": "tsx tools/inspect.ts",

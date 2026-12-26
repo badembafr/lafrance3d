@@ -131,6 +131,22 @@ globalThis.fetch = (async (entry: any) => {
       ),
       { headers: { "content-type": "image/jpeg" } },
     );
+  if (u.host === "commons.wikimedia.org") {
+    if (u.searchParams.get("list") === "geosearch") return json({ query: { geosearch: [{ pageid: 7 }] } });
+    const [lon, lat] = toWGS(C[0], C[1] + 20);
+    const extmetadata = {
+      LicenseShortName: { value: "CC BY-SA 4.0" },
+      Artist: { value: "<b>Walker</b>" },
+      DateTimeOriginal: { value: "2020-05-26" },
+    };
+    const file = {
+      mime: "image/jpeg",
+      thumburl: "https://photos.test/7.jpg",
+      descriptionurl: "https://commons.wikimedia.org/wiki/File:A.jpg",
+      extmetadata,
+    };
+    return json({ query: { pages: [{ pageid: 7, title: "File:A.jpg", coordinates: [{ lat, lon }], imageinfo: [file] }] } });
+  }
   if (u.host.includes("velib")) {
     const [lon, lat] = toWGS(C[0] + 5, C[1] - 70);
     return json({ data: { stations: [{ name: "Made-up station", capacity: 30, lon, lat }] } });

@@ -6,13 +6,15 @@ import { parseArgs } from "node:util";
 import { ALLOWED_SIDES, BDTOPO_LAYERS, BIKE_NETWORKS, CREDITS, FOLDERS, OFF_GRID, TILE_SIDE } from "./config.ts";
 import { type Bounds, inBounds, inPolygon, lines, originOf, type P, polygons, tileAround, toWGS, truncate } from "./geo.ts";
 import { suggestName, zoneId } from "./naming.ts";
-import { analyzeFacades, type Facade, space } from "./photo-coverage.ts";
+import { analyzeFacades, type Facade } from "./photo-coverage.ts";
+import { downloadPhotos, references } from "./reference-photos.ts";
 import { discreetIn, erased, refusedIn } from "./sensitive.ts";
 import { type BikeStation, bikeStations } from "./sources/bikes.ts";
 import { download, settings, throughProxy } from "./sources/cache.ts";
+import { commons } from "./sources/commons.ts";
 import { altitudes, type Grid, geocode, lidarTiles, ortho, read, wfs } from "./sources/ign.ts";
 import { osm } from "./sources/openstreetmap.ts";
-import { type Photo, panoramax, photoImage } from "./sources/panoramax.ts";
+import { type Photo, panoramax } from "./sources/panoramax.ts";
 import { writeIndex } from "./zone-index.ts";
 
 const HELP = `Adds a district of mainland France: downloads its public data, then builds the city.
@@ -139,24 +141,6 @@ function summaryOf(buildings: Building[], facades: Facade[], photos: Photo[]) {
   };
 }
 
-const csv = (values: (string | number)[]) => values.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
-
-/** One scouting photo about every thirty meters, with its author and license. */
-async function downloadPhotos(photos: Photo[], folder: string) {
-  const csvLines = [csv(["file", "url", "author", "licence", "date", "angle"])];
-  for (const p of space(photos, 30).sort((a, b) => a.id.localeCompare(b.id))) {
-    const file = `${p.date}_${p.id.slice(0, 8)}.jpg`;
-    try {
-      if (!existsSync(path.join(folder, file))) await writeFile(path.join(folder, file), await photoImage(p));
-      csvLines.push(csv([file, p.page, p.author, p.licence, p.date, p.fov >= 360 ? "360°" : `${p.az}°`]));
-    } catch (e) {
-      gaps.push(`photo ${p.id}: ${(e as Error).message}`);
-    }
-  }
-  await writeFile(path.join(folder, "sources.csv"), `${csvLines.join("\n")}\n`);
-  return true;
-}
-
 /** Table of the facades nobody has photographed, with the public spot to see them from. */
 function coverage(name: string, summary: ReturnType<typeof summaryOf>, facades: Facade[]) {
   const degrees = (p: P) => {
@@ -239,6 +223,7 @@ async function main() {
   const network = BIKE_NETWORKS.find((r) => r.departments.includes(place.department));
   const stations = network ? await step<BikeStation[]>(network.name, () => bikeStations(network, e), []) : [];
   const photos = await step<Photo[]>("Photos Panoramax", () => panoramax(e), []);
+  const others = await step<Photo[]>("Photos Wikimedia Commons", () => commons(e), []);
 
   const name = options.name ?? before?.name ?? suggestName(objects, roadsFrom(topo.roads), (p) => inBounds(p, e));
   if (!name) throw new Error("no name found for this square: give one with --name");
@@ -256,7 +241,9 @@ async function main() {
   const onGround = roads.filter((r) => r.level === 0).map((r) => r.pts);
   const facades = analyzeFacades(buildings, onGround, photos, (p) => inBounds(p, e));
   const summary = summaryOf(buildings, facades, photos);
-  if (!options["no-photos"] && photos.length) await step("Scouting photos", () => downloadPhotos(photos, surveys), false);
+  const all = [...photos, ...others];
+  if (!options["no-photos"] && all.length)
+    await step("Scouting photos", () => downloadPhotos(all, references(facades, all), surveys, gaps).then((here) => here.size), 0);
   await writeFile(path.join(surveys, "coverage.md"), coverage(name, summary, facades));
 
   const authors = [...new Set(photos.map((p) => `${p.author} (${p.licence})`))].sort();

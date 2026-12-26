@@ -8,6 +8,7 @@
 | Where does work change the most? | `zones/<id>/PROGRESS.md`: detail of each street in percent, and the level worth reaching | polishing what nobody sees |
 | How does it look, is it fast? | `npm run look -- --zone <id>`: six views on one picture, with their cost | playing and taking screenshots |
 | Does something make no sense? | `npm run inspect -- --zone <id>`: a list with coordinates | walking through every street |
+| What does this building really look like? | `npm run photos -- --zone <id>`: which photo to open for each building | guessing, or opening every photo |
 | How do I change a facade? | one line with a recipe, then `npm run restyle -- --zone <id>`: one second | building the district again |
 | Is it correct? | `npm run fix`, then `npm run verify` | reading everything again |
 

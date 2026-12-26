@@ -38,6 +38,7 @@ C'est tout : la première fois, la commande installe ce qu'il faut, puis le jeu 
 | `npm run sync` | récupère la dernière version |
 | `npm run district -- --place "..."` | ajoute un quartier : le script trouve son nom et range ses fichiers |
 | `npm run report` | dit où en est chaque rue, et quoi améliorer en premier |
+| `npm run photos` | cherche toutes les photos libres du quartier, et dit laquelle ouvrir pour chaque bâtiment |
 | `npm run look` | prend six vues du quartier sur une seule image |
 | `npm run inspect` | cherche tout seul ce qui cloche : objet sur la route, pont fermé, trou, voitures l'une dans l'autre |
 | `npm run restyle` | applique une nouvelle façade en une seconde |

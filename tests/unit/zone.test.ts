@@ -7,7 +7,9 @@ import test from "node:test";
 import { tileAround, toL93, toWGS } from "../../tools/zone/geo.ts";
 import { azimuth, space } from "../../tools/zone/photo-coverage.ts";
 import { PointCloud } from "../../tools/zone/point-cloud.ts";
+import { references } from "../../tools/zone/reference-photos.ts";
 import { hollowOut, modelRoof } from "../../tools/zone/roofs.ts";
+import { readCommons } from "../../tools/zone/sources/commons.ts";
 import { withoutEmail } from "../../tools/zone/sources/panoramax.ts";
 
 test("projection: meridian 3° and parallel 46.5° give the Lambert-93 origin", () => {
@@ -78,9 +80,13 @@ test("full pipeline on a made-up street", () => {
   assert.equal(z.gaps.length, 1, "the refused layer is reported");
   assert.match(output, /unknown layer/);
   assert.ok(existsSync(`${tmp}/surveys/93-seine-saint-denis/madeuptown/made-up-street/2026-09-29_aaaaaaaa.jpg`));
-  assert.match(
-    readFileSync(`${tmp}/surveys/93-seine-saint-denis/madeuptown/made-up-street/sources.csv`, "utf8"),
-    /"Tester","etalab-2.0","2026-09-29","360°"/,
+  const credits = readFileSync(`${tmp}/surveys/93-seine-saint-denis/madeuptown/made-up-street/sources.csv`, "utf8");
+  assert.match(credits, /"Tester","etalab-2.0","2026-09-29","360°"/);
+  assert.match(credits, /"2020-05-26_commons-7.jpg",.*"Walker","CC BY-SA 4.0","2020-05-26",""/, "photos of Wikimedia Commons are credited too");
+  assert.equal(
+    z.photos.some((p: any) => p.id === "commons-7"),
+    false,
+    "they never count in the coverage",
   );
 
   const start = Date.now();
@@ -170,4 +176,50 @@ test("set-back terrace: the roof stops at the wall, nothing else is lost", () =>
     assert.ok(!(x > 3 && x < 7 && z < 2) && !(x > 8 && z > 4 && z < 6));
   }
   assert.ok(Math.abs(area - (100 - 4 * 2 - 2 * 2)) < 1e-6, `aire ${area}`);
+});
+
+const commonsPage = (title: string, licence: string) => ({
+  pageid: 7,
+  title,
+  coordinates: [{ lat: 48.9325, lon: 2.3519 }],
+  imageinfo: [
+    {
+      mime: "image/jpeg",
+      thumburl: "https://thumb.wikimedia.org/a.jpg",
+      descriptionurl: "https://commons.wikimedia.org/wiki/File:A.jpg",
+      extmetadata: {
+        LicenseShortName: { value: licence },
+        Artist: { value: '<a href="//commons.wikimedia.org/wiki/User:Someone">Someone</a>' },
+        DateTimeOriginal: { value: "2020-05-26 17:50:41" },
+      },
+    },
+  ],
+});
+
+test("Wikimedia Commons: free photos of the street only, with their author", () => {
+  const photo = readCommons(commonsPage("File:Station.jpg", "CC BY-SA 4.0"));
+  assert.equal(photo?.author, "Someone");
+  assert.equal(photo?.date, "2020-05-26");
+  assert.equal(readCommons(commonsPage("File:Station.jpg", "")), null, "no license, no photo");
+  assert.equal(readCommons(commonsPage("File:Plaque Rue X.jpg", "CC BY-SA 4.0")), null, "a street sign shows no building");
+});
+
+test("reference photos: a photo of unknown direction is offered as nearby, never as facing the wall", () => {
+  const near = readCommons(commonsPage("File:Station.jpg", "CC0"))!;
+  const [x, y] = near.p;
+  const wall = {
+    id: "w",
+    bat: "B",
+    a: [x, y + 10],
+    b: [x + 10, y + 10],
+    n: [0, -1],
+    length: 10,
+    street: 1,
+    state: "none",
+    part: 0,
+    photos: [],
+    from: null,
+  };
+  const [r] = references([wall] as unknown as Parameters<typeof references>[0], [near]);
+  assert.deepEqual([r.seen.length, r.near.length], [0, 1]);
 });

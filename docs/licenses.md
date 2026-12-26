@@ -6,6 +6,8 @@ This page is a working rule, not legal advice.
 
 **Refused:** NC and ND licenses, "free for personal use", unknown license, screenshots of games or films, anything from Google.
 
+**Photos.** Looking at a free photo to choose a color, a material or a number of windows is fine with any free license; `sources.csv` credits it. Putting its pixels in the game (a straightened facade, a ground texture) needs CC0, public domain, CC BY or Licence Ouverte, and a row in `ASSETS.csv`: never CC BY-SA.
+
 **Cars and objects.** The license of a 3D model covers the work of its author, not the design or the brand of a real car, which belong to its maker. Prefer an invented car: `src/world/life/cars/` describes one with a few curves. The maintainer has accepted a free model inspired by a real sedan (`public/models/cars/sedan.json`), without logo, plate or brand name. If its maker asks, delete the file and its entry in `src/world/life/cars/garage.ts`: nothing else depends on it. Adding another one is the maintainer's decision.
 
 **Buildings.** French law lets private individuals show buildings and sculptures seen from the street, for non-commercial use only (article L122-5, 11° of the Code de la propriété intellectuelle). So the public site carries no advertising and sells nothing. Rebuild shapes and materials, never murals, artworks or posters. The MIT license covers the code, not the architects' rights. Get legal advice before any commercial use.
