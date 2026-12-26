@@ -26,3 +26,4 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | A school had "no photo" although twenty free ones existed | only one source was searched | `npm run photos` asks every free source; `docs/photos.md` says where to look next |
 | A village anywhere in France would have looked like a Paris suburb | one palette for the whole country | old houses follow their department. `zone/regions.ts` |
 | Red or ocher plaster drawn as brick | the material was guessed from the color | the region and the survey name the material: `plaster`, `rubble`, `blocks`, `timber`. `zone/style.ts` |
+| Real wall colors were downloaded and never used | OpenStreetMap tags were read for other needs | every source is gathered before a guess, and the report counts the proofs. `zone/evidence.ts` |

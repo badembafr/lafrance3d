@@ -5,8 +5,10 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { evidence, proofShares } from "./evidence.ts";
 import { type Detailed, progressOf, type Surveys } from "./progress.ts";
 import { districtList, progressPage } from "./progress-page.ts";
+import { withRecipes } from "./recipes.ts";
 import { findZone } from "./zone-index.ts";
 
 interface Report extends Detailed {
@@ -44,12 +46,22 @@ const total = s.meters.good + s.meters.partial + s.meters.none || 1;
 const seen = Math.round((100 * (s.meters.good + s.meters.partial)) / total);
 const { done, toGoal, tasks } = progressOf(zone, surveys);
 
+const found = evidence(zone.buildings, zone.osm, withRecipes(surveys as Parameters<typeof withRecipes>[0]));
+/** Longest fronts that rest on no fact at all: the only ones where a guess is allowed. */
+const guessed = new Map<string, number>();
+for (const f of zone.facades) if (found.get(f.bat)?.proof === "assumed") guessed.set(f.bat, (guessed.get(f.bat) ?? 0) + f.length);
+const blind = [...guessed].sort((a, b) => b[1] - a[1]).slice(0, 3);
+
 const next: string[] = [];
 if (!existsSync(`${folder}/FIDELITY.md`)) next.push(`write ${folder}/FIDELITY.md: measured, deduced, made up`);
 if (zone.gaps.length) next.push(`missing data: ${zone.gaps.join("; ")}`);
 if (!existsSync(`${folder}/structures.json`))
   next.push(`add what makes the place recognizable in ${folder}/structures.json: square, stairs, walls, fountain`);
 for (const t of tasks.slice(0, 3)) next.push(`${t.where}: ${t.building}, ${Math.round(t.meters)} m of walls, ${t.from}% to ${t.to}%`);
+if (blind.length)
+  next.push(
+    `nothing is known about ${guessed.size} buildings, the longest being ${blind.map(([b]) => b).join(", ")}: npm run photos, then docs/photos.md`,
+  );
 if (s.withoutHeightNorLidar) next.push(`${s.withoutHeightNorLidar} buildings have no height and are not drawn`);
 if (weight > 9) next.push(`lighten the district: ${weight.toFixed(1)} MB, limit 12`);
 next.push("look at it: npm run look, then compare with docs/quality.md");
@@ -58,6 +70,9 @@ console.log(`${zone.name}, ${zone.place} [${id}]
 size       ${Math.round(e.xmax - e.xmin)} x ${Math.round(e.ymax - e.ymin)} m, ${s.buildings} buildings
 weight     ${weight.toFixed(1)} MB (${heaviest.join(", ")})
 photos     ${seen}% of the walls seen on free photos (${s.meters.good} m well, ${s.meters.partial} m in part, ${s.meters.none} m never)
+walls      ${proofShares(zone.facades, found)
+  .map((p) => `${p.percent}% ${p.proof}`)
+  .join(", ")}
 detail     ${done}%, ${toGoal}% of what is worth doing; the whole list is in ${folder}/PROGRESS.md
 
 next, most visible first

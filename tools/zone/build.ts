@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { ShapeUtils, Vector2 } from "three";
 import { HOURS } from "../../src/rendering/times-of-day.ts";
 import { FOLDERS } from "./config.ts";
+import { evidence, proofShares } from "./evidence.ts";
 import { distSegment, inPolygon, type P } from "./geo.ts";
 import { bareGround } from "./ground-photo.ts";
 import { lighting } from "./lighting.ts";
@@ -234,6 +235,12 @@ const panels: number[][] = [];
 const balcony: number[][] = [];
 // Photo surveys, then a style derived from the IGN attributes. Shops: real OpenStreetMap points.
 const surveys = withRecipes(JSON.parse(await readFile(path.join(FOLDERS.surveys, id, "facades.json"), "utf8").catch(() => "{}")));
+const found = evidence(z.buildings, z.osm, surveys);
+dit(
+  `walls: ${proofShares(z.facades, found)
+    .map((s) => `${s.percent}% ${s.proof}`)
+    .join(", ")}`,
+);
 const stores: P[] = z.osm
   .filter((o: any) => o.pts.length === 1 && (o.tags.shop || /restaurant|cafe|bar|fast_food|pharmacy|bank/.test(o.tags.amenity ?? "")))
   .map((o: any) => o.pts[0]);
@@ -275,7 +282,7 @@ z.buildings.forEach((b: any, i: number) => {
     offsets.push({ id: b.id, bdtopo: b.height, lidar: +r.ridge.toFixed(1) });
     const hs = r.panels.map((panel: Panel) => Math.min(panel.hA, panel.hB)).sort((p: number, q: number) => p - q);
     const eaves = hs[hs.length >> 1] ?? 3;
-    style ??= styleOf(b, eaves, r.ridge - eaves < 1.6, surveys[b.id], region);
+    style ??= styleOf({ ...b, walls: found.get(b.id)!.walls }, eaves, r.ridge - eaves < 1.6, found.get(b.id)!.survey, region);
     // Set-back top floor: the roof stops at the wall, behind the terrace
     const holes: P[][] = (surveys[b.id]?.compositions ?? [])
       .filter((c) => c.insets)

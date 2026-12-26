@@ -7,6 +7,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { FOLDERS } from "./config.ts";
+import { evidence } from "./evidence.ts";
 import { withRecipes } from "./recipes.ts";
 import { regionOf } from "./regions.ts";
 import type { Panel } from "./roofs.ts";
@@ -24,7 +25,11 @@ const [city, zone, facades, structures] = [
   await read(FOLDERS.surveys, id, "structures.json"),
 ];
 const surveys: Record<string, Survey> = withRecipes(facades ?? {});
-const { buildings } = zone as { buildings: (Parameters<typeof styleOf>[0] & { id: string })[] };
+const { buildings, osm } = zone as {
+  buildings: Parameters<typeof styleOf>[0][];
+  osm: Parameters<typeof evidence>[1];
+};
+const found = evidence(buildings, osm, surveys);
 /** Panel of the browser file, back to the shape used by the tools; z grows to the south, y to the north. */
 const panelsOf = new Map<number, Panel[]>();
 for (const [b, x0, z0, x1, z1, ground, hA, hB, s, L, shared] of city.panels as number[][]) {
@@ -39,11 +44,11 @@ buildings.forEach((b, i) => {
   const old = city.styles[i];
   const panels = panelsOf.get(i) ?? [];
   if (!old || !panels.length) return;
-  const survey = surveys[b.id];
+  const { survey, walls } = found.get(b.id)!;
   let [style, storey, baySpan, seed, wall, accent, map] = old as [number, number, number, number, string, string, string?];
   if (survey) {
     const heights = panels.map((p) => Math.min(p.hA, p.hB)).sort((p, q) => p - q);
-    const s: Style = styleOf(b, heights[heights.length >> 1], false, { style, wall, accent, baySpan, ...survey }, regionOf(id));
+    const s: Style = styleOf({ ...b, walls }, heights[heights.length >> 1], false, { style, wall, accent, baySpan, ...survey }, regionOf(id));
     if (s.style !== style) storey = s.storey;
     ({ style, baySpan, wall, accent } = s);
     map = s.material;

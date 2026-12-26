@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { evidence, mappedSurvey } from "../../tools/zone/evidence.ts";
 import { tileAround, toL93, toWGS } from "../../tools/zone/geo.ts";
 import { azimuth, space } from "../../tools/zone/photo-coverage.ts";
 import { PointCloud } from "../../tools/zone/point-cloud.ts";
@@ -268,4 +269,36 @@ test("old houses follow their region, beams are never assumed, and a survey alwa
   );
   const seen = styleOf(house(1, null), 6, false, { wall: "#123456", materialMap: "brick" }, regionOf("29-x/y/z"));
   assert.deepEqual([seen.wall, seen.material], ["#123456", "brick"]);
+});
+
+test("evidence: seen, then mapped, declared, like the neighbor, and a guess only when nothing is known", () => {
+  const at = (id: string, x: number, walls: string | null) => ({
+    id,
+    walls,
+    year: null,
+    height: 9,
+    polys: [
+      [
+        [
+          [x, 0],
+          [x + 8, 0],
+          [x + 8, 8],
+          [x, 8],
+        ],
+      ],
+    ] as [number, number][][][],
+  });
+  const buildings = [at("SEEN", 0, "40"), at("MAPPED", 10, null), at("DECLARED", 20, "10"), at("NEXT", 30, null), at("ALONE", 300, null)];
+  const osm = [
+    { pts: [[14, 4]] as [number, number][], tags: { building: "yes", "building:colour": "lightyellow" } },
+    { pts: [[4, 4]] as [number, number][], tags: { building: "yes", "building:colour": "red" } },
+  ];
+  const found = evidence(buildings, osm, { SEEN: { wall: "#112233" } });
+  assert.deepEqual(
+    [...found.values()].map((f) => f.proof),
+    ["seen", "mapped", "declared", "neighbor", "assumed"],
+  );
+  assert.equal(found.get("SEEN")!.survey!.wall, "#112233", "a person who looked wins over the map");
+  assert.equal(found.get("NEXT")!.walls, "10");
+  assert.equal(mappedSurvey({ "building:colour": "javascript:alert(1)" }), null, "an unknown color is ignored");
 });

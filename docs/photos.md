@@ -10,24 +10,34 @@ IGN measurements give the shape, height and position of the buildings. Photos gi
    - town, department or heritage sites, only if the page of the photo shows a license of `docs/licenses.md`.
 4. **Two sources are better than one.** Check the date: a building may have been repainted. Check that it is the right building: compare the number of floors and the neighbors.
 5. **Write the proof** in the `note` of the building: `"seen on 2020-05-26_commons-90674978.jpg"`.
-6. **Still nothing?** Go down the ladder below, and write in `FIDELITY.md` what is assumed. `#<id>-plan`, in the game, shows where to stand to take the missing photo: anyone can take it from the street and give it to Panoramax.
+6. **Still nothing?** Follow the order below, and write in `FIDELITY.md` what is assumed. `#<id>-plan`, in the game, shows where to stand to take the missing photo: anyone can take it from the street and give it to Panoramax.
 
 **Never**: Google (Street View, Maps, Earth), a photo without a license, a screenshot of any of them. Never commit a photo. People, children and number plates on a photo are ignored: they are neither described nor rebuilt. Around a school, only what is seen from the street.
 
-## Without a photo: the ladder
+## The strategy: facts first, your knowledge last
 
-A village lost in the countryside has no street photo, and still deserves to look like itself. Take the first step that answers, and never skip one:
+A village lost in the countryside has no street photo, and still deserves to look like itself. So the tool gathers everything that exists **before** anyone guesses, building by building (`tools/zone/evidence.ts`), and stops at the first source that answers:
 
-| | Source | Gives | Write |
-|---|---|---|---|
-| 1 | IGN laser scan, map and aerial photo | shape, height, roof color, terrain, trees, paths | measured |
-| 2 | A free photo of this building | everything seen from the street | seen on `<file>` |
-| 3 | IGN record of the building, OpenStreetMap | wall and roof material, year, storeys, use | declared |
-| 4 | Its neighbors: same street, same year, same size | color, rhythm of windows | like `<building>` |
-| 5 | The region: `tools/zone/regions.ts` | usual stone, plaster, brick, shutters, slates | assumed |
-| 6 | What you know yourself | this very place if you know it, otherwise what is usual there at that time | known, to check; or assumed |
+| | Source | Gives | Who does it | In the report |
+|---|---|---|---|---|
+| 0 | IGN laser scan, map and aerial photo | shape, height, roof color, terrain, trees, paths | the tool | always there |
+| 1 | A free photo of this building | everything seen from the street | you, in `facades.json` | seen |
+| 2 | OpenStreetMap colors and materials | what a mapper saw on the spot | the tool | mapped |
+| 3 | IGN record of the building | wall and roof material, year, storeys, use | the tool | declared |
+| 4 | The closest similar building | the same material | the tool | neighbor |
+| 5 | The region: `tools/zone/regions.ts` | usual stone, plaster, brick, shutters, slates | the tool | assumed |
+| 6 | What you know yourself | what the tool cannot know | you, last | assumed |
 
-**Use everything you know.** You were trained on a large part of what was written about France: its towns, monuments, architects, periods and regions. When photos and records are silent, that knowledge is a real source, and a plausible wall is better than a gray one.
+**In practice:**
+
+1. `npm run report -- --zone <id>`: the line `walls` says how much rests on each proof, and names the longest buildings about which nothing is known.
+2. `npm run photos -- --zone <id>`, then the other places listed above. Each photo found moves a wall from "assumed" to "seen": that is the number to raise.
+3. For a monument or a public building, also read its free record: Wikipedia and Wikidata, then the Mérimée database of the ministry of Culture (materials, centuries, architects).
+4. Only then use your own knowledge, and only on the buildings still "assumed" that people really see.
+
+Never replace a fact with a guess because the guess looks better. When two sources disagree, the one that looked at the wall most recently wins; write both in the `note`.
+
+**Use everything you know.** You were trained on a large part of what was written about France: its towns, monuments, architects, periods and regions. It is the last source, never the first: when photos, maps and records are all silent, a plausible wall is better than a gray one.
 
 - **You know the place** (a basilica, a station, a famous square, a large estate): write down what you know before you build, such as the number of towers, the stone, the period, the architect, what was rebuilt. Look each fact up when you can reach the web, and note the others "known, to check".
 - **You only know the kind of place** (a Breton farm, a mining street of the North, a Provençal square): think of the time, the wealth and the use of the building, then of its neighbors, and build what is usual. Note it "assumed".
