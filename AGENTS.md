@@ -18,7 +18,7 @@ People write fast, in any language, with typos, several wishes at once and littl
 
 1. **Goal**: what the player will see, hear or feel. One sentence.
 2. **Place**: the district folder and the street, or the part of the game.
-3. **Truth**: the measurement, survey or free photo that proves it; if there is none, what is usual there. For a place, look for photos first, then go down the ladder of `docs/photos.md`: measured, seen, declared, like the neighbors, usual in the region, imagined.
+3. **Truth**: the measurement, survey or free photo that proves it; if there is none, what is usual there. For a place, look for photos first, then go down the ladder of `docs/photos.md`: measured, seen, declared, like the neighbors, usual in the region, then your own knowledge of the place, noted as such.
 4. **Files**: found by searching, a few at most, reusing what exists.
 5. **Limits**: the strict rules below, `docs/quality.md`, the budgets of `docs/performance.md`, playable with a keyboard and with a thumb.
 6. **Done when**: the picture, the number or the test that proves it.

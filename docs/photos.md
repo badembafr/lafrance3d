@@ -25,12 +25,17 @@ A village lost in the countryside has no street photo, and still deserves to loo
 | 3 | IGN record of the building, OpenStreetMap | wall and roof material, year, storeys, use | declared |
 | 4 | Its neighbors: same street, same year, same size | color, rhythm of windows | like `<building>` |
 | 5 | The region: `tools/zone/regions.ts` | usual stone, plaster, brick, shutters, slates | assumed |
-| 6 | What you know yourself | what is usual there at that time | assumed |
+| 6 | What you know yourself | this very place if you know it, otherwise what is usual there at that time | known, to check; or assumed |
 
-**You may imagine, with your whole knowledge, what is usual.** You know how a Breton farm, a mining street of the North or a Provençal square are built: use it, a plausible wall is better than a gray one. Think of the place, the time, the wealth and the use of the building, then of its neighbors. Three limits:
+**Use everything you know.** You were trained on a large part of what was written about France: its towns, monuments, architects, periods and regions. When photos and records are silent, that knowledge is a real source, and a plausible wall is better than a gray one.
 
-- **What you know is a guess, not a proof.** You remember what such houses look like, not this one. Never write "seen" or "measured" for something you imagined; the first photo found replaces it.
-- **Imagine the ordinary, not the remarkable.** Color, plaster, shutters, a wooden door: yes. A balcony, a bow window, a shop, a mural, beams, a tower: only if something proves it. People who live there notice those first.
-- **A monument is never imagined.** It has photos: find them. If there are none, it waits.
+- **You know the place** (a basilica, a station, a famous square, a large estate): write down what you know before you build, such as the number of towers, the stone, the period, the architect, what was rebuilt. Look each fact up when you can reach the web, and note the others "known, to check".
+- **You only know the kind of place** (a Breton farm, a mining street of the North, a Provençal square): think of the time, the wealth and the use of the building, then of its neighbors, and build what is usual. Note it "assumed".
+
+Three limits:
+
+- **It is a memory, not a proof.** Never write "seen" or "measured" for it, and say so when you are not sure. The first photo found replaces it.
+- **For an ordinary building, imagine the ordinary.** Color, plaster, shutters, a wooden door: yes. A balcony, a bow window, a shop, a mural, beams: only if something proves it. People who live there notice those first.
+- **A monument starts from what you know, and is published with photos.** Its silhouette can come from the laser scan and your knowledge; its front needs at least one free photo.
 
 **Regions.** The tool gives old houses the habits of their department, and leaves towers, recent buildings and warehouses alone, because they look the same everywhere. These palettes are a starting point written from general knowledge. If you know a region, or have photos of it, correct its lines in `regions.ts`: ten lines improve every village there. Split a region in two when it hides two ways of building.
