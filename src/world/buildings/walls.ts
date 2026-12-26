@@ -85,6 +85,9 @@ export function wallMaterial() {
   return applyLighting(material, { fixed: "wall" });
 }
 
+/** Marks a slate roof in the attribute `ton`, whose last channel is 255 for a surveyed tint. */
+export const SLATE = 64;
+
 /** Roofs: the aerial photo gives the tint; up close, slope and color choose tiles, standing seam zinc, slates or gravel. `tone`: tint surveyed by hand where a tree hides the roof. */
 export function roofMaterial(photo: THREE.Texture) {
   const material = new THREE.MeshStandardMaterial({ map: photo, roughness: 0.88, shadowSide: THREE.DoubleSide });
@@ -124,7 +127,14 @@ export function roofMaterial(photo: THREE.Texture) {
             cT = mix(cT, cT * vec3(.62, .66, .55), smoothstep(.62, .85, u1.g * .6 + u2.b * .5) * .7 * fT);
             slopeT = (vec3(-dS.y, 0., dS.x) * cos(g * 6.283) * .55 + vec3(dS.x, .2, dS.y) * (bottom - .12) * .9) * fT;
             ruT = .82;
-          } else if (raide > .3) {
+          } else if (raide > .3 && vTon.a > .1 && vTon.a < .5) {
+            float j = floor(pS.y / .115), f = fract(pS.y / .115), x = pS.x / .22 + mod(j, 2.) * .5, g = fract(x), a = hT(vec2(floor(x), j));
+            float jo = max(smoothstep(.84, .96, f), 1. - smoothstep(.02, .05, min(g, 1. - g)));
+            cT *= mix(1., (.78 + .4 * a) * (1. - .5 * jo) * (.9 + .2 * u1.g), fT);
+            slopeT = (vec3(dS.x, .2, dS.y) * (jo - .1) + vec3(-dS.y, 0., dS.x) * (a - .5) * .25) * .5 * fT;
+            ruT = mix(.88, .58, .7 * nearT);
+          } // slates: 11 cm rows, 22 cm wide, each row shifted by half
+          else if (raide > .3) {
             float f = abs(fract(pS.x / .56) - .5) * .56, jo = 1. - smoothstep(.012, .02 + wT, .28 - f);
             cT *= mix(1., (.92 + .16 * u1.g) * (1. - .35 * jo), fT);
             slopeT = vec3(-dS.y, 0., dS.x) * sign(fract(pS.x / .56) - .5) * jo * .6 * fT;

@@ -8,7 +8,7 @@ import { buildBuildings, type Composition, Heap } from "./buildings/buildings.ts
 import { buildDetails, potFoliage } from "./buildings/details.ts";
 import { buildPhotoFacades, type PhotoFacade } from "./buildings/photo-facades.ts";
 import { type Chimney, roofEdges } from "./buildings/roof-edges.ts";
-import { bayMaterial, dirtMaterial, grilleMaterial, roofMaterial, wallMaterial } from "./buildings/walls.ts";
+import { bayMaterial, dirtMaterial, grilleMaterial, roofMaterial, SLATE, wallMaterial } from "./buildings/walls.ts";
 import type { Attitude } from "./life/human.ts";
 import { WALL } from "./material-maps.ts";
 import { waterMaterial } from "./nature/water.ts";
@@ -58,6 +58,8 @@ interface Data {
   /** [style, floor height, bay width, seed, wall, accent] */
   compositions?: Record<string, Composition[]> /** Surveyed roof tints: first vertex, last vertex excluded, color. */;
   roofings?: number[][];
+  /** Roofs covered with slates: first and last vertex. */
+  slates?: number[][];
   photoFacades?: PhotoFacade[];
   styles: ([number, number, number, number, string, string, string?] | null)[];
 }
@@ -201,6 +203,7 @@ export async function loadCity(
   gRoofs.setAttribute("uv", uvPhoto(roofs));
   {
     const c = new Uint8Array((roofs.length / 3) * 4);
+    for (const [a, b] of v.slates ?? []) for (let k = a; k < b; k++) c[k * 4 + 3] = SLATE;
     for (const [a, b, t] of v.roofings ?? []) for (let k = a; k < b; k++) c.set([(t >> 16) & 255, (t >> 8) & 255, t & 255, 255], k * 4);
     overhang.src.forEach((s, i) => {
       const o = (roofs0.length / 3 + i) * 4;

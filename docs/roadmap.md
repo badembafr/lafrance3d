@@ -8,6 +8,7 @@ Wander in true streets by car, bike, boat, tram and on foot.
 
 - **More map**: Saint-Denis first. Monuments before ordinary streets: basilica, Porte de Paris, Légion d'honneur, collège De Geyter (from the street only, `sensitive-places.md`), town hall, market.
 - **Truer facades**: colors and materials from free photos; `PROGRESS.md` says which wall to do first.
+- **Regions**: round tiles of the South, stone roofs of the mountains, and palettes corrected by people who live there (`zone/regions.ts`).
 - **Transport**: a bus on its real line, then a shared ride: someone waits at the curb, the player takes them where they go. Both reuse `encounters.ts` and the GPS (`navigation.ts`).
 - **Realistic cabin** for the sedan; distant ground as good as the near one; leaves up close.
 - **Speed**: measured on real phones and laptops, not only in the cloud.

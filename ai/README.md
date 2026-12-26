@@ -10,7 +10,7 @@ The rules are in [AGENTS.md](../AGENTS.md), at the root, because tools look for 
 | know where the project is going | [../docs/roadmap.md](../docs/roadmap.md) |
 | know which places are forbidden | [../docs/sensitive-places.md](../docs/sensitive-places.md) |
 | add or improve a district | [../docs/add-a-district.md](../docs/add-a-district.md) |
-| find photos of a real place | [../docs/photos.md](../docs/photos.md) |
+| find photos of a real place, or do without | [../docs/photos.md](../docs/photos.md) |
 | put the game online as a Claude artifact | [publish-artifact.md](publish-artifact.md) |
 | save, synchronize, open a pull request | [sync.md](sync.md) |
 | review a contribution | [review.md](review.md) |

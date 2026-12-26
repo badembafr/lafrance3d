@@ -25,6 +25,16 @@ export const RECIPES: Record<string, Survey> = {
   "recent-white": { style: 4, wall: "#e6e3dc", accent: "#4c5a63", baySpan: 3.4, balconies: "B..B" },
   /** House of rough millstone with brick details, around Paris, 1890 to 1930. */
   "millstone-house": { style: 5, wall: "#a18c70", accent: "#8d5a44", baySpan: 3.1 },
+  /** Breton house: granite rubble, white window frames, blue shutters. */
+  "granite-house": { style: 5, materialMap: "rubble", wall: "#9a958b", accent: "#4f7391", baySpan: 3.1 },
+  /** Provençal house: ocher plaster and gray-blue shutters. */
+  "ocher-house": { style: 5, materialMap: "plaster", wall: "#d9b98a", accent: "#8fa3b8", baySpan: 3 },
+  /** Half-timbered house: plaster between oak beams (the accent). Only for a house where beams were really seen. */
+  "half-timbered": { style: 1, materialMap: "timber", wall: "#e8dcc0", accent: "#4a382d", baySpan: 2.7, balconies: "" },
+  /** Red brick house of the North. */
+  "northern-brick": { style: 5, materialMap: "brick", wall: "#9a4a37", accent: "#f0eee8", baySpan: 2.8 },
+  /** House of pale limestone blocks, Loire valley or Bordeaux. */
+  "limestone-house": { style: 5, materialMap: "blocks", wall: "#dacfb4", accent: "#a9b3b0", baySpan: 3.1 },
   /** Workshop or warehouse with metal cladding. */
   warehouse: { style: 6, wall: "#b9b7b0", accent: "#4c5a63", baySpan: 4.5 },
 };

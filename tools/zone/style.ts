@@ -1,4 +1,5 @@
 import { dist, distSegment, inPolygon, type P } from "./geo.ts";
+import { PARIS, type Region } from "./regions.ts";
 import type { Panel } from "./roofs.ts";
 
 /** 0 blind, 1 suburb (before 1915), 2 brick (1915-1949), 3 slab and tower (1950-1985), 4 recent, 5 house, 6 workshop or warehouse. */
@@ -10,6 +11,8 @@ export interface Style {
   wall: string;
   accent: string;
   shop: boolean;
+  /** Same words as `materialMap` in a survey. */
+  material?: string;
 }
 interface Bat {
   id: string;
@@ -27,7 +30,7 @@ export interface Survey {
   /** Usual facade it starts from: `recipes.ts`. */
   recipe?: string;
   wall?: string;
-  /** stone, brick, or sharp for a smooth plaster. */
+  /** stone (sawn blocks with window guards), blocks (the same without), rubble, brick, timber (beams and plaster), plaster whatever its color, or sharp for a smooth plaster. */
   materialMap?: string;
   accent?: string;
   style?: number;
@@ -48,13 +51,11 @@ const hatched = (s: string) => {
 };
 const choose = <T>(t: T[], x: number) => t[Math.floor(x * t.length) % t.length];
 /** Land registry codes used by BD TOPO: 1 stone, 2 millstone, 3 concrete, 4 brick, 5 breeze block, 6 wood, 9 other, 0 unknown; the second digit is the secondary material. */
-const BRICKS = ["#8d5a44", "#7d5140", "#96604a", "#85523f", "#a06a50"];
 const BROWNS = ["#74503d", "#6d4a3a", "#7c5743"];
 const MILLSTONES = ["#a18c70", "#988367", "#a89679"];
-const PLASTERS = ["#d9cdb6", "#d3c7b4", "#dcd3c3", "#cfc2ab", "#e0d8ca", "#c9bca6", "#d8c6ae", "#cbc4b8"];
 
-/** Facade derived from the period, height and use declared in BD TOPO; a photo survey always wins. */
-export function styleOf(b: Bat, height: number, flat: boolean, survey?: Survey): Style {
+/** Facade derived from the period, height, use and material declared in BD TOPO, then from the habits of the region; a photo survey always wins. */
+export function styleOf(b: Bat, height: number, flat: boolean, survey?: Survey, region: Region = PARIS): Style {
   const g = hatched(b.id);
   const g2 = hatched(`${b.id}b`);
   const an = b.year;
@@ -80,30 +81,44 @@ export function styleOf(b: Bat, height: number, flat: boolean, survey?: Survey):
   const mu = b.walls ?? "";
   const brick = mu[0] === "4" && style !== 4 && style !== 6 && (style === 2 || style === 3 || g2 < 0.72);
   const millstone = mu[0] === "2" && style !== 4 && style !== 6;
+  // Old houses follow their region. What nobody declared is only assumed for part of them: a street is never all the same.
+  const old = (style === 1 || style === 2 || style === 5) && (!an || an < 1950);
+  const assumed = old && !mu && region !== PARIS;
+  const stones = region.stones && old && (mu[0] === "1" ? g2 < 0.75 : assumed && region.usual === "stone" && g2 < 0.5) ? region.stones : null;
+  const usualBrick = assumed && region.usual === "brick" && g2 < 0.8;
+  // Beams are never assumed: only where IGN declares wood.
+  const timber = mu[0] === "6" && old && region.timber && (!an || an < 1915) ? region.timber : null;
+  const bricks = region.bricks ?? PARIS.bricks!;
+  // Said out loud, or a red or ocher plaster would be drawn as brick or millstone.
+  const rendered = old && region !== PARIS && !survey?.wall && !brick && !usualBrick && !millstone && !(style === 2 && !mu && region.bricks);
   const n = b.storeys && b.storeys > 0 ? b.storeys : Math.max(1, Math.round(height / (style === 1 ? 3.1 : 2.85)));
   const storey = Math.min(3.7, Math.max(2.55, (height - (style === 3 ? 0.9 : 0.5)) / n));
   const wall =
     survey?.wall ??
-    (brick
-      ? choose(style === 3 ? BROWNS : BRICKS, g)
+    (brick || usualBrick
+      ? choose(style === 3 ? BROWNS : bricks, g)
       : millstone
         ? choose(MILLSTONES, g)
-        : style === 2 && !mu
-          ? choose(BRICKS, g)
-          : style === 3
-            ? choose(["#d8cfbe", "#d2ccc2", "#ddd6ca", "#cbc3b4"], g)
-            : style === 4
-              ? choose(["#e6e3dc", "#dcd8cf", "#d6cdbf", "#e0dad0"], g)
-              : style === 6
-                ? choose(["#b9b7b0", "#c4beb2", "#aeb0b0"], g)
-                : choose(PLASTERS, g));
+        : stones
+          ? choose(stones.tints, g)
+          : style === 2 && !mu && region.bricks
+            ? choose(bricks, g)
+            : style === 3
+              ? choose(["#d8cfbe", "#d2ccc2", "#ddd6ca", "#cbc3b4"], g)
+              : style === 4
+                ? choose(["#e6e3dc", "#dcd8cf", "#d6cdbf", "#e0dad0"], g)
+                : style === 6
+                  ? choose(["#b9b7b0", "#c4beb2", "#aeb0b0"], g)
+                  : choose(region.plasters, g));
   const accent =
     survey?.accent ??
-    (style === 1 || style === 5
-      ? choose(["#e9e6de", "#8d9a94", "#6f7f86", "#b7ab98", "#7c5b48", "#54665c"], g2)
-      : style === 3
-        ? choose(["#8fa3a8", "#b98a5e", "#a9a59c", "#7f8f7a"], g2)
-        : choose(["#6b6f73", "#7a4634", "#8a7a62", "#4c5a63"], g2));
+    (timber
+      ? choose(timber, g2)
+      : style === 1 || style === 5
+        ? choose(region.shutters, g2)
+        : style === 3
+          ? choose(["#8fa3a8", "#b98a5e", "#a9a59c", "#7f8f7a"], g2)
+          : choose(["#6b6f73", "#7a4634", "#8a7a62", "#4c5a63"], g2));
   return {
     style,
     storey: +storey.toFixed(2),
@@ -112,6 +127,7 @@ export function styleOf(b: Bat, height: number, flat: boolean, survey?: Survey):
     wall,
     accent,
     shop: /Commercial/.test(`${b.usage} ${b.usage2}`) && (style === 1 || style === 2),
+    material: survey?.materialMap ?? (timber ? "timber" : stones ? (stones.cut ? "blocks" : "rubble") : rendered ? "plaster" : undefined),
   };
 }
 

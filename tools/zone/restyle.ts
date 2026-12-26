@@ -8,6 +8,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { FOLDERS } from "./config.ts";
 import { withRecipes } from "./recipes.ts";
+import { regionOf } from "./regions.ts";
 import type { Panel } from "./roofs.ts";
 import { balconies, type Style, type Survey, styleOf } from "./style.ts";
 import { findZone } from "./zone-index.ts";
@@ -42,10 +43,10 @@ buildings.forEach((b, i) => {
   let [style, storey, baySpan, seed, wall, accent, map] = old as [number, number, number, number, string, string, string?];
   if (survey) {
     const heights = panels.map((p) => Math.min(p.hA, p.hB)).sort((p, q) => p - q);
-    const s: Style = styleOf(b, heights[heights.length >> 1], false, { style, wall, accent, baySpan, ...survey });
+    const s: Style = styleOf(b, heights[heights.length >> 1], false, { style, wall, accent, baySpan, ...survey }, regionOf(id));
     if (s.style !== style) storey = s.storey;
     ({ style, baySpan, wall, accent } = s);
-    map = survey.materialMap;
+    map = s.material;
     city.styles[i] = [style, storey, baySpan, seed, wall, accent, ...(map ? [map] : [])];
     if (JSON.stringify(old) !== JSON.stringify(city.styles[i])) changed.push(b.id);
     if (survey.compositions) city.compositions[i] = survey.compositions.map(({ assumed: _, ...c }) => c);

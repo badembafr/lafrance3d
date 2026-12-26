@@ -14,6 +14,7 @@ import { lowObjects } from "./low-objects.ts";
 import { markings } from "./markings.ts";
 import { PointCloud, readPointCloud } from "./point-cloud.ts";
 import { withRecipes } from "./recipes.ts";
+import { regionOf } from "./regions.ts";
 import { type Building3D, hollowOut, modelRoof, type Panel } from "./roofs.ts";
 import { download, throughProxy } from "./sources/cache.ts";
 import { altitudes, read } from "./sources/ign.ts";
@@ -224,6 +225,8 @@ function crop(poly: P[][]): P[][] {
 }
 const roofBatches: { b: number; n: number }[] = [];
 const roofings: number[][] = [];
+const slates: number[][] = [];
+const region = regionOf(id);
 const roofs: number[] = [];
 const setbacks: number[] = [];
 const batches: number[][] = [];
@@ -272,7 +275,7 @@ z.buildings.forEach((b: any, i: number) => {
     offsets.push({ id: b.id, bdtopo: b.height, lidar: +r.ridge.toFixed(1) });
     const hs = r.panels.map((panel: Panel) => Math.min(panel.hA, panel.hB)).sort((p: number, q: number) => p - q);
     const eaves = hs[hs.length >> 1] ?? 3;
-    style ??= styleOf(b, eaves, r.ridge - eaves < 1.6, surveys[b.id]);
+    style ??= styleOf(b, eaves, r.ridge - eaves < 1.6, surveys[b.id], region);
     // Set-back top floor: the roof stops at the wall, behind the terrace
     const holes: P[][] = (surveys[b.id]?.compositions ?? [])
       .filter((c) => c.insets)
@@ -294,6 +297,7 @@ z.buildings.forEach((b: any, i: number) => {
         return c.insets!.map(([u0, u1, d]) => [P0(u0, 1), P0(u1, 1), P0(u1, -d), P0(u0, -d)]);
       });
     if (holes.length) r.roof.pos = hollowOut(r.roof.pos, holes);
+    if (b.roof ? b.roof[0] === "2" : region.slate) slates.push([roofs.length / 3, (roofs.length + r.roof.pos.length) / 3]);
     if (surveys[b.id]?.roofing)
       roofings.push([roofs.length / 3, (roofs.length + r.roof.pos.length) / 3, parseInt(surveys[b.id].roofing!.slice(1), 16)]);
     {
@@ -334,6 +338,7 @@ z.buildings.forEach((b: any, i: number) => {
   styles.push(style);
 });
 output.roofings = roofings;
+if (slates.length) output.slates = slates;
 output.compositions = Object.fromEntries(
   z.buildings.flatMap((b: any, i: number) =>
     surveys[b.id]?.compositions ? [[i, surveys[b.id].compositions!.map(({ assumed: _, ...c }) => c)]] : [],
@@ -352,16 +357,7 @@ Object.assign(output, {
   panels,
   balconies: balcony,
   styles: styles.map(
-    (style, i) =>
-      style && [
-        style.style,
-        style.storey,
-        style.baySpan,
-        style.seed,
-        style.wall,
-        style.accent,
-        ...(surveys[z.buildings[i].id]?.materialMap ? [surveys[z.buildings[i].id].materialMap] : []),
-      ],
+    (style) => style && [style.style, style.storey, style.baySpan, style.seed, style.wall, style.accent, ...(style.material ? [style.material] : [])],
   ),
 });
 dit(

@@ -47,6 +47,6 @@ await mkdir(path.dirname(page), { recursive: true });
 await writeFile(page, photoList(zone.name, path.relative(".", folder), list, here));
 const blind = list.filter((r) => !r.seen.length && !r.near.length).length;
 console.log(`\n${here.size} photos ready. ${list.length - blind} buildings out of ${list.length} have one. Open: ${path.relative(".", page)}`);
-if (blind) console.log(`${blind} buildings without a photo: keep them plain, invent nothing.`);
+if (blind) console.log(`${blind} buildings without a photo: go down the ladder of docs/photos.md (record, neighbors, region).`);
 if (gaps.length) console.log(`\nMissing:\n${gaps.map((g) => `  - ${g}`).join("\n")}`);
 if (!photos.length && gaps.length) process.exitCode = 1;

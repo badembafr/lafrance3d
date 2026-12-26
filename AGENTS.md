@@ -18,7 +18,7 @@ People write fast, in any language, with typos, several wishes at once and littl
 
 1. **Goal**: what the player will see, hear or feel. One sentence.
 2. **Place**: the district folder and the street, or the part of the game.
-3. **Truth**: the measurement, survey or free photo that proves it; if there is none, what is usual there. For a place, look for photos first: `docs/photos.md`.
+3. **Truth**: the measurement, survey or free photo that proves it; if there is none, what is usual there. For a place, look for photos first, then go down the ladder of `docs/photos.md`: measured, seen, declared, like the neighbors, usual in the region, imagined.
 4. **Files**: found by searching, a few at most, reusing what exists.
 5. **Limits**: the strict rules below, `docs/quality.md`, the budgets of `docs/performance.md`, playable with a keyboard and with a thumb.
 6. **Done when**: the picture, the number or the test that proves it.
@@ -73,7 +73,7 @@ Nothing here blocks a contribution; the maintainer or their agent can tidy it up
 - Reuse what exists: `src/shared`, `src/world/helpers3d.ts`, `src/data/reading.ts` (the only file that reads the network), `src/shared/dom.ts` (the only way to build HTML), `src/shared/storage.ts`.
 - `<id>` is always `department/town/district`, chosen by `npm run district`: never name or move a folder yourself. The list is in `zones/README.md`.
 - Never edit generated files in `public/zones/` by hand: change the tool or the survey in `zones/`, then rebuild.
-- Do not invent facts. In `zones/<id>/FIDELITY.md`, say what is measured, deduced or made up.
+- You may imagine what is usual when nothing proves it; never present it as true. In `zones/<id>/FIDELITY.md`, say what is measured, deduced or assumed.
 - Keep it light: a district stays under 12 MB, a file under 5 MB.
 
 ## Commits and pull requests

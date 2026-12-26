@@ -8,9 +8,11 @@ import { tileAround, toL93, toWGS } from "../../tools/zone/geo.ts";
 import { azimuth, space } from "../../tools/zone/photo-coverage.ts";
 import { PointCloud } from "../../tools/zone/point-cloud.ts";
 import { references } from "../../tools/zone/reference-photos.ts";
+import { PARIS, REGIONS, regionOf } from "../../tools/zone/regions.ts";
 import { hollowOut, modelRoof } from "../../tools/zone/roofs.ts";
 import { readCommons } from "../../tools/zone/sources/commons.ts";
 import { withoutEmail } from "../../tools/zone/sources/panoramax.ts";
+import { styleOf } from "../../tools/zone/style.ts";
 
 test("projection: meridian 3° and parallel 46.5° give the Lambert-93 origin", () => {
   const [x, y] = toL93(3, 46.5);
@@ -222,4 +224,48 @@ test("reference photos: a photo of unknown direction is offered as nearby, never
   };
   const [r] = references([wall] as unknown as Parameters<typeof references>[0], [near]);
   assert.deepEqual([r.seen.length, r.near.length], [0, 1]);
+});
+
+test("regions: every department of mainland France and Corsica belongs to one, and only one", () => {
+  const all = REGIONS.flatMap((r) => r.departments);
+  const expected = [...Array.from({ length: 95 }, (_, i) => String(i + 1).padStart(2, "0")).filter((d) => d !== "20"), "2A", "2B"];
+  assert.deepEqual([...all].sort(), expected.sort());
+  assert.equal(regionOf("29-finistere/quimper/cathedrale").name, "Brittany");
+  assert.equal(regionOf("2a-corse-du-sud/ajaccio/port").name, "Corsica");
+  assert.equal(regionOf("93-seine-saint-denis/saint-denis/canal"), PARIS);
+});
+
+test("old houses follow their region, beams are never assumed, and a survey always wins", () => {
+  const house = (i: number, walls: string | null, year: number | null = null) => ({
+    id: `H${i}`,
+    nature: "Indifférenciée",
+    usage: "Résidentiel",
+    usage2: null,
+    storeys: 2,
+    year,
+    walls,
+    lite: false,
+    polys: [
+      [
+        [
+          [0, 0],
+          [9, 0],
+          [9, 8],
+          [0, 8],
+        ],
+      ],
+    ] as [number, number][][][],
+  });
+  const street = (region: string, walls: string | null, year: number | null = null) =>
+    Array.from({ length: 60 }, (_, i) => styleOf(house(i, walls, year), 6, false, undefined, regionOf(`${region}-x/y/z`)).material);
+  const brittany = street("29", null);
+  assert.ok(brittany.includes("rubble") && brittany.includes("plaster"), "granite and plaster side by side");
+  assert.ok(!street("67", null).includes("timber"), "nobody declared wood");
+  assert.ok(street("67", "60").every((m) => m === "timber"));
+  assert.ok(
+    street("29", null, 1995).every((m) => m === undefined),
+    "a recent house has no regional material",
+  );
+  const seen = styleOf(house(1, null), 6, false, { wall: "#123456", materialMap: "brick" }, regionOf("29-x/y/z"));
+  assert.deepEqual([seen.wall, seen.material], ["#123456", "brick"]);
 });
