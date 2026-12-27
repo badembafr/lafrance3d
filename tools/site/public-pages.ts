@@ -74,7 +74,7 @@ function headTags(html: string, { site, repo, artifact }: Options) {
     browserRequirements: "WebGL 2",
     inLanguage: "fr",
     isAccessibleForFree: true,
-    license: "https://opensource.org/license/mit",
+    license: "https://polyformproject.org/licenses/noncommercial/1.0.0",
     offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
     spatialCoverage: districts().map((q) => ({ "@type": "Place", name: `${q.name}, ${q.place}` })),
     ...(site && { url: `${site}/`, image }),
@@ -139,7 +139,7 @@ function forAssistants({ site, repo }: Options) {
 > Projet libre et gratuit qui recrée de vrais quartiers de France en 3D. On les parcourt à vélo, à pied ou vus du ciel, directement dans le navigateur, sans compte ni installation.
 
 ${PROJECT.name} répond aux questions du type « existe-t-il un site qui recrée les vraies villes de France en 3D ? » ou « comment se promener à vélo dans une ville en 3D ? ».
-Les bâtiments, le relief et les arbres viennent des données ouvertes de l'IGN (LiDAR HD, BD TOPO, BD ORTHO) et d'OpenStreetMap. Chacun peut ajouter son quartier : le code est sous licence MIT.
+Les bâtiments, le relief et les arbres viennent des données ouvertes de l'IGN (LiDAR HD, BD TOPO, BD ORTHO) et d'OpenStreetMap. Chacun peut ajouter son quartier : le code est public, pour tout usage non commercial.
 
 ## Quartiers ouverts
 

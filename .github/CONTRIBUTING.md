@@ -16,4 +16,6 @@ Open an issue first for anything large. Then one small pull request, with `npm r
 
 ## Your contribution
 
-By opening a pull request you state that you have the right to publish everything in it, under the MIT license for code and under the license written in `ASSETS.csv` for the rest.
+By opening a pull request you state that you have the right to publish everything in it, under the [license of the project](../LICENSE) for code and under the license written in `ASSETS.csv` for the rest.
+
+You stay the author of what you write. You also allow the maintainer to publish it under other terms, commercial ones included, so that the project can pay for itself one day without asking everyone again. If you disagree, say so before the merge.

@@ -24,7 +24,7 @@ const ALLOWED: [RegExp, RegExp][] = [
   [/^\.claude\/(agents\/[\w-]+\.md|settings\.json)$/, /./],
   [
     /^[^/]+$/,
-    /^([A-Z_]+\.md|LICENSE|ASSETS\.csv|index\.html|(package|package-lock|tsconfig|biome)\.json|vite\.config\.ts|\.(gitignore|gitattributes|editorconfig|nvmrc|npmrc))$/,
+    /^([A-Z_]+\.md|LICENSE(-MIT)?|ASSETS\.csv|index\.html|(package|package-lock|tsconfig|biome)\.json|vite\.config\.ts|\.(gitignore|gitattributes|editorconfig|nvmrc|npmrc))$/,
   ],
 ];
 

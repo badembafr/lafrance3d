@@ -96,6 +96,6 @@ Un bon exemple à suivre : [boulevard de la Villette, à Paris](zones/75-paris/p
 
 **Quelle différence avec Google Street View ?** Street View montre des photos. Ici la rue est en volume : tu avances librement et tu changes l'heure. Aucune image de Google n'est utilisée.
 
-**Est-ce libre ?** Le code est sous licence MIT. Les données gardent leurs licences, listées dans [CREDITS.md](CREDITS.md). Les voitures sont des modèles 3D libres, sans logo et sans lien avec un constructeur.
+**Puis-je m'en servir ?** Oui, gratuitement, pour jouer, apprendre, modifier et contribuer, tant que ce n'est pas commercial : le code est sous licence [PolyForm Noncommercial 1.0.0](LICENSE). Vendre le jeu ou une copie demande un accord écrit. Les versions d'avant ce changement restent sous [licence MIT](LICENSE-MIT). Les données gardent leurs licences, listées dans [CREDITS.md](CREDITS.md). Les voitures sont des modèles 3D libres, sans logo et sans lien avec un constructeur.
 
 Le projet n'est affilié ni à l'IGN, ni à OpenStreetMap, ni à aucune marque.
