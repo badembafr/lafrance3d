@@ -23,6 +23,7 @@
     "photos": "tsx tools/zone/photos.ts",
     "restyle": "tsx tools/zone/restyle.ts",
     "report": "tsx tools/zone/report.ts",
+    "next": "tsx tools/helpers/next.ts",
     "inspect": "tsx tools/inspect.ts",
     "look": "tsx tools/look.ts",
     "types": "tsc --noEmit",

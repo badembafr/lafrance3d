@@ -150,9 +150,18 @@ export function progressOf(zone: Detailed, surveys: Surveys) {
     task.photo ||= f.state !== "none";
     byBuilding.set(f.bat, task);
   }
+  /** Level of each building: the average of its street walls. */
+  const levels = new Map<string, number>();
+  const measured = new Map<string, number>();
+  for (const { f, level } of walls) {
+    const before = measured.get(f.bat) ?? 0;
+    levels.set(f.bat, ((levels.get(f.bat) ?? 0) * before + level * f.length) / (before + f.length));
+    measured.set(f.bat, before + f.length);
+  }
   const urgent = (goal: number, done: number) => (goal === GOALS.landmark && done < goal ? 1 : 0);
   const missing = (l: Line) => Math.max(0, l.goal - l.done) * l.meters;
   return {
+    levels,
     lines: [...byPlace.values()].sort((a, b) => urgent(b.goal, b.done) - urgent(a.goal, a.done) || missing(b) - missing(a) || b.meters - a.meters),
     tasks: [...byBuilding.values()].sort((a, b) => Number(b.to === LEVELS.photo) - Number(a.to === LEVELS.photo) || b.gain - a.gain),
     done: Math.round(walls.reduce((t, w) => t + w.level * w.f.length, 0) / whole),
