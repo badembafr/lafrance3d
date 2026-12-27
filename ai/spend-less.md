@@ -9,6 +9,9 @@
 | How does it look, is it fast? | `npm run look -- --zone <id>`: six views on one picture, with their cost | playing and taking screenshots |
 | Does something make no sense? | `npm run inspect -- --zone <id>`: a list with coordinates | walking through every street |
 | What does this building really look like? | `npm run photos -- --zone <id>`: which photo to open for each building | guessing, or opening every photo |
+| What should I improve now? | `npm run next -- --zone <id>`: one building, why it matters, its photos, the file to open | reading the whole district |
+| Does it look like the real place? | `npm run compare -- --zone <id> --building <id>`: photo and game side by side | remembering the photo |
+| Can every street be driven? | `npm run drive -- --zone <id>`: what blocks, steps, twelve views without names | driving around |
 | How do I change a facade? | one line with a recipe, then `npm run restyle -- --zone <id>`: one second | building the district again |
 | Is it correct? | `npm run fix`, then `npm run verify` | reading everything again |
 

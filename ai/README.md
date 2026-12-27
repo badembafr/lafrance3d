@@ -8,6 +8,7 @@ The rules are in [AGENTS.md](../AGENTS.md), at the root, because tools look for 
 | do more with fewer tokens, choose a model | [spend-less.md](spend-less.md) |
 | avoid the traps already met | [../docs/lessons.md](../docs/lessons.md) |
 | know where the project is going | [../docs/roadmap.md](../docs/roadmap.md) |
+| use the helpers without trusting them | [../docs/helpers.md](../docs/helpers.md) |
 | know which places are forbidden | [../docs/sensitive-places.md](../docs/sensitive-places.md) |
 | add or improve a district | [../docs/add-a-district.md](../docs/add-a-district.md) |
 | find photos of a real place, or do without | [../docs/photos.md](../docs/photos.md) |

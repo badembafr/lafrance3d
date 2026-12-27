@@ -12,6 +12,7 @@
 | `tools/look.ts`, `inspect.ts` | pictures and cost of a district; what makes no sense in it |
 | `tools/surroundings`, `materials`, `models`, `sky`, `facades` | optional Python and C programs that made the shared files |
 | `tools/checks` | security, privacy, licenses, districts |
+| `tools/helpers` | what to improve next, photo against game, faults of the street: `docs/helpers.md` |
 | `zones/<id>` | hand surveys, `FIDELITY.md` (what is true) and `PROGRESS.md` (how true each wall is, what to improve first); the list is in `zones/README.md` |
 
 Coordinates: Lambert-93. In the scene, x = east - origin.x and z = origin.y - north, in meters. `main.ts` opens a district, `prepareSession` loads it, `Session` runs it (also available as `window.lafrance3d` to test it).

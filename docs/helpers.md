@@ -1,0 +1,31 @@
+# Helpers: they prepare, you decide
+
+`next`, `compare` and `drive` save time. They are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
+
+**Trust nothing, check everything.** A helper can be wrong, and so can you.
+
+1. Open every photo of the card, several dates and several angles, before choosing a color. One photo in the shade is not a color.
+2. No photo? Search further, then use what you know: the usual front of this kind of shop, the habits of this period and this town. Do not wait for the person to describe the place: most never will.
+3. What you know is a guess about this very wall. Say "assumed", never "seen". A photo found later always wins.
+4. Every wall has several parts: glass, pillars, ground floor, shops. One color for all of them is a mistake (an office building of beige ceramic once came out black).
+5. Every shop of the card appears: same kind, same main color, same place, invented name.
+6. A street is not finished with its walls. Check one by one, on photos and on the aerial view: ground material, its color and its pattern, repairs, curbs and drains, crossings and lines, parking spaces, bollards and barriers, signs and their direction, lights, bins, parked bikes and motorbikes. The map knows very few of them: what the rules of the game placed is "assumed" until a photo confirms it.
+7. Everything rests on something: a block on the quay, a person on a seat, an awning above heads. After adding or moving anything by hand, run `drive`, look at the place from two sides, and compare with a photo. A mistake found by a player becomes one more detector, so that it never comes back.
+8. Tell the person what is seen, what is assumed and what failed. Correct only what is really wrong.
+
+**A helper must earn its place.** Before it is kept, it goes through a trial it can fail, against the simplest method and against luck, with its settings chosen before the results are known. No clear gain: it is removed. It never changes a rule, a check or a license.
+
+| Helper | Trial of 27 December 2026 | Result | Decision |
+|---|---|---|---|
+| order of recognition, used by `next` | first ten buildings, compared with those detailed by hand before it existed | 7 and 6 out of 10; longest front 3 and 5; tallest 3 and 3; luck 3 and 1 | kept |
+| `drive` | twenty walls, trenches and potholes hidden in two districts | full walls 9/10, trenches 9/10, potholes 9/10, half walls 5/10 (some can be driven around), no extra alarm | kept |
+| `drive`, nonsense in the scene | seats moved away and furniture raised by 0.8 m in two districts | 22 out of 26, the four missed are pieces of furniture; it also found 9 awnings too low that nobody had told. Top of a signpost: one false alarm | kept |
+| `drive`, street life | four minutes of simulated life per district, the player's car across a sidewalk | found people up to 134 m away from their path; with a limit of 2.5 m none was left. Chance plays a part: run it twice | kept |
+| `drive`, road missing under the map | four places in Paris looked at from above | mostly a square rebuilt since the map | kept as a question, not as a defect |
+| `compare`, picture | nine free photos | the same crossing, fronts and trees can be judged at a glance | kept |
+| `compare`, score | each photo must match its own view among nine | 5 out of 9 first, luck 1; but good views only reach 30 to 50 | never shown as a mark, only warns of a wrong or old photo |
+| learning the taste of a person from pairs | sixty invented people | 0 to 6 points better after 40 choices, almost nothing before 20 | removed |
+
+`temperature` draws the map of what rests on photos and what is a guess, and lists the visible buildings to find photos for. Warm means "drawn after a photo", not "right": the office building that came out black was warm. It says nothing of the ground, signs or bollards yet.
+
+The sample is small: run a trial again when a helper changes, and correct this table.
