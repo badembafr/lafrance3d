@@ -1,6 +1,8 @@
 # Save and synchronize
 
-Start of a session: `npm run sync` (gets the latest version and its packages).
+Start of a session, before the first change: `npm run sync` (gets the latest version and its packages). Do it again before sending: most conflicts come from an old copy.
+
+**Small commits**: one idea each, that works alone, with a short imperative title. Ten small ones are easier to review and to undo than a big one. When two people touched the same lines, keep both intentions and run `npm run verify`; never erase the work of the other to get through.
 
 **Before the first commit**, `npm run setup` hides the e-mail for this project. Check who signs: `git config user.name && git config user.email`. It should be the person's GitHub name and their private address, `<number>+<name>@users.noreply.github.com`, shown on GitHub in Settings > Emails once "Keep my email addresses private" is on. That box also hides the address when the pull request is merged. Ask the person to tick it; never sign as an AI.
 
