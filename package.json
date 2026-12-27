@@ -25,6 +25,7 @@
     "report": "tsx tools/zone/report.ts",
     "next": "tsx tools/helpers/next.ts",
     "compare": "tsx tools/helpers/compare.ts",
+    "temperature": "tsx tools/helpers/temperature.ts",
     "inspect": "tsx tools/inspect.ts",
     "look": "tsx tools/look.ts",
     "types": "tsc --noEmit",
