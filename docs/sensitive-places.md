@@ -16,6 +16,8 @@ La France 3D shows streets anyone can walk in. It never helps anyone prepare som
 
 **Only as a plain volume seen from the street, without a name.** Police and gendarmerie stations, courts, embassies, railway control centers, shelters for people in danger.
 
-**Never shown anywhere**: cameras, guards, patrols, access codes, security doors, delivery routines, what is behind a gate, or the inside of a school, a hospital or a place of worship.
+**Never shown anywhere**: cameras, guards, patrols, access codes, security doors, delivery routines, what is behind a gate, or the real inside of a school, a hospital or a place of worship.
+
+**Invented insides** are fine when they look nothing like the real plan: a hospital where the player is treated, an evening class for adults. Never a pupil, never a child, never a real person.
 
 **When in doubt**, look at the aerial photo on [cartes.gouv.fr](https://cartes.gouv.fr): if the place is blurred there, it is not for us. The State publishes the list of areas where aerial data may not be collected, known as ZICAD, on [data.gouv.fr](https://www.data.gouv.fr/datasets/zones-interdites-a-la-captation-aerienne-des-donnees-zicad), and changes it regularly. Our list is not complete: the maintainer may refuse a place that is not on it.
