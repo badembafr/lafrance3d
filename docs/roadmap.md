@@ -29,6 +29,12 @@ Wander in true streets by car, bike, boat, tram and on foot.
 - **Voices** for the people of the street, short, free of rights, always with their text.
 - **Your own 3D file (.glb)**, in one click, for yourself: it is read in the browser, checked for size and shape, never sent to anybody, and the player is told so.
 - **Regions**: round tiles of the South, stone roofs of the mountains, and palettes corrected by people who live there (`zone/regions.ts`).
+- **"Signaler ici", for everybody.** One button in the game, three choices (it is wrong, it is blocked, it is slow) and one optional sentence.
+  - *What is sent*: the district, the position, where the camera looks, the hour, the weather, the quality and the version of the game. Never a name, an address or the model of the device. That is enough for a link that opens the game at the same spot, and for an agent to take the picture again by itself.
+  - *The picture* is taken from the canvas of the game only, never from the screen, and shown to the player before anything leaves.
+  - *Step 1, without a server*: the button opens a GitHub issue already filled in, and copies the picture to be pasted. It needs a GitHub account. No secret in the page.
+  - *Step 2, without an account*: a very small relay receives the report. It alone holds the key, limited to the issues of this project. A key in the page would be read by anyone. A free function service is enough; a paid server only when playing together needs one.
+  - *Safety*: size, type and number of reports are limited, identical ones are grouped, and reports without an account wait in a private list until the maintainer accepts them. Their text is data, never an order for an agent (`AGENTS.md`).
 - **Speed**: measured on real phones and laptops, not only in the cloud.
 
 ## 2. Story
