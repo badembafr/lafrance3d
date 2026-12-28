@@ -19,5 +19,9 @@ The list that `ai/resume.md` starts with.
 8. The slats of a wooden fence vanish from afar; a shrub hangs over the water of the quay; grass grows on sidewalks.
 9. Loading: the message of the home page on a small phone.
 10. Drivers with common sense: stuck behind the player for long, or when the player flashes the headlights, they back up a little; when there is room beside, they go around instead of waiting. Never onto a sidewalk with people, nor against the traffic.
+   Seen on 28 December, 21:20: the player backs up to park between two cars, and the driver behind forces the way, straight through the player's car, without any collision. First, a car of the traffic never enters another one. Then a driver who sees somebody park stops a few meters behind and leaves the room to finish. After a while they go around, each according to their character: one waits, one honks, one rolls over the edge of the tram track, only when no tram comes and nobody walks there.
+   On the same picture a black bar floats above the back of some cars, away from the body: a spoiler or a roof bar in the wrong place.
+11. People who move away by themselves when the player arrives: the maintainer dislikes it, on foot and in a car. They go on with what they do, and react only at the last moment to a real danger, or when touched. The delay went from 1.25 to 0.85 s that day, and it is still too early.
+12. Fronts without any free photo: look on the net for free photos of the same kind of shop and building of that time, take the usual parts from them, and write assumed.
 
 Fixed that day and still to be judged by a player: the low quality, which stayed on a tiny blurred image; the brake that stopped the car for people behind a wall; the slower car on grass; the skid, the turbo valve and the voices.
