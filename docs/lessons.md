@@ -38,6 +38,13 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | A curb across every gate for cars | the sidewalk was the same everywhere | it goes down in front of a gate wide enough for a car. `ground.ts`, `driveways` |
 | Yards in the shade drawn as tarmac | grass was read by its green, and shade is blue | a surveyed lawn is green whatever the photo says |
 | Cars parked in the bus lane | they were driving when the laser passed | nobody parks in a surveyed lane. `zone/restyle.ts` |
+| Trees on the road, cars on the road and on the sidewalk at once | the width of the street came from the map, the cars and the trunks from the laser | the curb runs behind a row of parked cars, each tree has its island between two cars, no car keeps two wheels on a curb. `street/parking.ts`; `drive` counts them |
+| A red bus lane, an island too short, a crossing removed by mistake | they were measured on the sharpest photo, years old and without a date | the most recent source decides, then you check. `npm run years` |
+| The sign of a garage beside its door, others on a blank wall | the sign was hung at the point of the map, nobody looked under it | each shop gets its own door and windows, the sign goes above them. `street/shopfronts.ts`; `drive` names a shop without a door, `shops` shows them all |
+| Shops 1.8 m under the sidewalk, and no alarm | surveyed fronts were counted from the lowest corner, and declared no door | their ground floor goes up with the street, and their doors are measured too. `buildings/climb.ts` |
+| Four fronts of the wrong color, although a free photo of them was already in the folder | the photo had only been used for one sign | take every photo of a place out again before touching it |
+| Hedges in front of shops | the laser took a terrace for a bush | nothing grows at the door of a shop. `atItsDoor` |
+| Three cafés of the same name | short lists of names, dealt by position | a district never uses a name twice while others remain. `street/trades.ts` |
 | Two people alike side by side | faces were dealt in turn | never the same person within 9 m. `crowd.ts` |
 | Every shop sold books | one window for all | bread at the baker's, packets, clothes. `buildings/walls.ts` |
 | The game was slower on a screen of 100 Hz than on one of 60 | a limit in milliseconds | follow the refresh of the screen. `rendering/pace.ts` |

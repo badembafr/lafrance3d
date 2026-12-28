@@ -1,6 +1,6 @@
 # Helpers: they prepare, you decide
 
-`next`, `compare`, `overhead`, `plots`, `drive` and `before-after` save time. They are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
+`access`, `next`, `compare`, `overhead`, `years`, `plots`, `views`, `shops`, `drive`, `moved` and `before-after` save time, above all for a small model. None is compulsory, and they are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
 
 **Trust nothing, check everything.** A helper can be wrong, and so can you.
 
@@ -18,14 +18,21 @@
 | You want to | Command |
 |---|---|
 | see a real street from above, 5 cm a pixel, shade lifted, with a grid of coordinates | `overhead -- --at x,z --side 60 --shadows --photo-only` |
-| compare it with the game, same scale; in red, walls that follow nothing | `overhead -- --at x,z` |
+| compare it with the game, same scale, and with the latest flight; in red, walls that follow nothing | `overhead -- --at x,z` |
+| know what changed there, and when: every aerial photo with its date | `years -- --at x,z` |
+| look at a repair from several points at once | `views -- "x,z,tx,tz" "x,z,tx,tz"` |
+| see every shop with its sign, its door and its colors | `shops` |
+| know what else your change moved | `moved` |
+| know which sites are closed to you | `access` |
 | find walls, gates and yards that are missing between private land and the street | `plots`, then `plots -- --write` once you have looked |
 | judge 24 doubtful walls in one look | `plots -- --doubts` |
 | see which building to do next, with its photos | `next`, `compare` |
 | know if every street can be driven and every door reached, and what floats, repeats or blocks | `drive`, `inspect` |
 | show a change: reality, before, after | `before-after -- --at x,z --toward x,z` |
 
-Roofs lean on an aerial photo: judge the ground, not what stands beside a tall building. `overhead`, `plots` and `photos` need the sites listed in `docs/add-a-district.md`; without them, everything else still works.
+Roofs lean on an aerial photo: judge the ground, not what stands beside a tall building. `overhead`, `years`, `plots` and `photos` need the sites of `docs/access.md`; without them, everything else still works.
+
+**A helper is not sacred.** One that no longer helps is repaired, simplified or removed, with its row here and its line in `package.json`. One you wrote for yourself and used twice is worth sharing.
 
 **A helper must earn its place.** Before it is kept, it goes through a trial it can fail, against the simplest method and against luck, with its settings chosen before the results are known. No clear gain: it is removed. It never changes a rule, a check or a license.
 
@@ -42,6 +49,9 @@ Roofs lean on an aerial photo: judge the ground, not what stands beside a tall b
 | `overhead`, `plots` | one boulevard surveyed with them, then judged from the street | bus lanes, islands, lawns, ramps and gates found that no photo showed; two false crossings and three false walls removed | kept |
 | dropping every laser wall that follows no property line | 101 walls of a district, twelve looked at from above | real walls among them, in the shade or on public land | refused: shown with `--doubts`, a person or an AI decides |
 | sunken doors, in `drive` | 212 doors of two districts | 0 after the repair, up to 1.7 m of earth before | kept |
+| `drive`, trees, cars and shops out of place | ten trees and ten cars moved on purpose in each of two districts | 28 out of 28; it also found 5 trees on the road, 28 cars astride a curb and 4 shops without a door, all repaired | kept |
+| `years`, latest flight in `overhead` | a boulevard surveyed at night on the sharpest photo alone, then again with every year | red lanes gone since, a crossing that had been removed by mistake, an island 20 m too short, 70 m of lane separators forgotten | kept: the undated photo never decides alone |
+| `moved` | the canal, before and after a day of corrections | 17 views out of 24 changed, all on purpose; people and shrubs made half of the noise, people are now hidden | kept |
 | learning the taste of a person from pairs | sixty invented people | 0 to 6 points better after 40 choices, almost nothing before 20 | removed |
 
 `temperature` draws the map of what rests on photos and what is a guess, and lists the visible buildings to find photos for. Warm means "drawn after a photo", not "right": the office building that came out black was warm. It says nothing of the ground, signs or bollards yet.

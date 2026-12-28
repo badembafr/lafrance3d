@@ -6,6 +6,8 @@ The rules are in [AGENTS.md](../AGENTS.md), at the root, because tools look for 
 |---|---|
 | do anything well: a place, a bug, something to play with | [method.md](method.md) |
 | continue the project | [resume.md](resume.md) |
+| know which sites to ask for, before you start | [../docs/access.md](../docs/access.md) |
+| correct an agent, a guide or a tool without spoiling it | [replay.md](replay.md) |
 | do more with fewer tokens, choose a model | [spend-less.md](spend-less.md) |
 | avoid the traps already met | [../docs/lessons.md](../docs/lessons.md) |
 | know where the project is going | [../docs/roadmap.md](../docs/roadmap.md) |

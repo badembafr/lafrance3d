@@ -17,21 +17,7 @@ About ten minutes of computer time, and few tokens: see `ai/spend-less.md`.
 7. **Tell the truth** in `zones/<id>/FIDELITY.md`: measured, deduced, made up, and known gaps. A good example: `zones/75-paris/paris/boulevard-de-la-villette`.
 8. Send it by following `ai/sync.md`, with the pictures. Only the district goes in: a change of the code is another pull request.
 
-**From a cloud session** (Claude on the web, Codespaces), allow these sites first, or the download stops at its first line. In Claude on the web: the settings of the environment, network access, custom list. The files that are not pushed are lost when the machine stops: commit and push after each step.
-
-**They cannot be allowed?** Say so in one sentence and go on with what needs nothing: the data of the open districts is already here, so facades, streets, code and tests can all be improved. For a new district, run step 1 on a computer of the person, or ask the maintainer to download it. Never look for another way around a refusal.
-
-```text
-data.geopf.fr
-overpass-api.de
-api.panoramax.xyz
-panoramax.openstreetmap.fr
-panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net
-commons.wikimedia.org
-thumb.wikimedia.org
-upload.wikimedia.org
-velib-metropole-opendata.smovengo.cloud
-```
+**From a cloud session** (Claude on the web, Codespaces), run `npm run access` first and ask the person to allow what is blocked, or the download stops at its first line: `docs/access.md`. The files that are not pushed are lost when the machine stops: commit and push after each step.
 
 Some places are never rebuilt: `docs/sensitive-places.md`. The download refuses them by itself.
 

@@ -628,15 +628,18 @@ export function buildBuildings(E: Entry): Built {
     // A garage opens through its own door; the other shops get bays of the ground floor.
     const garages = shops.filter(({ kind, u }) => /^(car|motorcycle|tyres)/.test(kind) && holes.some((h) => u > h.u0 - 5 && u < h.u1 + 5));
     const kept = new Set<number>();
-    shareOpenings(garages, holes, () => 0).forEach((o, n) => {
-      if (!o) return;
-      const { k, sign } = garages[n];
-      const [from, to] = sign.band ? [sign.band.from, sign.band.to].map((p) => facing(S, p, garages[n].out, 0.3)[0]?.u) : [];
-      if (!sign.band || from === undefined || to === undefined) return front(k, o, 0, plainBoard(o));
+    for (const [n, o] of shareOpenings(garages, holes, () => 0).entries()) {
+      if (!o) continue;
+      const { k, sign, out } = garages[n];
+      const ends = [sign.band?.from, sign.band?.to].flatMap((p) => (p ? facing(S, p, out, 0.3).slice(0, 1) : [])).map(({ u }) => u);
+      if (!sign.band || ends.length < 2) {
+        front(k, o, 0, plainBoard(o));
+        continue;
+      }
       const [low, high] = sign.band.y;
-      add(Math.min(from, to), Math.max(from, to), low, high, 0.04, WALL.plaster + SHARP, hexa(sign.band.tint));
+      add(Math.min(...ends), Math.max(...ends), low, high, 0.04, WALL.plaster + SHARP, hexa(sign.band.tint));
       front(k, o, 0, { tall: Math.min(0.8, high - low - 0.1), y: (low + high) / 2, out: 0.05, awning: false });
-    });
+    }
     // Its office has a window beside the door, behind a metal shutter.
     for (const { k } of pane ? garages : []) {
       const door = fronts[k] && holes[0];

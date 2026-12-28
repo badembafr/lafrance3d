@@ -8,7 +8,8 @@ IGN measurements give the shape, height and position of the buildings. Photos gi
    - Wikimedia Commons by name, because many photos have no coordinates;
    - Mapillary (CC BY-SA 4.0) and KartaView, in a browser;
    - town, department or heritage sites, only if the page of the photo shows a license of `docs/licenses.md`.
-4. **Two sources are better than one.** Check the date: a building may have been repainted. Check that it is the right building: compare the number of floors and the neighbors.
+4. **Two sources are better than one, and the most recent decides.** Check the date: a building may have been repainted, a lane painted red then gray again. `npm run years -- --at x,z` shows the ground on every flight, with its day. Check that it is the right building: compare the number of floors and the neighbors.
+   **Read a photo from one side to the other**: a view along a boulevard shows ten fronts, the lines, the bins and the trees. Write down everything it proves, not only what you came for.
 5. **Write the proof** in the `note` of the building: `"seen on 2020-05-26_commons-90674978.jpg"`.
 6. **Still nothing?** Follow the order below, and write in `FIDELITY.md` what is assumed. `#<id>-plan`, in the game, shows where to stand to take the missing photo: anyone can take it from the street and give it to Panoramax.
 
