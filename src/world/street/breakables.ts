@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import type { Disc, Obstacles } from "../../game/obstacles.ts";
+import { projected } from "../../shared/geometry.ts";
+import type { Panel } from "./fences.ts";
 
 /** Speed at which each kind of street furniture gives way, in m/s: a bin at 12 km/h, a street lamp at 43. */
 export const GIVES_WAY = { bin: 3.4, fence: 4.6, letterBox: 5.5, sign: 5.8, bollard: 7.2, light: 9.5, lamp: 12 };
@@ -17,8 +19,13 @@ interface Part {
   index: number;
   upright: THREE.Matrix4;
 }
+/** A fence panel, and its number among the walls. */
+interface Standing extends Panel {
+  wall: number;
+}
 interface Fallen {
   discs: Disc[];
+  panel: Standing | null;
   parts: Part[];
   shown: THREE.Group;
   /** Direction of the blow, tilt and its speed, height of the object. */
@@ -43,23 +50,33 @@ export interface Crash {
 export class Breakables {
   readonly group = new THREE.Group();
   private readonly standing = new Map<string, Disc[]>();
+  private readonly fence = new Map<string, Standing[]>();
   private readonly fallen: Fallen[] = [];
 
   constructor(
     private readonly street: THREE.Object3D,
     discs: Disc[],
+    panels: Panel[],
     private readonly walls: Obstacles,
     private readonly ground: (x: number, z: number) => number,
     private readonly broke: (crash: Crash, x: number, z: number) => void,
   ) {
     this.group.name = "fallen";
     for (const disc of discs) if (disc[3]) this.stand(disc);
+    for (const p of panels) this.raise({ ...p, wall: walls.addPanel(p.a, p.b, p.top) });
   }
 
   private cell = (x: number, z: number) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
   private stand(disc: Disc) {
     const key = this.cell(disc[0], disc[1]);
     this.standing.set(key, [...(this.standing.get(key) ?? []), disc]);
+  }
+  private raise(panel: Standing) {
+    const key = this.cell((panel.a[0] + panel.b[0]) / 2, (panel.a[1] + panel.b[1]) / 2);
+    this.fence.set(key, [...(this.fence.get(key) ?? []), panel]);
+  }
+  private *fences(x: number, z: number) {
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) yield* this.fence.get(this.cell(x + a * 4, z + b * 4)) ?? [];
   }
   private *near(x: number, z: number) {
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) yield* this.standing.get(this.cell(x + a * 4, z + b * 4)) ?? [];
@@ -77,7 +94,30 @@ export class Breakables {
       this.topple(disc, new THREE.Vector3(vx / speed, 0, vz / speed), speed);
       spent = Math.hypot(spent, holds * COST);
     }
+    for (const panel of [...this.fences(at.x, at.z)]) {
+      const { q, d } = projected([at.x, at.z], panel.a, panel.b);
+      if (d > radius + 0.12 || (q[0] - at.x) * vx + (q[1] - at.z) * vz < 0 || speed < panel.holds) continue;
+      this.flatten(panel, vx, vz, speed);
+      spent = Math.hypot(spent, panel.holds * COST * 0.6);
+    }
     return spent;
+  }
+
+  /** A panel lies down on the far side of the blow, around its own foot, and stays there: one sees where the car went through. */
+  private flatten(panel: Standing, vx: number, vz: number, speed: number) {
+    const { a, b, wall, holds } = panel;
+    const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    this.walls.lift(wall, false);
+    const key = this.cell(x, z);
+    this.fence.set(
+      key,
+      this.fence.get(key)!.filter((p) => p !== panel),
+    );
+    const along = new THREE.Vector3(b[0] - a[0], 0, b[1] - a[1]).normalize();
+    // Across the fence, on the side where the car goes.
+    const way = new THREE.Vector3(-along.z, 0, along.x);
+    if (way.x * vx + way.z * vz < 0) way.negate();
+    this.fell({ discs: [], panel, parts: this.partsAt(x, z, 0.3), x, z, way, speed, holds });
   }
 
   private topple(hit: Disc, way: THREE.Vector3, speed: number) {
@@ -92,49 +132,58 @@ export class Breakables {
         this.standing.get(key)!.filter((d) => d !== disc),
       );
     }
+    this.fell({ discs, panel: null, parts, x, z, way, speed, holds: hit[3]! });
+  }
+
+  /** Takes the parts out of the scenery and lets a copy of them fall. */
+  private fell(o: Pick<Fallen, "discs" | "panel" | "parts"> & { x: number; z: number; way: THREE.Vector3; speed: number; holds: number }) {
+    const { discs, panel, parts, x, z, way, speed, holds } = o;
     const y = this.ground(x, z);
     const shown = new THREE.Group();
     shown.position.set(x, y, z);
     let tall = 0.6;
     const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
     const foot = new THREE.Matrix4().makeTranslation(-x, -y, -z);
-    for (const { mesh, index, upright } of parts) {
-      // An instanced mesh of one: the graphics program is already there, nothing stutters.
-      const copy = new THREE.InstancedMesh(mesh.geometry, mesh.material, 1);
-      copy.setMatrixAt(0, foot.clone().multiply(upright));
-      if (mesh.instanceColor) {
-        const color = new THREE.Color();
-        mesh.getColorAt(index, color);
-        copy.setColorAt(0, color);
-      }
+    const color = new THREE.Color();
+    // One instanced mesh for each mesh of the scenery: the graphics program is already there, nothing stutters.
+    for (const mesh of new Set(parts.map((p) => p.mesh))) {
+      const mine = parts.filter((p) => p.mesh === mesh);
+      const copy = new THREE.InstancedMesh(mesh.geometry, mesh.material, mine.length);
+      mine.forEach(({ index, upright }, k) => {
+        copy.setMatrixAt(k, foot.clone().multiply(upright));
+        if (mesh.instanceColor) {
+          mesh.getColorAt(index, color);
+          copy.setColorAt(k, color);
+        }
+        mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+        tall = Math.max(tall, new THREE.Vector3(0, mesh.geometry.boundingBox!.max.y, 0).applyMatrix4(upright).y - y);
+        mesh.setMatrixAt(index, hidden);
+      });
       copy.castShadow = mesh.castShadow;
       copy.receiveShadow = true;
       copy.frustumCulled = false;
       shown.add(copy);
-      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-      tall = Math.max(tall, new THREE.Vector3(0, mesh.geometry.boundingBox!.max.y, 0).applyMatrix4(upright).y - y);
-      mesh.setMatrixAt(index, hidden);
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.group.add(shown);
-    const holds = hit[3]!;
     this.fallen.push({
       discs,
+      panel,
       parts,
       shown,
       axis: new THREE.Vector3(way.z, 0, -way.x),
       tilt: 0.05,
       spin: Math.min(7, (0.9 * speed) / tall),
       tall,
-      // Hit much faster than needed, it leaves the ground and slides away.
-      slide: way.clone().multiplyScalar(Math.min(9, Math.max(0, speed - holds * 1.2) * 0.55)),
+      // Hit much faster than needed, it leaves the ground and slides away. A panel is held by its neighbors.
+      slide: way.clone().multiplyScalar(panel ? 0 : Math.min(9, Math.max(0, speed - holds * 1.2) * 0.55)),
       age: 0,
     });
     this.broke({ strength: Math.min(1, speed / 25), metal: holds > GIVES_WAY.bin }, x, z);
   }
 
   /** Everything drawn at the foot of an object: post, panels, glass, lid. */
-  private partsAt(x: number, z: number) {
+  private partsAt(x: number, z: number, reach = TOGETHER) {
     const parts: (Part & { d: number })[] = [];
     const upright = new THREE.Matrix4();
     this.street.traverse((o) => {
@@ -142,7 +191,7 @@ export class Breakables {
       const e = o.instanceMatrix.array;
       for (let index = 0; index < o.count; index++) {
         const d = Math.hypot(e[index * 16 + 12] - x, e[index * 16 + 14] - z);
-        if (d >= TOGETHER || !e[index * 16 + 5]) continue;
+        if (d >= reach || !e[index * 16 + 5]) continue;
         o.getMatrixAt(index, upright);
         parts.push({ mesh: o, index, upright: upright.clone(), d });
       }
@@ -175,13 +224,17 @@ export class Breakables {
     }
   }
 
-  private repair({ discs, parts, shown }: Fallen) {
+  private repair({ discs, panel, parts, shown }: Fallen) {
     for (const { mesh, index, upright } of parts) {
       mesh.setMatrixAt(index, upright);
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.walls.addDiscs(discs);
     for (const disc of discs) this.stand(disc);
+    if (panel) {
+      this.walls.lift(panel.wall, true);
+      this.raise(panel);
+    }
     for (const copy of shown.children) (copy as THREE.InstancedMesh).dispose();
     shown.removeFromParent();
   }

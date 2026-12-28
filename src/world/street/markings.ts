@@ -6,7 +6,10 @@ import { d2 } from "../../shared/geometry.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import { closest, type Street } from "./network.ts";
 
-/** Ground paint in clean strokes. `c`: 0 white, 1 yellow, 2 dark joint between two slabs, 3 grassy joint, 4 sheet metal, 5 large worn white area on concrete. */
+/**
+ * Ground paint in clean strokes. `c`: 0 white, 1 yellow, 2 dark joint between two slabs, 3 grassy joint, 4 sheet metal, 5 large worn white area on concrete,
+ * 6 band of light stone such as a gutter, 7 red-brown concrete, 8 dark slab that warns the feet of blind people.
+ */
 export interface Stroke {
   a: V2;
   b: V2;
@@ -362,12 +365,17 @@ const material = (map: THREE.Texture | null) => {
             colS =
                 mix(vec3(.050, .040, .027), mix(vec3(.050, .082, .022), vec3(.105, .105, .042), step(.62, g2.r)), smoothstep(.36, .52, n)) *
                 (.7 + .6 * g2.g);
-          } else if (vTq.z > 3.5)
+          } else if (vTq.z > 5.5)
+            colS = (vTq.z < 6.5   ? vec3(.40, .385, .355)
+                    : vTq.z < 7.5 ? vec3(.225, .125, .100)
+                                  : vec3(.085, .087, .090)) *
+                   (.78 + .36 * g2.g) * (1. - .20 * smoothstep(.45, .8, g1.r));
+          else if (vTq.z > 3.5)
             colS = vTq.z < 4.5 ? vec3(.055, .053, .050) * (.7 + .6 * g2.g)
                                : vec3(.615, .580, .530) * (.80 + .26 * g2.g) * (1. - .22 * smoothstep(.45, .8, g1.r)) *
                                      mix(.80, 1., smoothstep(.0, .05, abs(fract((P.x * .4556 - P.y * .8902) / .74) - .5) * .74));
           float us = g1.r * .5 + g2.g * .3 + (1. - rM.z) * .35 * end + .25 * smoothstep(.10, .0, min(vTq.x, vTq.y)) * g2.r;
-          if (vTq.z > 4.5) {
+          if (vTq.z > 4.5 && vTq.z < 5.5) {
             if (us + .26 * smoothstep(.55, .85, texture2D(wear, P / 6.7 + .3).g) > .97) discard;
           }
           if (vTq.z < 1.5) {

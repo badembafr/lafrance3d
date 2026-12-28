@@ -13,8 +13,9 @@ import { GIVES_WAY } from "./breakables.ts";
 import { empties, lampPost, pose as placeFurniture, planMaterial } from "./furniture.ts";
 import { closest, type Line, streets } from "./network.ts";
 import { Placing } from "./placing.ts";
+import { type BadSign, buildRoadSigns, curbside, judge } from "./road-signs.ts";
 import { placeShelters, type Shelter } from "./shelter.ts";
-import { erect, type Mat, type Signal } from "./signs.ts";
+import { erect, type Mat } from "./signs.ts";
 import { type ShopSurvey, signOf } from "./trades.ts";
 import { drawTramShelters, platforms, tramShelters } from "./tram-stop.ts";
 
@@ -46,6 +47,9 @@ export interface Scenery {
   lights: Light[];
   green: (f: Light, t: number) => 0 | 1 | 2;
   animate: (t: number, night: number) => void;
+  /** Every road sign, and those that a driver would find misplaced. */
+  signs: Mat[];
+  badSigns: () => BadSign[];
   passages: V2[];
   station: Station[];
   lamps: [number, number, number][];
@@ -95,7 +99,7 @@ export function buildStreet(
   const group = new THREE.Group();
   const R = streets(zone);
   const RC = R.filter((street) => street.road);
-  const placing = new Placing(zone.frame, walls, road, trams, RC);
+  const placing = new Placing(zone.frame, walls, road, trams, RC, (p) => ground(...p));
   const { discs } = placing;
   const random = rand(8);
   const inside = (p: V2) => inFrame(p, zone.frame, 3);
@@ -131,36 +135,6 @@ export function buildStreet(
   const post = parts(mat);
   const metal = std({ roughness: 0.4, metalness: 0.7 });
   const M = empties();
-  const mats: Mat[] = [];
-  /** Plants a sign; puts it on a nearby pole if one already faces the same way. */
-  const flagged = (p0: V2, heading: number, ...n: Signal[]) => {
-    const p = placing.offRoad(p0);
-    const v = mats.find((m) => d2(m.p, p) < 2.6 && m.l.length < 3);
-    if (v && !v.l.some((s) => n.includes(s.n) && Math.cos(s.heading - heading) > 0.7)) {
-      v.l.unshift(...n.map((x) => ({ n: x, heading })));
-      return true;
-    }
-    if (v || onRoad(p) || !isFree(p, 0.25) || !trot(p, 0.2) || onTram(p, 1.9)) return false;
-    mats.push({ p, y: ground(...p), heading, l: n.map((x) => ({ n: x, heading })) });
-    placing.take(p, 0.08, GIVES_WAY.sign);
-    return true;
-  };
-  /** Point of the right sidewalk, `s` meters after the start of a path followed in the direction of traffic. */
-  const right = (P: V2[], s: number, l: number, m = 0.7): { p: V2; heading: number } | null => {
-    for (let i = 1; i < P.length; i++) {
-      const L = d2(P[i - 1], P[i]);
-      if (s <= L) {
-        const c = Math.atan2(P[i][1] - P[i - 1][1], P[i][0] - P[i - 1][0]);
-        return {
-          p: placing.offRoad([P[i - 1][0] + Math.cos(c) * s - Math.sin(c) * (l / 2 + m), P[i - 1][1] + Math.sin(c) * s + Math.cos(c) * (l / 2 + m)]),
-          heading: c,
-        };
-      }
-      s -= L;
-    }
-    return null;
-  };
-
   // Street lamps: no public data here, placed every 28 m along named streets.
   const lamps: Pose[] = [];
   for (const street of RC)
@@ -247,141 +221,9 @@ export function buildStreet(
     group.add(panel(texture, 0.95, 0.59, l, { luminous: 0.03 }));
   }
 
-  // Signs derived from the real rules: traffic direction and dead ends (BD TOPO), speed limits, crossings, tram, parking lots (OpenStreetMap).
-  const node = (p: V2) => nodes.get(`${Math.round(p[0])},${Math.round(p[1])}`);
-  const tip = (p: V2) => (node(p)?.n ?? 0) >= 3;
-  for (const street of RC)
-    if (street.direction === "Sens direct" || street.direction === "Sens inverse") {
-      const P = street.direction === "Sens direct" ? street.pts : street.pts.slice().reverse();
-      const end = P[P.length - 1];
-      const av = P[P.length - 2];
-      if (d2(P[0], end) < 14) continue;
-      if (tip(end)) {
-        const c = Math.atan2(end[1] - av[1], end[0] - av[0]);
-        for (const s of [-1, 1])
-          flagged(
-            [end[0] - Math.cos(c) * 4 - Math.sin(c) * (street.l / 2 + 0.7) * s, end[1] - Math.sin(c) * 4 + Math.cos(c) * (street.l / 2 + 0.7) * s],
-            c,
-            "noEntry",
-          );
-      }
-      if (tip(P[0])) {
-        const q = right(P, 5, street.l);
-        if (q) flagged(q.p, q.heading + Math.PI, "oneWay");
-      }
-    }
-  {
-    const deg = new Map<string, number>();
-    for (const street of R)
-      for (const p of [street.pts[0], street.pts[street.pts.length - 1]]) {
-        const k = `${Math.round(p[0])},${Math.round(p[1])}`;
-        deg.set(k, (deg.get(k) ?? 0) + 1);
-      }
-    for (const street of RC)
-      if (street.doubled && street.name)
-        for (const P of [street.pts, street.pts.slice().reverse()]) {
-          const f = P[P.length - 1];
-          if (
-            deg.get(`${Math.round(f[0])},${Math.round(f[1])}`) === 1 &&
-            inside([f[0] - 12, f[1] - 12]) &&
-            inside([f[0] + 12, f[1] + 12]) &&
-            tip(P[0])
-          ) {
-            const q = right(P, 5, street.l);
-            if (q) flagged(q.p, q.heading + Math.PI, "deadEnd");
-          }
-        }
-  }
-  const lanes = zone.osm
-    .filter((o) => o.pts.length > 1 && /^(residential|tertiary|secondary|primary|unclassified|living_street)$/.test(o.tags.highway ?? ""))
-    .map((o) => ({ P: o.pts, t: o.tags }));
-  const seenOnes: { p: V2; n: string }[] = [];
-  for (const o of lanes) {
-    const n: Signal | null =
-      o.t.highway === "living_street"
-        ? "meet"
-        : o.t.maxspeed === "30"
-          ? "v30"
-          : o.t.maxspeed === "50"
-            ? "v50"
-            : o.t.maxspeed === "20"
-              ? "meet"
-              : null;
-    if (!n) continue;
-    for (const P of o.t.oneway === "yes" ? [o.P] : [o.P, o.P.slice().reverse()]) {
-      const q0 = right(P, 9, 0, 0);
-      if (!q0 || !inside(q0.p)) continue;
-      const k = closest(q0.p, RC);
-      if (k.d > 5) continue;
-      const s = Math.cos(k.heading - q0.heading) > 0 ? 1 : -1;
-      const p: V2 = [k.q[0] - Math.sin(k.heading) * (k.r.l / 2 + 0.7) * s, k.q[1] + Math.cos(k.heading) * (k.r.l / 2 + 0.7) * s];
-      if (seenOnes.some((v) => v.n === n && d2(v.p, p) < 70)) continue;
-      if (flagged(p, q0.heading + Math.PI, n)) seenOnes.push({ p, n });
-    }
-  }
   const passages = nodeList.filter((o) => o.t.highway === "crossing" && o.t["crossing:markings"] !== "no").map((o) => o.p);
-  const noLight = nodeList.filter((o) => o.t.highway === "crossing" && /uncontrolled|marked/.test(o.t.crossing ?? "") && o.t.crossing !== "unmarked");
-  for (const o of noLight) {
-    const k = closest(o.p, RC);
-    if (k.d > 6) continue;
-    for (const s of k.r.doubled ? [1, -1] : [k.r.direction === "Sens inverse" ? -1 : 1]) {
-      const c = k.heading + (s > 0 ? 0 : Math.PI);
-      flagged(
-        [k.q[0] - Math.cos(c) * 3 - Math.sin(c) * (k.r.l / 2 + 0.8), k.q[1] - Math.sin(c) * 3 + Math.cos(c) * (k.r.l / 2 + 0.8)],
-        c + Math.PI,
-        "pedestrian",
-      );
-    }
-  }
-  for (const o of nodeList)
-    if (/^(tram_level_crossing|level_crossing)$/.test(o.t.railway ?? "")) {
-      const k = closest(o.p, RC);
-      if (k.d > 6) continue;
-      for (const s of k.r.doubled ? [1, -1] : [k.r.direction === "Sens inverse" ? -1 : 1]) {
-        const c = k.heading + (s > 0 ? 0 : Math.PI);
-        for (const e of [9, 12, 15])
-          if (
-            flagged(
-              [k.q[0] - Math.cos(c) * e - Math.sin(c) * (k.r.l / 2 + 0.8), k.q[1] - Math.sin(c) * e + Math.cos(c) * (k.r.l / 2 + 0.8)],
-              c + Math.PI,
-              "tram",
-            )
-          )
-            break;
-      }
-    }
-  for (const o of nodeList) {
-    const n = o.t.highway === "stop" ? "stop" : o.t.highway === "give_way" ? "giveWay" : null;
-    if (n) {
-      const k = closest(o.p, RC);
-      const c = k.heading + (o.t.direction === "backward" ? Math.PI : 0);
-      flagged([k.q[0] - Math.sin(c) * (k.r.l / 2 + 0.7), k.q[1] + Math.cos(c) * (k.r.l / 2 + 0.7)], c + Math.PI, n);
-    }
-  }
-  for (const o of zone.osm)
-    if (o.tags.amenity === "parking" && o.pts.length > 3 && !/private|no/.test(o.tags.access ?? "")) {
-      let m = { d: 1e9, p: [0, 0] as V2, c: 0 };
-      for (const q of o.pts) {
-        const p = q;
-        const k = closest(p, RC);
-        if (k.d < m.d) m = { d: k.d, p: k.q, c: k.heading };
-      }
-      if (m.d < 30)
-        flagged([m.p[0] - Math.sin(m.c) * 5, m.p[1] + Math.cos(m.c) * 5], m.c + Math.PI, "parking") ||
-          flagged([m.p[0] + Math.sin(m.c) * 5, m.p[1] - Math.cos(m.c) * 5], m.c, "parking");
-    }
   const lights: Light[] = [];
   const pf: Pose[] = [];
-  /** A street can be wider than the map says: a light left on it moves to the right of its traffic, sideways or else to the closest curb. */
-  const besideRoad = (p: V2, heading: number): V2 => {
-    if (!onRoad(p)) return p;
-    // Past a wall it is no longer the sidewalk, but the inside of a building.
-    const stands = (q: V2) => !onRoad(q) && isFree(q, 0.2) && !onTram(q, 1.8) && walls.isFree(p, q);
-    const toward = (angle: number): V2 => [Math.cos(heading + angle), Math.sin(heading + angle)];
-    // From where the traffic comes to where it goes: of two curbs as close, the one before the crossing wins.
-    const around = Array.from({ length: 13 }, (_, i) => toward(Math.PI - (i * Math.PI) / 12));
-    return placing.behindCurb(p, [toward(Math.PI / 2)], 12, stands) ?? placing.behindCurb(p, around, 12, stands) ?? p;
-  };
   for (const o of nodeList)
     if (o.t.highway === "traffic_signals" || (o.t.highway === "crossing" && o.t.crossing === "traffic_signals")) {
       const k = closest(o.p, RC);
@@ -389,11 +231,11 @@ export function buildStreet(
       lights.push({ p: k.q, axis: k.heading });
       for (const s of k.r.doubled ? [1, -1] : [k.r.direction === "Sens inverse" ? -1 : 1]) {
         const c = k.heading + (s > 0 ? 0 : Math.PI);
-        const p = besideRoad(
-          [k.q[0] - Math.cos(c) * 2.5 - Math.sin(c) * (k.r.l / 2 + 0.65), k.q[1] - Math.sin(c) * 2.5 + Math.cos(c) * (k.r.l / 2 + 0.65)],
-          c,
-        );
-        if (!placing.fits(p, 0.2)) continue; // no sidewalk around: rather no light than one in the middle of the street
+        // Before the crossing, on the right of the traffic; where there is no sidewalk, rather no light than one in the middle of the street.
+        const p = [2.5, 3.5, 1.5, 4.5, 5.5, 0.8]
+          .map((back) => curbside(placing, RC, [k.q[0] - Math.cos(c) * back, k.q[1] - Math.sin(c) * back], c, 1, 0.5))
+          .find((q): q is V2 => !!q && placing.fits(q, 0.2));
+        if (!p) continue;
         pf.push({ ...pose(p, c + Math.PI), tint: lights.length - 1 });
         placing.take(p, 0.12, GIVES_WAY.light);
       }
@@ -460,7 +302,8 @@ export function buildStreet(
       takeShelter(spot, b.heading);
       lightSpots(...spot, 6, 0xdfeaff, 0.8);
     }
-    const q = placing.near(beside(0, 2.7), 0.1);
+    // The shelter already says the name of the stop: a pole in front of it would only hide it.
+    const q = spot ? null : placing.near(beside(0.35, 0), 0.1);
     if (!q) continue;
     placing.take(q, 0.08, GIVES_WAY.sign);
     const texture = drawing(1.1, 0.34, 260, (context, L, H) => {
@@ -498,6 +341,12 @@ export function buildStreet(
     takeShelter(p, heading);
     lightSpots(...p, 7, 0xdfeaff, 0.9);
   }
+  const signs = buildRoadSigns(
+    zone,
+    RC,
+    placing,
+    shelters.map((v): V2 => [v.x, v.z]),
+  );
   /** Lit lenses of the traffic lights, for their glint. */
   const visibleLenses = (t: number): Source[] =>
     pf.map((p) => {
@@ -911,7 +760,7 @@ export function buildStreet(
       placing.take(p, 0.36, GIVES_WAY.bin);
     }
   }
-  group.add(erect(mats, metal), placeFurniture(M, zone));
+  group.add(erect(signs.mats, metal), placeFurniture(M, zone));
 
   const color = new THREE.Color();
   let lastOnes = -1;
@@ -930,6 +779,14 @@ export function buildStreet(
     shops,
     shelters: shelters.map((p): V2 => [p.x, p.z]),
     shelterPoses: shelters,
+    badSigns: () =>
+      judge(
+        signs.mats,
+        RC,
+        placing,
+        shelters.map((v): V2 => [v.x, v.z]),
+      ),
+    signs: signs.mats,
     seats: M.benches,
     lamps: lamps.map((p): [number, number, number] => [p.x + Math.cos(p.heading!) * 1.75, p.y + 7.6, p.z + Math.sin(p.heading!) * 1.75]),
     animate: (t, night) => {

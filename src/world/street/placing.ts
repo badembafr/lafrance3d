@@ -23,7 +23,13 @@ export class Placing {
     private readonly road: (x: number, z: number) => number,
     private readonly trams: Line[],
     private readonly carriageways: Street[],
+    readonly height: (p: V2) => number = () => 0,
   ) {}
+
+  /** Exactly on the drawn carriageway. */
+  isStreet = (p: V2) => this.road(...p) > CURB;
+  /** Well inside the district. */
+  inside = (p: V2) => inFrame(p, this.frame, 3);
 
   /** On the carriageway as it is drawn, or too close to it for an object of this radius. */
   onRoad(p: V2, r = 0) {

@@ -4,6 +4,9 @@ import type { V2 } from "../shared/coordinates.ts";
 /** Round obstacle: x, z, radius, and the speed at which it gives way when a car hits it, in m/s; without it, it holds. */
 export type Disc = [number, number, number, number?];
 
+/** Level of a panel that has been knocked down: nobody meets it any more. */
+const LYING = 9;
+
 /** Walls and banks as segments, stored in 8 m cells. */
 export class Obstacles {
   private cells = new Map<string, number[]>();
@@ -21,6 +24,15 @@ export class Obstacles {
     l.forEach(([a, b], i) => {
       this.add(a[0], a[1], b[0], b[1], 0, top(i));
     });
+  }
+  /** One fence panel that can fall. Returns its number, for `lift`. */
+  addPanel(a: V2, b: V2, top: number) {
+    this.add(a[0], a[1], b[0], b[1], 0, top);
+    return this.s.length - 1;
+  }
+  /** Lays a panel on the ground, or stands it up again. */
+  lift(panel: number, standing: boolean) {
+    this.s[panel][4] = standing ? 0 : LYING;
   }
   /** Opens a passage: every wall is cut inside a convex quad (deck of a footbridge). */
   open(poly: V2[], threshold: number, roofEdges: [V2, V2][]) {
@@ -92,7 +104,7 @@ export class Obstacles {
           if (!seen.has(k)) {
             seen.add(k);
             const n = this.s[k][4];
-            if (n && n > 0 !== this.y > this.threshold) continue;
+            if (n === LYING || (n && n > 0 !== this.y > this.threshold)) continue;
             yield this.s[k];
           }
   }

@@ -39,6 +39,8 @@ export const RASTER_LAYERS = {
   dtm: "IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93",
   dsm: "IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93",
   ortho: "HR.ORTHOIMAGERY.ORTHOPHOTOS",
+  /** 5 to 10 cm a pixel instead of 20, where a city had it made: most of Greater Paris. Blank elsewhere. */
+  sharp: "THR.ORTHOIMAGERY.ORTHOPHOTOS",
 };
 
 /** Shared bikes, in GBFS format. Add your city's network here, with its license. */

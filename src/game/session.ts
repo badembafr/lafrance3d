@@ -297,7 +297,7 @@ export class Session {
     dashboard.canvas.after(this.shouts.element);
     this.stations = new Stations(street.station);
     this.places = new Places(zone, street.station);
-    this.breakables = new Breakables(street.group, street.discs, walls, scenery.ground, (crash, x, z) => {
+    this.breakables = new Breakables(street.group, street.discs, scenery.panels, walls, scenery.ground, (crash, x, z) => {
       const { d, side } = this.hear({ x, z });
       this.sounds.smash(crash.strength, crash.metal, d, side);
     });

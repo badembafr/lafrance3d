@@ -18,9 +18,9 @@ import { loadMaterialMaps, MATERIAL_FILES } from "./material-maps.ts";
 import { buildGrass, type Carpet } from "./nature/grass.ts";
 import { type Plantation, plantTrees } from "./nature/trees.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
+import { buildFences, type Panel } from "./street/fences.ts";
 import { loadFurniture } from "./street/furniture.ts";
 import { segments } from "./street/low-walls.ts";
-import { buildPalings } from "./street/palings.ts";
 import { inRamp } from "./street/relief.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
 import { platforms, withPlatforms } from "./street/tram-stop.ts";
@@ -31,6 +31,8 @@ export interface Scenery {
   city: City;
   surroundings: Surroundings | null;
   street: StreetScenery;
+  /** Low fences that a fast car flattens. */
+  panels: Panel[];
   tram: Tram;
   railway: Railway;
   wood: Plantation;
@@ -127,7 +129,7 @@ export async function buildScenery(
     walls.addDiscs(surroundings.discs.filter(([x, z]) => outside(x, z)));
   }
   const tramLimits = surroundings?.bounds.map((v, i) => v + (i < 2 ? 4 : -4));
-  const tram = await step(buildTram(zone, groundEverywhere, mobile, tramLimits, city.destSigns));
+  const tram = await step(buildTram(zone, groundEverywhere, city.road, mobile, tramLimits, city));
   tram.group.traverse((o) => {
     if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) applyLighting(o.material);
   });
@@ -137,9 +139,7 @@ export async function buildScenery(
   scene.add(railway.group);
   walls.addWalls(railway.walls);
   walls.addWalls(tram.railings, () => RAILING);
-  const palings = buildPalings(zone, city.lawns, city.ground, city.road, city.palings);
-  scene.add(palings.group);
-  walls.addWalls(palings.walls, () => palings.height);
+  const fences = buildFences(city.fences, city.ground);
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
   city.cars = city.cars.filter(([x, z]) => offRails(x, z));
@@ -151,6 +151,7 @@ export async function buildScenery(
   const street = await step(
     buildStreet(zone, city.panels, city.cars, walls, city.ground, tram.lines, plants.trees, lamps.drop, mobile, city.road, city.supports, city.shops),
   );
+  street.group.add(fences.group);
   scene.add(tram.group, street.group);
   const posts = tram.posts.map((p): Disc => [p[0], p[1], 0.2]);
   walls.addDiscs([...street.discs, ...posts]);
@@ -180,6 +181,7 @@ export async function buildScenery(
     city,
     surroundings,
     street,
+    panels: fences.panels,
     tram,
     railway,
     wood,

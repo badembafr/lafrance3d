@@ -3,7 +3,7 @@ import type { Zone } from "../../data/zone.ts";
 import { underside } from "../../game/bike.ts";
 import { applyLighting } from "../../rendering/atmosphere.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { d2, inRing } from "../../shared/geometry.ts";
+import { d2, inRing, projected } from "../../shared/geometry.ts";
 import { cylinder, type Pose, parts, repeat } from "../helpers3d.ts";
 import { slabMaterial, trackMaterials } from "../street/ground.ts";
 import { type Line, tramTracks } from "../street/network.ts";
@@ -45,6 +45,14 @@ export const RAILING = 1.05;
 /** How far the driver sees what is on the track, in meters, and how gently the tram slows down for it, in m/s². */
 const AHEAD = 60;
 const GENTLE = 1.1;
+/** Masts of the line: dark shaft, light head and arm. */
+const DARK = 0x3a4146;
+const LIGHT = 0xb9bdc0;
+/** Height of the arm that carries the wires, in meters. */
+const ARM = 6.1;
+/** Usual distance between two masts, and how far one may slide along the track to clear a street, in meters. */
+const MASTS = 34;
+const SLIDE = 15;
 /** Length of a tram, in meters. */
 const TRAIN = MODULES.reduce((sum, l) => sum + l, 0);
 /** From the axis of a track to the people who wait beside it, at most. */
@@ -54,8 +62,76 @@ const STEP_OFF = 2.7;
 /** Farthest platform reached by walking through the cars. */
 const THROUGH = 45;
 
-/** `destSigns`: line and destination shown, in track order; surveyed by hand. */
-export function buildTram(zone: Zone, ground: (x: number, z: number) => number, mobile: boolean, limits?: number[], destSigns: string[] = []): Tram {
+/**
+ * Where the masts stand. A mast read on a photo is kept as it is. Elsewhere they are guessed: between two tracks far enough apart, otherwise beside them,
+ * and never where somebody drives or walks: on a street, a crossing or a platform, it slides along the track, or is left out.
+ */
+export function mastFeet(zone: Pick<Zone, "osm" | "roads">, lines: Line[], road: Field, surveyed: V2[]): V2[] {
+  const [line, other] = lines;
+  if (!other) return surveyed;
+  const crossings = zone.osm.filter((o) => o.pts.length === 1 && /crossing/.test(`${o.tags.highway} ${o.tags.railway}`)).map((o) => o.pts[0]);
+  const slabs = zone.osm
+    .filter((o) => o.pts.length > 3 && (o.tags.railway === "platform" || o.tags.public_transport === "platform"))
+    .map((o) => o.pts);
+  const streets = zone.roads.filter((r) => r.level === 0);
+  const AROUND = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * Math.PI) / 4);
+  const clear = (p: V2) =>
+    AROUND.every((a) => road(p[0] + Math.cos(a) * 0.9, p[1] + Math.sin(a) * 0.9) < 0.1) &&
+    !crossings.some((q) => d2(p, q) < 3.2) &&
+    !slabs.some((ring) => inRing(p, ring)) &&
+    // Outside the drawn district, the axes of the streets are all that is known.
+    !streets.some((r) => r.pts.some((q, i) => i > 0 && projected(p, r.pts[i - 1], q).d < (r.width ?? 4) / 2 + 0.6));
+  const foot = (s: number): V2 | null => {
+    const p = line.en(s);
+    const q = other.chainage([p.x, p.z]);
+    const b = other.p[q.s];
+    return q.d > 3.6 && q.d < 7 ? [(p.x + b[0]) / 2, (p.z + b[1]) / 2] : q.d < 20 ? beside(p, b) : null;
+  };
+  const known = surveyed.map((p) => line.chainage(p).s).sort((a, b) => a - b);
+  const feet = [...surveyed];
+  for (let s = 8; s < line.L - 4; s += MASTS) {
+    // The photo has said everything between its first and its last mast.
+    if (known.length && s > known[0] - MASTS * 0.7 && s < known[known.length - 1] + MASTS * 0.7) continue;
+    for (let k = 0; k <= SLIDE * 2; k++) {
+      const along = s + (k % 2 ? 1 : -1) * Math.ceil(k / 2);
+      const p = along > 2 && along < line.L - 2 ? foot(along) : null;
+      if (!p || !clear(p)) continue;
+      feet.push(p);
+      break;
+    }
+  }
+  return feet;
+}
+/** Foot of a mast that stands beside the tracks, on the side away from the other one. */
+const beside = (p: { x: number; z: number; heading: number }, other: V2): V2 => {
+  const across: V2 = [Math.sin(p.heading), -Math.cos(p.heading)];
+  const side = (other[0] - p.x) * across[0] + (other[1] - p.z) * across[1] > 0 ? -1 : 1;
+  return [p.x + across[0] * 2.4 * side, p.z + across[1] * 2.4 * side];
+};
+/** Arms of a mast: heading and length, one on each side where there is a track. */
+function armsOf(p: V2, lines: Line[]): { heading: number; l: number }[] {
+  const reach = new Map<number, { heading: number; l: number }>();
+  for (const line of lines) {
+    const { s, d } = line.chainage(p);
+    if (d > 9) continue;
+    const q = line.p[s];
+    const heading = Math.atan2(q[1] - p[1], q[0] - p[0]);
+    const side = Math.round(heading / (Math.PI / 2));
+    const known = reach.get(side);
+    if (!known || known.l < d + 0.7) reach.set(side, { heading, l: d + 0.7 });
+  }
+  return [...reach.values()];
+}
+
+/** Surveyed by hand: line and destination shown, in track order; feet of the masts read on the aerial photo. */
+interface TramSurvey {
+  destSigns: string[];
+  masts: V2[];
+}
+type Field = (x: number, z: number) => number;
+/** `road`: 1 on the drawn carriageway, 0 on a sidewalk. */
+export function buildTram(zone: Zone, ground: Field, road: Field, mobile: boolean, limits: number[] | undefined, survey: TramSurvey): Tram {
+  const { destSigns } = survey;
   const group = new THREE.Group();
   const lines = tramTracks(zone, limits);
   if (!lines.length) return { group, tramsets: [], lines, advance: () => {}, posts: [], waitings: [], railings: [], platform: (_, car) => car };
@@ -103,34 +179,38 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
       group.add(mesh);
     }
 
-  // Overhead line: central mast between the two tracks when they run side by side, otherwise a side mast.
-  const [line2, line3] = lines;
-  const mats: Pose[] = [];
-  const arm: Pose[] = [];
-  const posts: V2[] = [];
-  for (let s = 8; s < line2.L - 4; s += 27) {
-    const p = line2.en(s);
-    const q = line3?.chainage([p.x, p.z]);
-    if (!q) continue;
-    const b = line3.p[q.s];
-    const c: V2 = q.d > 2.6 && q.d < 7 ? [(p.x + b[0]) / 2, (p.z + b[1]) / 2] : [p.x + Math.sin(p.heading) * 2, p.z - Math.cos(p.heading) * 2];
-    const y = ground(...c);
-    mats.push({ x: c[0], y, z: c[1] });
-    posts.push(c);
-    arm.push({ x: c[0], y: y + 6, z: c[1], heading: Math.atan2(p.z - b[1], p.x - b[0]) });
+  const posts = mastFeet(zone, lines, road, survey.masts);
+  const masts: Pose[] = [];
+  const arms: [THREE.BufferGeometry, number][] = [];
+  for (const [x, z] of posts) {
+    const y = ground(x, z);
+    masts.push({ x, y, z });
+    // The arm reaches past the farthest track that it holds.
+    for (const { heading, l } of armsOf([x, z], lines))
+      arms.push([
+        new THREE.CylinderGeometry(0.035, 0.035, l, 6)
+          .rotateZ(Math.PI / 2)
+          .translate(l / 2, 0, 0)
+          .rotateY(-heading)
+          .translate(x, y + ARM, z),
+        LIGHT,
+      ]);
   }
-  const grey = new THREE.MeshStandardMaterial({ color: 0x3f464b, roughness: 0.5, metalness: 0.5 });
-  group.add(
-    repeat(
-      parts([
-        [cylinder(0.13, 0.08, 7.2), 0x3f464b],
-        [cylinder(0.24, 0.2, 0.35), 0x3f464b],
-      ]),
-      grey,
-      mats,
-    ),
-    repeat(parts([[new THREE.CylinderGeometry(0.035, 0.035, 4.6, 6).rotateZ(Math.PI / 2), 0x3f464b]]), grey, arm),
-  );
+  if (masts.length) {
+    const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4 });
+    group.add(
+      repeat(
+        parts([
+          [cylinder(0.13, 0.12, ARM - 0.2), DARK],
+          [cylinder(0.24, 0.2, 0.35), DARK],
+          [cylinder(0.12, 0.09, 1.5, 0, ARM - 0.2, 0), LIGHT],
+        ]),
+        steel,
+        masts,
+      ),
+      new THREE.Mesh(parts(arms), steel),
+    );
+  }
   const wires: number[] = [];
   for (const line of lines)
     for (let s = 0; s + 9 < line.L; s += 9) {

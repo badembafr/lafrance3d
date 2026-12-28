@@ -9,6 +9,8 @@ export interface Street {
   direction: string;
   doubled: boolean;
   road: boolean;
+  /** As the BD TOPO names it, such as "Route à 2 chaussées". */
+  nature?: string;
 }
 /** Streets on the ground, in scene coordinates. `l`: displayed width of the carriageway. */
 export function streets(zone: Zone): Street[] {
@@ -21,6 +23,7 @@ export function streets(zone: Zone): Street[] {
       direction: r.direction,
       doubled: r.direction === "Double sens",
       road: !/Sentier|Escalier|empierr|Chemin/.test(r.nature),
+      nature: r.nature,
     }));
 }
 export function closest(p: V2, rs: Street[]) {

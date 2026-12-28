@@ -12,11 +12,11 @@ import { bayMaterial, dirtMaterial, grilleMaterial, roofMaterial, SLATE, wallMat
 import type { Attitude } from "./life/human.ts";
 import { WALL } from "./material-maps.ts";
 import { waterMaterial } from "./nature/water.ts";
+import type { FenceSurvey } from "./street/fences.ts";
 import { buildGround } from "./street/ground.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
-import type { Side } from "./street/palings.ts";
 import { rampWalls } from "./street/ramps.ts";
 import type { Ramp } from "./street/relief.ts";
 import { steps } from "./street/steps.ts";
@@ -51,7 +51,8 @@ interface Data {
       axes?: { name: string; pts: number[][] }[];
       cars?: number[][];
       cobbleBond?: { west: number; south: number; scale: number };
-      tram?: { destSigns: string[]; palings?: Side };
+      tram?: { destSigns: string[]; masts?: V2[] };
+      fences?: FenceSurvey[];
     };
   pedestrianAreas?: number[];
   marks?: number[][];
@@ -86,7 +87,9 @@ export interface City {
   shadows: (here: THREE.Vector3) => void;
   supports: Support[] /** Slab joints where grass grows. */;
   /** Side of the tram tracks with a wooden fence, if it was seen. */
-  palings?: Side;
+  /** Low fences seen on a photo, and the feet of the tram masts. */
+  fences: FenceSurvey[];
+  masts: V2[];
   grassed: Stroke[] /** Tram lines and destinations, surveyed by hand. */;
   destSigns: string[];
   /** Real shops surveyed by hand, under an invented name. */
@@ -494,7 +497,8 @@ export async function loadCity(
   return {
     destSigns: v.structures?.tram?.destSigns ?? [],
     shops: v.structures?.shops ?? [],
-    palings: v.structures?.tram?.palings,
+    fences: v.structures?.fences ?? [],
+    masts: v.structures?.tram?.masts ?? [],
     people: v.structures?.people ?? [],
     group,
     ground: groundHeight,

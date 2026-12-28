@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Zone } from "../../data/zone.ts";
 import { applyLighting, shared } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { inRing } from "../../shared/geometry.ts";
+import { d2, inRing } from "../../shared/geometry.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import type { Support } from "../structures.ts";
 import { closest, streets as network, tramTracks } from "./network.ts";
@@ -32,6 +32,8 @@ export interface Surveys {
   cobbleBond?: { west: number; south: number; scale: number };
 }
 const HOLLOW = 0.13;
+/** Width of the slabs where people cross the tram tracks, in meters: measured on aerial photos at 5 cm a pixel. */
+const TRAM_CROSSING = 4;
 const THRESHOLD = 0.7;
 const BAND = 1.6;
 
@@ -228,6 +230,13 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
         "rgb(255,0,255)",
       );
   for (const l of lawns) line(B.x, l, 3.5, GROUNDS.grass);
+  // Where people cross the tracks, slabs go from one sidewalk to the other: an opening in a lawn or a fence has a reason that one can see.
+  const across = osm.filter((o) => o.p.length === 1 && /^tram_(level_)?crossing$/.test(o.t.railway ?? "")).map((o) => o.p[0]);
+  B.x.lineCap = "butt";
+  for (const o of osm)
+    if (o.p.length > 1 && /footway|path|pedestrian|cycleway/.test(o.t.highway ?? "") && o.p.some((p) => across.some((q) => d2(p, q) < 0.3)))
+      line(B.x, o.p, TRAM_CROSSING, tint(o.t.surface) || GROUNDS.slabs);
+  B.x.lineCap = "round";
   // Railway land: gravel, whatever the aerial photo shows between the trains.
   for (const o of zone.osm)
     if (o.tags.railway === "rail" && o.pts.length > 1) {

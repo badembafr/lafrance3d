@@ -45,6 +45,19 @@ try {
       }
     });
 
+    // Tram masts belong to another group, and are the ones that stand closest to the traffic.
+    const crossings = g.zone.osm.filter(
+      (o: { pts: number[][]; tags: Record<string, string> }) => o.pts.length === 1 && /crossing/.test(`${o.tags.highway} ${o.tags.railway}`),
+    );
+    for (const [x, z] of tram.posts as number[][]) {
+      if (!within(x, z)) continue;
+      if ([0, 1, 2, 3, 4, 5, 6, 7].some((k) => city.road(x + Math.cos(k) * 0.25, z + Math.sin(k) * 0.25) > 0.55)) note("tram mast on the road", x, z);
+      if (crossings.some((o: { pts: number[][] }) => Math.hypot(o.pts[0][0] - x, o.pts[0][1] - z) < 2)) note("tram mast on a crossing", x, z);
+    }
+
+    // Each road sign, read again as a driver would.
+    for (const { p, n, why } of street.badSigns() as { p: number[]; n: string; why: string }[]) note(`sign ${n}: ${why}`, p[0], p[1]);
+
     // Bridges: someone walks across, both ways.
     const cross = (a: number[], b: number[]) => {
       const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
