@@ -23,7 +23,7 @@
 2. The square itself: its true fence and gates, play areas, ball courts, sand for petanque, statue. Sources: the map, the sharp aerial photo, the photos of 17 July 2022. Its lone brick wall was a mistake of the laser and is gone: look for others like it, one by one. Dropping every isolated wall by rule was tried, and took true ones away.
 3. Posts: players find too many of them on the sidewalks of boulevard Marcel Sembat. Count them again on photos, street by street, and remove every row that no photo proves.
 4. Walls that make sense: a plot is closed up to the building, with a gate where one enters. Corner of rue Denfert-Rochereau. A check in `drive` for a wall that stops a car with nothing to see.
-5. Fronts of the shops near the tram stop, from photos. The supermarket is now opposite the crossing.
+5. Fronts of the shops near the tram stop, from photos. The supermarket is now opposite the crossing. At the corner of boulevard Marcel Sembat and rue du 4 Septembre there is a kind of pizzeria, a player says: find its exact front on photos, give it the look of one and an invented name.
 6. Zebra crossings wherever the law and the map want one. The other streets may still show two lanes where there is one, and parked cars where nobody parks.
 7. Tire marks that follow the graphics setting: fewer and shorter in low quality, longer in high.
 8. The slats of a wooden fence vanish from afar; a shrub hangs over the water of the quay; grass grows on sidewalks.
