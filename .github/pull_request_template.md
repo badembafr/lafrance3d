@@ -1,6 +1,6 @@
 ## Ce qui change
 
-<!-- Une ou deux phrases, puis l'image réalité, avant, après : npm run before-after -->
+<!-- Une ou deux phrases sur ce qu'on peut jouer en plus. Puis les images avant/après (npm run before-after, ou npm run views -- --since origin/main) : la carte jouable passe d'abord, les images selon ce qu'il te reste, voir ai/spend-less.md -->
 
 ## À vérifier avant d'envoyer
 

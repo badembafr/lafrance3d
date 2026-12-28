@@ -4,6 +4,7 @@
 
 | Question | Command | Instead of |
 |---|---|---|
+| What do these three words mean, and where is it? | `npm run brief -- "their words"` | asking the person, or reading a district to find a street |
 | What is in this district, what is missing? | `npm run report -- --zone <id>` | opening megabytes of data |
 | Where does work change the most? | `zones/<id>/PROGRESS.md`: detail of each street in percent, and the level worth reaching | polishing what nobody sees |
 | How does it look, is it fast? | `npm run look -- --zone <id>`: six views on one picture, with their cost | playing and taking screenshots |
@@ -32,6 +33,16 @@
 | make it faster; try to break it | medium to large | agents `performance`, `tester` | the usual coding model |
 
 In Claude Code, `/model opusplan` thinks with the strongest model and writes with a cheaper one: a good default for a contribution.
+
+**The map first, then its pictures: adapt to what is left.** What a pull request brings is ground that can be played; pictures only prove it. Look at your model, your plan and the tokens left, and take the row that fits, without asking:
+
+| What is left | On the map | Pictures in the pull request |
+|---|---|---|
+| Little: free plan, small model, end of a limit | one street or one repair, finished and playable | one, of the place that changed the most |
+| Usual | a few streets, or one district | one before and after for each place that changed, three at most |
+| A lot: large plan, strong model | a district, then the next one | reality, before and after for each place, and by night if the light changed |
+
+Drawing a picture costs the computer, not you; only opening it costs. `npm run views -- --since origin/main` puts up to twelve places, before and after, on a single one. Never leave a street half built to make a picture. Nothing left to make one? Send the pull request without it and say so in one line: somebody else will add it.
 
 **When a usage limit is near**: commit what works, write in one line in `ai/resume.md` or in the pull request what comes next, and stop there. Coming back, "Read ai/resume.md and continue" is enough: nothing is explained twice. Never start a long build or several agents in the last part of a limit.
 

@@ -23,6 +23,7 @@
     "photos": "tsx tools/zone/photos.ts",
     "restyle": "tsx tools/zone/restyle.ts",
     "report": "tsx tools/zone/report.ts",
+    "brief": "tsx tools/helpers/brief.ts",
     "next": "tsx tools/helpers/next.ts",
     "compare": "tsx tools/helpers/compare.ts",
     "before-after": "tsx tools/helpers/before-after.ts",

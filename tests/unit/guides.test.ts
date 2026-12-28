@@ -36,6 +36,7 @@ test("agents find the method, the lessons and the helpers from the rules", () =>
     "ai/method.md",
     "ai/README.md",
     "docs/lessons.md",
+    "docs/requests.md",
     "docs/helpers.md",
     "docs/quality.md",
     "docs/licenses.md",

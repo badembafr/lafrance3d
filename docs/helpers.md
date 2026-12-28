@@ -1,6 +1,6 @@
 # Helpers: they prepare, you decide
 
-`access`, `next`, `compare`, `overhead`, `years`, `plots`, `views`, `shops`, `drive`, `moved` and `before-after` save time, above all for a small model. None is compulsory, and they are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
+`access`, `brief`, `next`, `compare`, `overhead`, `years`, `plots`, `views`, `shops`, `drive`, `moved` and `before-after` save time, above all for a small model. None is compulsory, and they are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
 
 **Trust nothing, check everything.** A helper can be wrong, and so can you.
 
@@ -17,10 +17,11 @@
 
 | You want to | Command |
 |---|---|
+| turn a few words into a task: which place, what is known and missing there, which photos, what they mean | `brief -- "refais le garage"` |
 | see a real street from above, 5 cm a pixel, shade lifted, with a grid of coordinates | `overhead -- --at x,z --side 60 --shadows --photo-only` |
 | compare it with the game, same scale, and with the latest flight; in red, walls that follow nothing | `overhead -- --at x,z` |
 | know what changed there, and when: every aerial photo with its date | `years -- --at x,z` |
-| look at a repair from several points at once | `views -- "x,z,tx,tz" "x,z,tx,tz"` |
+| look at a repair from several points at once, or at up to twelve places before and after | `views -- "x,z,tx,tz" "x,z,tx,tz"`, then with `--since origin/main` |
 | see every shop with its sign, its door and its colors | `shops` |
 | know what else your change moved | `moved` |
 | know which sites are closed to you | `access` |
@@ -52,6 +53,7 @@ Roofs lean on an aerial photo: judge the ground, not what stands beside a tall b
 | `drive`, trees, cars and shops out of place | ten trees and ten cars moved on purpose in each of two districts | 28 out of 28; it also found 5 trees on the road, 28 cars astride a curb and 4 shops without a door, all repaired | kept |
 | `years`, latest flight in `overhead` | a boulevard surveyed at night on the sharpest photo alone, then again with every year | red lanes gone since, a crossing that had been removed by mistake, an island 20 m too short, 70 m of lane separators forgotten | kept: the undated photo never decides alone |
 | `moved` | the canal, before and after a day of corrections | 17 views out of 24 changed, all on purpose; people and shrubs made half of the noise, people are now hidden | kept |
+| `brief` | twelve requests of a few words, written before the first run | 8 places out of 9 and 7 meanings out of 12; after repair all of them, so the next trial needs new ones | kept: it saves reading, it does not replace the look |
 | learning the taste of a person from pairs | sixty invented people | 0 to 6 points better after 40 choices, almost nothing before 20 | removed |
 
 `temperature` draws the map of what rests on photos and what is a guess, and lists the visible buildings to find photos for. Warm means "drawn after a photo", not "right": the office building that came out black was warm. It says nothing of the ground, signs or bollards yet.

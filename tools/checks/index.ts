@@ -4,6 +4,7 @@
  */
 import { parseArgs } from "node:util";
 import { type Check, files } from "./common.ts";
+import { learned } from "./learned.ts";
 import { licenses } from "./licenses.ts";
 import { privacy } from "./privacy.ts";
 import { sameRulesAs } from "./protected.ts";
@@ -16,6 +17,7 @@ const checks: [string, Check][] = [
   ["Security", security],
   ["Privacy", privacy],
   ["Licenses", licenses],
+  ["What agents learn", learned],
 ];
 if (!options.essential) checks.push(["Districts", zones]);
 if (options.folder) {
