@@ -318,12 +318,14 @@ export class Session {
     });
     scene.add(this.breakables.group);
     this.terrain = {
-      ground: scenery.ground,
+      // Down in a car park, the player walks on its floor, not on the street above.
+      ground: (x, z) => scenery.carParks.floor(x, z, this.player.y) ?? scenery.ground(x, z),
+      ceiling: (x, z) => scenery.carParks.ceiling(x, z, this.player.y),
       walls,
       movers: () => this.movers(),
       limits: scenery.limits,
       water: (p) => scenery.water?.way.levelAt(p) != null,
-      knock: (at, radius, vx, vz) => this.breakables.knock(at, radius, vx, vz),
+      knock: (at, radius, vx, vz) => (walls.cellar(at.x, at.z) ? 0 : this.breakables.knock(at, radius, vx, vz)),
     };
 
     this.canal = this.openCanal();
@@ -331,7 +333,7 @@ export class Session {
       this.camera,
       dashboard.canvas,
       // Over the canal, the camera may come down to the water.
-      { ...this.terrain, ground: (x, z) => scenery.water?.way.levelAt([x, z]) ?? scenery.ground(x, z) },
+      { ...this.terrain, ground: (x, z) => scenery.water?.way.levelAt([x, z]) ?? this.terrain.ground(x, z) },
       () => this.controls,
       (x, y, z) => this.obstructed(x, y, z),
     );
@@ -405,7 +407,7 @@ export class Session {
       },
       mobile,
     );
-    this.marks = new TireMarks(() => car.dimensions, scenery.ground);
+    this.marks = new TireMarks(() => car.dimensions, this.terrain.ground);
     scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group, this.smoke.points);
     this.studio = this.preparePhoto();
     this.outOfReflections = this.objectsOutOfReflections();
@@ -516,6 +518,11 @@ export class Session {
     this.renderer.forceContextLoss();
   }
 
+  /** Ground under somebody whose feet are at height `y`: down in a car park, its floor. */
+  private level(x: number, z: number, y: number) {
+    return this.scenery.carParks.floor(x, z, y) ?? this.scenery.ground(x, z);
+  }
+
   // What the player can ask for
 
   pass(mode: Mode, animate = true) {
@@ -537,10 +544,11 @@ export class Session {
     }
     if (mode === "car" && front !== "car") this.takeWheel(this.player);
     if (front === "car" && mode !== "car") this.leaveWheel();
-    if (mode === "bike" && front === "foot" && Math.hypot(p.x - c.x, p.z - c.z) > 2.5) Object.assign(c, { x: p.x, z: p.z, heading: p.heading, v: 0 });
+    if (mode === "bike" && front === "foot" && Math.hypot(p.x - c.x, p.z - c.z, p.y - c.y) > 2.5)
+      Object.assign(c, { x: p.x, z: p.z, y: p.y, heading: p.heading, v: 0 });
     if (mode === "foot" && front !== "foot") {
       const [x, z] = this.clear(c.x - Math.sin(c.heading) * 0.95, c.z + Math.cos(c.heading) * 0.95);
-      Object.assign(p, { x, z, y: ground(x, z), heading: c.heading, v: 0, h: 0, vh: 0 });
+      Object.assign(p, { x, z, y: this.level(x, z, c.y), heading: c.heading, v: 0, h: 0, vh: 0 });
       c.v = c.h = 0;
     }
     if (mode === "tour") {
@@ -562,7 +570,7 @@ export class Session {
   private takeWheel(d: { x: number; z: number; heading: number }) {
     const { car, driver: at } = this;
     this.showBike(false);
-    if (!car.group.visible || Math.hypot(at.x - d.x, at.z - d.z) > 5) {
+    if (!car.group.visible || Math.hypot(at.x - d.x, at.z - d.z) > 5 || Math.abs(at.y - this.player.y) > 2) {
       const nearest = this.street([d.x, d.z]);
       const heading = !nearest ? d.heading : Math.cos(nearest.heading - d.heading) >= 0 ? nearest.heading : nearest.heading + Math.PI;
       const [x, z] = this.clear(...(nearest?.q ?? ([d.x, d.z] as V2)), 1.1);
@@ -576,7 +584,7 @@ export class Session {
   private leaveWheel() {
     const { driver: at, cyclist: c } = this;
     const [x, z] = this.clear(at.x + Math.sin(at.heading) * 1.9, at.z - Math.cos(at.heading) * 1.9);
-    Object.assign(c, { x, z, y: this.scenery.ground(x, z), heading: at.heading, v: 0, steering: 0, h: 0, vh: 0 });
+    Object.assign(c, { x, z, y: this.level(x, z, at.y), heading: at.heading, v: 0, steering: 0, h: 0, vh: 0 });
     at.v = at.drift = at.spin = at.throttle = 0;
     this.sounds.stopMotor();
     this.showBike(true);
@@ -1100,9 +1108,10 @@ export class Session {
 
   private rollOn(dt: number) {
     const { driver: a, car, carShadow } = this;
-    const { ground } = this.scenery;
+    const { ground } = this.terrain;
     const unhurt = a.impact;
-    const wet = shared.wet.value;
+    // It does not rain in a car park.
+    const wet = this.scenery.carParks.floor(a.x, a.z, a.y) === undefined ? shared.wet.value : 0;
     // Fast in a puddle, the tires float.
     const floats = wet && a.v > 13 ? 0.5 * puddleAt(a.x, a.z) : 0;
     const before = a.worn.filter((w) => w >= FLAT).length;
@@ -1128,7 +1137,7 @@ export class Session {
       });
       if (a.impact > calm + 0.1) this.sounds.thud(Math.min(1, a.impact / 4));
     }
-    this.roadNoises(dt, before);
+    this.roadNoises(dt, before, wet);
     this.wheelHeights = heights;
     a.y += (plane.y - a.y) * (a.y ? Math.min(1, dt * 14) : 1);
     a.slope += (plane.slope - a.slope) * Math.min(1, dt * 10);
@@ -1139,11 +1148,11 @@ export class Session {
     car.animate(a.v * dt, a.steering, a.bodyRoll, a.pitch, a.brake);
     carShadow.position.set(a.x, a.y + 0.025, a.z);
     carShadow.rotation.set(0, -a.heading, a.slope, "YZX");
-    this.sounds.updateMotor({ speed: a.v, rpm: a.rpm, gear: a.gear, throttle: a.throttle, brake: a.brake }, Math.max(...a.slip), shared.wet.value);
+    this.sounds.updateMotor({ speed: a.v, rpm: a.rpm, gear: a.gear, throttle: a.throttle, brake: a.brake }, Math.max(...a.slip), wet);
   }
 
   /** An empty tire flaps, puddles fly, a hurt motor smokes. `empty`: flat tires at the last step. */
-  private roadNoises(dt: number, empty: number) {
+  private roadNoises(dt: number, empty: number, wet: number) {
     const { driver: a, car } = this;
     const now = a.worn.filter((w) => w >= FLAT).length;
     if (now > empty) {
@@ -1157,13 +1166,13 @@ export class Session {
     const [c, s] = [Math.cos(a.heading), Math.sin(a.heading)];
     this.ahead.set(a.x + c * front * 0.9, a.y + 0.85, a.z + s * front * 0.9);
     this.smoke.animate(dt, clamp((a.damage - 0.5) * 2, 0, 1), this.ahead, c * a.v, s * a.v);
-    if (shared.wet.value < 0.3) return;
+    if (wet < 0.3) return;
     for (const k of [0, 1]) {
       this.splashes[k] -= dt;
       const side = k ? 1 : -1;
       const [x, z] = [a.x + c * front - s * track * side, a.z + s * front + c * track * side];
       const pace = Math.abs(a.v);
-      const deep = pace > 3 && this.splashes[k] <= 0 ? puddleAt(x, z) * shared.wet.value : 0;
+      const deep = pace > 3 && this.splashes[k] <= 0 ? puddleAt(x, z) * wet : 0;
       if (deep < 0.35) continue;
       const strength = clamp(pace / 20, 0.1, 1) * deep;
       const out = side * (1.5 + pace * 0.35);
@@ -1205,9 +1214,14 @@ export class Session {
     carrier.group.updateWorldMatrix(true, true);
     const headlight = shared.beamP.value.setFromMatrixPosition(carrier.headlight.matrixWorld);
     shared.beamD.value.setFromMatrixPosition(carrier.aim.matrixWorld).sub(headlight).normalize();
+    // Headlights come on by themselves at night, and down in a car park.
+    const { carParks } = this.scenery;
+    const { x, y, z } = this.player;
+    const under = carParks.floor(x, z, y) !== undefined;
+    const dark = shared.night.value > 0.5 ? 1 : under ? 0.05 : 0;
     shared.beamF.value =
-      (carrier === car ? car.beam : 1) *
-      (carrier === car && car.flashing ? 5200 : shared.night.value > 0.5 && carrier.group.visible ? (carrier === car ? 2200 : 60) : 0);
+      (carrier === car ? car.beam : 1) * (carrier === car && car.flashing ? 5200 : carrier.group.visible ? dark * (carrier === car ? 2200 : 60) : 0);
+    atmosphere.rain.visible = shared.wet.value > 0 && carParks.floor(position.x, position.z, position.y - 1) === undefined;
 
     const range = atmosphere.range(clamp(120 + (height - 9) * 11, 120, 950));
     camera.getWorldDirection(ahead);
@@ -1220,6 +1234,7 @@ export class Session {
     this.lights.animate(this.time, position);
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     street.watch(position, this.frustum.setFromProjectionMatrix(this.projection));
+    carParks.watch(position, this.frustum);
     this.image.render(atmosphere.air, this.lastStep);
     this.shouts.place(camera, this.dashboard.canvas, this.time);
 
@@ -1314,7 +1329,7 @@ export class Session {
 
   private placeBike(dt: number, pedal: boolean) {
     const c = this.cyclist;
-    const { ground } = this.scenery;
+    const { ground } = this.terrain;
     const [dx, dz] = [Math.cos(c.heading), Math.sin(c.heading)];
     const front = ground(c.x + dx * 0.57, c.z + dz * 0.57);
     const rear = ground(c.x - dx * 0.52, c.z - dz * 0.52);
@@ -1338,7 +1353,7 @@ export class Session {
   private placePedestrian(dt: number) {
     const p = this.walker;
     const wet = this.canal?.wet ?? false;
-    if (!this.encounters.aboard && !wet) p.y += (this.scenery.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
+    if (!this.encounters.aboard && !wet) p.y += (this.terrain.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
     this.pedestrian.place(p, dt, this.canal?.posture(p));
     if (this.pedestrian.stepped() && p.h <= 0 && p.v > 0.4 && !wet) this.sounds.step(p.v);
     this.pedestrianShadow.visible = !wet;

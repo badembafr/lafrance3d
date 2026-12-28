@@ -13,14 +13,16 @@ import type { Attitude } from "./life/human.ts";
 import { WALL } from "./material-maps.ts";
 import type { LockSurvey } from "./nature/lock.ts";
 import { Waterway } from "./nature/waterway.ts";
+import { above, type Room } from "./street/car-parks.ts";
 import type { FenceSurvey } from "./street/fences.ts";
 import type { LampSurvey } from "./street/furniture.ts";
+import type { Door } from "./street/gates.ts";
 import { buildGround } from "./street/ground.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
 import { rampWalls } from "./street/ramps.ts";
-import type { Ramp } from "./street/relief.ts";
+import { headroom, type Ramp, type RampSurvey } from "./street/relief.ts";
 import { steps } from "./street/steps.ts";
 import type { ShopSurvey } from "./street/trades.ts";
 import { type Built, buildStructures, type Structures, type Support } from "./structures.ts";
@@ -57,6 +59,9 @@ interface Data {
       cobbleBond?: { west: number; south: number; scale: number };
       tram?: { destSigns: string[]; masts?: V2[] };
       fences?: FenceSurvey[];
+      /** Ways down to underground car parks, and ground laid by hand where the laser saw something else: corners `[x, z, height]`. */
+      carParks?: RampSurvey[];
+      slopes?: [number, number, number][][];
       /** Width of the carriageway of a street, between its two curbs, in meters. */
       widths?: Record<string, number>;
       streetLamps?: LampSurvey[];
@@ -88,6 +93,9 @@ export interface City {
   /** Side walls of the car park ramps. */
   rampWalls: [V2, V2][];
   ramps: Ramp[];
+  /** Underground car parks, and what closes them. */
+  rooms: Room[];
+  closings: Door[];
   /** Stretches of tram track laid in grass. */
   lawns: V2[][];
   isFree: (x: number, z: number) => boolean /** Picks the shadow model of each block by distance. */;
@@ -179,6 +187,9 @@ export async function loadCity(
   const isFree = (x: number, y: number) => traces.every((f) => f(x, y)) && !surf.some((p) => inPoly(p, x, y));
   const rel = {
     cobbleBond: v.structures?.cobbleBond,
+    carParks: v.structures?.carParks,
+    slopes: v.structures?.slopes,
+    gateways: (v.structures?.doors ?? []).filter((d) => Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) > 2.2).map((d): [V2, V2] => [d.a, d.b]),
     surfaces: v.structures?.surfaces ?? [],
     supports: v.supports ?? [],
     drawn: (v.structures?.walls ?? []).map((m) => m.pts as V2[]),
@@ -253,6 +264,12 @@ export async function loadCity(
     setbacks: meters(v.setbacks),
     batches: v.batches,
     street: grounds.ground,
+    cellars: (a, b) =>
+      grounds.rooms.flatMap((room) => {
+        const part = above(room, a, b);
+        return part ? [{ part, top: room.ceiling + 0.06 }] : [];
+      }),
+    openings: grounds.ramps.map((r) => ({ ...r, top: r.floor + headroom(r) })),
   });
   placeInfo(v.lighting);
 
@@ -540,6 +557,8 @@ export async function loadCity(
     thresholds: built.thresholds,
     road: grounds.road,
     ramps: grounds.ramps,
+    rooms: grounds.rooms,
+    closings: grounds.closings,
     lawns: grounds.lawns,
     rampWalls: grounds.ramps.flatMap(rampWalls),
     grass: grounds.grass,

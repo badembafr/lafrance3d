@@ -2,10 +2,9 @@ import * as THREE from "three";
 import { applyLighting } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { box, parts } from "../helpers3d.ts";
-import { inRamp, type Ramp, rampHeight } from "./relief.ts";
+import { headroom, inRamp, type Ramp, rampHeight } from "./relief.ts";
 
 type Height = (x: number, z: number) => number;
-const DOOR = 2.2;
 const CONCRETE = 0x9d9a92;
 /** Side walls: half thickness, and height above the sidewalk. */
 const HALF = 0.11;
@@ -62,12 +61,14 @@ export function rampCollar(r: Ramp, x0: number, z0: number): { points: V2[]; tri
   return { points: [...outer, ...inner].map((p): V2 => [p.x, p.y]), triangles };
 }
 
-/** Floor, side walls with their parapet, and the closed door of the car park. */
+/** Floor, side walls with their parapet, and the frame of the door; `car-parks.ts` draws what is behind, `gates.ts` what closes it. */
 export function drawRamps(ramps: Ramp[], sidewalk: Height) {
   const group = new THREE.Group();
   if (!ramps.length) return group;
   const material = applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }));
   for (const r of ramps) {
+    const door = headroom(r);
+    const parapet = r.parapet ?? PARAPET;
     const street = streetAt(r, sidewalk);
     const quads: number[] = [];
     const quad = (a: number[], b: number[], c: number[], d: number[]) => quads.push(...a, ...b, ...c, ...a, ...c, ...d);
@@ -83,7 +84,9 @@ export function drawRamps(ramps: Ramp[], sidewalk: Height) {
       quad(at(s0, -half, y0), at(s1, -half, y1), at(s1, half, y1), at(s0, half, y0));
       for (const k of [-1, 1]) {
         const rim = (s: number) => sidewalk(...corner(r, s, k * (half + 0.3))) + 0.02;
-        quad(at(s0, k * half, y0), at(s1, k * half, y1), at(s1, k * half, rim(s1)), at(s0, k * half, rim(s0)));
+        // A finger in front of the parapet, which goes down behind it.
+        const w = k * (half - 0.01);
+        quad(at(s0, w, y0), at(s1, w, y1), at(s1, w, rim(s1)), at(s0, w, rim(s0)));
       }
     }
     const surface = new THREE.BufferGeometry();
@@ -91,29 +94,25 @@ export function drawRamps(ramps: Ramp[], sidewalk: Height) {
     surface.computeVertexNormals();
     const heading = Math.atan2(r.out[1], r.out[0]);
     const L = r.length - 0.6;
-    const pieces: [THREE.BufferGeometry, number][] = [[surface, 0x6f6e6b]];
+    // The sheet of the floor would shade itself: only what stands casts a shadow.
+    const floor = new THREE.Mesh(parts([[surface, 0x6f6e6b]]), material);
+    floor.name = "ramp-floor";
+    floor.receiveShadow = true;
+    group.add(floor);
+    const pieces: [THREE.BufferGeometry, number][] = [];
     const put = (g: THREE.BufferGeometry, s: number, w: number, y: number): THREE.BufferGeometry => {
       const [x, z] = corner(r, s, w);
       return g.rotateY(-heading).translate(x, y, z);
     };
     for (const k of [-1, 1]) {
       const y = sidewalk(...corner(r, L / 2, k * (half + 0.4)));
-      pieces.push([put(box(L, PARAPET + 0.3, HALF * 2, 0, (PARAPET - 0.3) / 2, 0), L / 2, k * (half + HALF), y), CONCRETE]);
-      pieces.push([put(box(L + 0.06, 0.07, HALF * 2 + 0.08, 0, PARAPET + 0.03, 0), L / 2, k * (half + HALF), y), 0xb9b6ad]);
+      pieces.push([put(box(L, parapet + 0.3, HALF * 2, 0, (parapet - 0.3) / 2, 0), L / 2, k * (half + HALF), y), CONCRETE]);
+      pieces.push([put(box(L + 0.06, 0.07, HALF * 2 + 0.08, 0, parapet + 0.03, 0), L / 2, k * (half + HALF), y), 0xb9b6ad]);
     }
-    // Sectional door in its concrete frame, and a yellow and black sill.
-    pieces.push([put(box(0.12, DOOR, r.width - 0.5, 0, DOOR / 2, 0), 0.1, 0, r.floor), 0x5d646a]);
-    for (let k = 1; k < 5; k++) pieces.push([put(box(0.02, 0.03, r.width - 0.5, 0, 0, 0), 0.17, 0, r.floor + (k * DOOR) / 5), 0x3f454a]);
-    for (const k of [-1, 1]) pieces.push([put(box(0.2, DOOR + 0.25, 0.25, 0, (DOOR + 0.25) / 2, 0), 0.1, k * (half - 0.125), r.floor), CONCRETE]);
-    pieces.push([
-      put(
-        box(0.22, Math.max(0.3, r.top - r.floor - DOOR + 0.35), r.width, 0, Math.max(0.3, r.top - r.floor - DOOR + 0.35) / 2, 0),
-        0.1,
-        0,
-        r.floor + DOOR,
-      ),
-      CONCRETE,
-    ]);
+    // The concrete frame of the door.
+    for (const k of [-1, 1]) pieces.push([put(box(0.2, door + 0.25, 0.25, 0, (door + 0.25) / 2, 0), 0.1, k * (half - 0.125), r.floor), CONCRETE]);
+    const lintel = Math.max(0.3, r.top - r.floor - door + (r.parapet === undefined ? 0.35 : 0.06));
+    pieces.push([put(box(0.22, lintel, r.width, 0, lintel / 2, 0), 0.1, 0, r.floor + door), CONCRETE]);
     const mesh = new THREE.Mesh(parts(pieces), material);
     mesh.name = "ramp";
     mesh.castShadow = mesh.receiveShadow = true;

@@ -246,7 +246,7 @@ export class GameCamera {
     const x = center.x + Math.cos(angle) * wanted * this.room + side[0] * this.shifted;
     const z = center.z + Math.sin(angle) * wanted * this.room + side[1] * this.shifted;
     const y = center.y + c.aimH + arm * Math.sin(tilt) * (0.4 + 0.6 * this.room);
-    camera.position.set(x, Math.max(terrain.ground(x, z) + 0.32, y), z);
+    camera.position.set(x, Math.min((terrain.ceiling?.(x, z) ?? Infinity) - 0.2, Math.max(terrain.ground(x, z) + 0.32, y)), z);
     // Straight ahead, the view aims in front of the player; from the side, at the player.
     const advance = this.behind ? 0 : c.advance * Math.max(0, Math.cos(onFoot ? 0 : look.dx + c.aside)) * Math.cos(tilt);
     this.target.set(

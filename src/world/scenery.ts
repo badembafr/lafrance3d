@@ -21,6 +21,7 @@ import { Lock } from "./nature/lock.ts";
 import { type Plantation, plantTrees } from "./nature/trees.ts";
 import type { Waterway } from "./nature/waterway.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
+import { CarParks } from "./street/car-parks.ts";
 import { buildFences, type Panel } from "./street/fences.ts";
 import { loadFurniture } from "./street/furniture.ts";
 import { Gates } from "./street/gates.ts";
@@ -38,6 +39,7 @@ export interface Scenery {
   /** Low fences that a fast car flattens. */
   panels: Panel[];
   gates: Gates;
+  carParks: CarParks;
   /** The canal, if the district has one. */
   water: Water | null;
   tram: Tram;
@@ -147,15 +149,18 @@ export async function buildScenery(
   walls.addWalls(railway.walls);
   walls.addWalls(tram.railings, () => RAILING);
   const fences = buildFences(city.fences, city.ground);
-  const gates = new Gates(city.structures?.doors ?? [], walls, city.ground);
-  scene.add(gates.group);
+  // The door of a car park is hung once the facade above it lets people through.
+  const carParks = new CarParks(city.rooms, walls, mobile);
+  const gates = new Gates([...(city.structures?.doors ?? []), ...city.closings], walls, city.ground);
+  scene.add(gates.group, carParks.group);
   const water = buildWater(city, walls);
   if (water) scene.add(water.group);
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
   city.cars = city.cars.filter(([x, z]) => offRails(x, z));
   plants.trees = plants.trees.filter(([x, , z]) => offRails(x, z));
-  plants.bushes = plants.bushes.filter(([x, , z]) => offRails(x, z));
+  // A shrub planted by hand, with its own radius, may grow right behind the wall of a ramp.
+  plants.bushes = plants.bushes.filter(([x, , z, , r]) => (r ? !city.ramps.some((ramp) => inRamp(ramp, x, z, 0.3)) : offRails(x, z)));
   realignTrees(plants.trees, city.road, city.ground);
   // A tram needs its clearance: no trunk stands next to a track. The laser measures crowns, and puts their trunk under the middle.
   plants.trees = plants.trees.filter((t) => !tram.lines.some((l) => l.chainage([t[0], t[2]]).d < 3.7));
@@ -208,6 +213,7 @@ export async function buildScenery(
     street,
     panels: fences.panels,
     gates,
+    carParks,
     water,
     tram,
     railway,

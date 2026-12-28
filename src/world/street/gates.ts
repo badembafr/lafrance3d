@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Obstacles } from "../../game/obstacles.ts";
 import { applyLighting } from "../../rendering/atmosphere.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { d2, projected } from "../../shared/geometry.ts";
+import { d2, inPolygon, projected } from "../../shared/geometry.ts";
 import { Heap } from "../buildings/buildings.ts";
 import { grilleMaterial } from "../buildings/walls.ts";
 import { box, parts } from "../helpers3d.ts";
@@ -19,6 +19,10 @@ export interface Door {
   move: "swing" | "slide" | "lift";
   /** Height of its foot; the ground when it is not given. */
   y?: number;
+  /** Convex quad where one must be to open it; without it, anybody who comes near does. */
+  approach?: V2[];
+  /** Side toward which its leaves always turn; without it, away from whoever comes. */
+  turns?: 1 | -1;
 }
 
 /** How far somebody is noticed, in meters: a car needs time to stop. */
@@ -142,11 +146,11 @@ export class Gates {
       if (far > 45 && !s.open) continue;
       const near = projected([player.x, player.z], s.a, s.b).d;
       const reach = wheels && s.wide > TWO ? REACH.wheels : REACH.foot;
-      if (near < reach) {
+      if (near < reach && (!s.approach || inPolygon([player.x, player.z], [s.approach]))) {
         if (s.alone > WAITS && !s.open) {
           starts = s.center;
           const across = -(s.b[1] - s.a[1]) * (player.x - s.a[0]) + (s.b[0] - s.a[0]) * (player.z - s.a[1]);
-          s.away = across > 0 ? -1 : 1;
+          s.away = s.turns ?? (across > 0 ? -1 : 1);
         }
         s.alone = 0;
       } else s.alone += dt;
@@ -166,7 +170,11 @@ export class Gates {
       if (move === "swing") shown.rotation.y = -heading - t * 1.45 * turns * away;
       else if (move === "slide")
         shown.position.set(rest.x - Math.cos(heading) * wide * 0.96 * t, rest.y, rest.z - Math.sin(heading) * wide * 0.96 * t);
-      else shown.position.y = rest.y + (h + iron) * 0.95 * t;
+      else {
+        // Rolls up on its drum.
+        shown.scale.y = 1 - 0.96 * t;
+        shown.position.y = rest.y + (h + iron) * 0.96 * t;
+      }
     }
   }
 }

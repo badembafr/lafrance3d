@@ -510,6 +510,11 @@
       "s": "plates",
       "name": "cour claire derrière le mur, photo aérienne de l'IGN à 5 cm par pixel",
       "poly": [[-827.4, 87.2], [-821.8, 92.9], [-822.6, 94.2], [-824.6, 97.3], [-831, 97.4], [-831, 92.6], [-828.4, 91.2], [-828.4, 88.0]]
+    },
+    {
+      "s": "soil",
+      "name": "massif entre les deux rampes, photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [[-756.0, 162.0], [-763.2, 166.0], [-761.0, 167.2], [-759.7, 166.4]]
     }
   ],
   "walls": [
@@ -723,15 +728,6 @@
       "ep": 0.25,
       "mat": "concrete",
       "tint": "#8f8b84"
-    },
-    {
-      "name": "mur bas du parvis, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-758.5, 158.0], [-761.9, 160.1]],
-      "h": 0.6,
-      "ep": 0.25,
-      "mat": "concrete",
-      "tint": "#a39e94",
-      "coping": "#c9c4b8"
     }
   ],
   "hedges": [
@@ -1508,6 +1504,13 @@
       "h": [0.8, 1.5],
       "ra": 0.5,
       "stride": 0.6
+    },
+    {
+      "name": "massif entre les deux rampes, photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [[-757.0, 162.8], [-761.6, 165.4], [-760.4, 166.6], [-759.7, 166.0]],
+      "h": [0.5, 0.95],
+      "ra": 0.42,
+      "stride": 0.5
     }
   ],
   "missing": [
@@ -1778,6 +1781,36 @@
       "name": "bande d'éveil sombre avant les rails, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 8,
       "poly": [[-800.35, 102.95], [-799.85, 102.5], [-797.45, 105.0], [-797.95, 105.45]]
+    },
+    {
+      "name": "bande jaune et blanche en haut de la rampe, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 1,
+      "poly": [[-761.0, 167.5], [-759.6, 166.65], [-759.16, 167.03], [-760.48, 168.02]]
+    },
+    {
+      "name": "bande jaune et blanche en haut de la rampe, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 0,
+      "poly": [[-760.48, 168.02], [-759.16, 167.03], [-758.72, 167.4], [-759.97, 168.53]]
+    },
+    {
+      "name": "bande jaune et blanche en haut de la rampe, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 1,
+      "poly": [[-759.97, 168.53], [-758.72, 167.4], [-758.28, 167.78], [-759.45, 169.05]]
+    },
+    {
+      "name": "bande jaune et blanche en haut de la rampe, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 0,
+      "poly": [[-759.45, 169.05], [-758.28, 167.78], [-757.83, 168.15], [-758.93, 169.57]]
+    },
+    {
+      "name": "bande jaune et blanche en haut de la rampe, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 1,
+      "poly": [[-758.93, 169.57], [-757.83, 168.15], [-757.39, 168.53], [-758.42, 170.08]]
+    },
+    {
+      "name": "bande jaune et blanche en haut de la rampe, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 0,
+      "poly": [[-758.42, 170.08], [-757.39, 168.53], [-756.95, 168.9], [-757.9, 170.6]]
     }
   ],
   "moorings": [[-820.54, 189.39], [-804.96, 219.83], [-766.69, 294.61]],
@@ -2036,5 +2069,35 @@
   ],
   "widths": {
     "Villa Danré": 3.3
-  }
+  },
+  "carParks": [
+    {
+      "name": "descente du parking sous la dalle, photo aérienne de l'IGN à 5 cm par pixel ; hauteurs du laser",
+      "from": [-757.05, 159.95],
+      "to": [-764.4, 164.1],
+      "width": 4,
+      "top": 34.35,
+      "floor": 31.85,
+      "gate": 3.75,
+      "parapet": 0.28
+    }
+  ],
+  "slopes": [
+    [[-757.6, 157.9, 33.66], [-762.3, 159.4, 33.72], [-767.6, 162.4, 33.85], [-765.4, 163.6, 33.9], [-757.05, 159.9, 33.68]],
+    [[-766.9, 161.3, 34.1], [-770.6, 163.6, 34.12], [-771, 168.6, 34.25], [-767, 170.4, 34.35], [-760.6, 168.2, 34.36], [-760.2, 165.8, 34.36]],
+    [[-755.9, 161.8, 33.72], [-763.6, 165.9, 34.3], [-760.6, 167, 34.35]],
+    [[-755.9, 161.7, 33.7], [-752.7, 163.4, 33.7], [-756.8, 169.2, 34.4], [-761.2, 167.4, 34.38]],
+    [[-757.2, 157.6, 33.65], [-752.7, 163.4, 33.7], [-755.9, 161.8, 33.7], [-758.4, 158, 33.66]]
+  ],
+  "doors": [
+    {
+      "name": "portail de la rampe montante, photo aérienne de l'IGN à 5 cm par pixel",
+      "a": [-759.1, 166.35],
+      "b": [-756.75, 168.15],
+      "h": 0,
+      "iron": 1.9,
+      "tint": 3753023,
+      "move": "swing"
+    }
+  ]
 }

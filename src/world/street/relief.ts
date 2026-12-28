@@ -12,6 +12,39 @@ export interface Ramp {
   /** Height of the street at the top, and of the floor in front of the door. */
   top: number;
   floor: number;
+  /** A gate in the open closes the way, this many meters from the door; without it, the door does. */
+  gate?: number;
+  /** Height of the side walls above the sidewalk. */
+  parapet?: number;
+}
+/** A way down seen on an aerial photo: the middle of the ramp, from the street to the door, then what `Ramp` says. `top`: what is above the door. */
+export interface RampSurvey extends Pick<Ramp, "width" | "top" | "floor" | "gate" | "parapet"> {
+  name: string;
+  from: V2;
+  to: V2;
+}
+export const rampFrom = ({ name: _, from, to, ...known }: RampSurvey): Ramp => {
+  const length = Math.hypot(from[0] - to[0], from[1] - to[1]);
+  return { ...known, q: to, out: [(from[0] - to[0]) / length, (from[1] - to[1]) / length], length };
+};
+
+/** Lays the ground on convex polygons whose corners are known, `[x, z, height]`, where the laser saw a bush, a car or a bridge instead. Changes `alt`. */
+export function layGround({ X0, Z0, l, h, alt }: Terrain, slopes: [number, number, number][][]) {
+  for (const corners of slopes)
+    for (let k = 2; k < corners.length; k++) {
+      const [[ax, az, ay], [bx, bz, by], [cx, cz, cy]] = [corners[0], corners[k - 1], corners[k]];
+      const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+      if (Math.abs(area) < 0.01) continue;
+      const [x0, x1] = [Math.min(ax, bx, cx), Math.max(ax, bx, cx)];
+      const [z0, z1] = [Math.min(az, bz, cz), Math.max(az, bz, cz)];
+      for (let j = Math.max(0, Math.ceil(z0 - Z0)); j <= Math.min(h - 1, z1 - Z0); j++)
+        for (let i = Math.max(0, Math.ceil(x0 - X0)); i <= Math.min(l - 1, x1 - X0); i++) {
+          const [x, z] = [X0 + i, Z0 + j];
+          const b = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area;
+          const c = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
+          if (b > -1e-6 && c > -1e-6 && b + c < 1 + 1e-6) alt[j * l + i] = ay + (by - ay) * b + (cy - ay) * c;
+        }
+    }
 }
 
 /** A hollow is looked for in a window of this many meters around each point. */
@@ -194,6 +227,8 @@ function rampIn(
   return { q, out, width, length, top: low.top, floor: low.top - deep };
 }
 
+/** Height of the door and of the car park behind it, in meters: a van does not fit, as in most of them. */
+export const headroom = ({ top, floor }: Ramp) => Math.max(2, Math.min(2.25, top - floor - 0.4));
 /** Position on a ramp: `s` meters from the door and `w` from its middle. */
 export const onRamp = ({ q, out }: Ramp, x: number, z: number) => {
   const [a, b] = [x - q[0], z - q[1]];

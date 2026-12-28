@@ -98,7 +98,7 @@ export function detectTrees(pointCloud: PointCloud, ground: (x: number, y: numbe
 }
 
 /** Hand-surveyed shrub bed: outline, extreme heights, tuft radius and spacing. Output: [x, z, height, radius]; `high`: soil of the bed above the ground. */
-export interface FlowerBed {
+interface FlowerBed {
   name?: string;
   poly: P[];
   h: [number, number];
@@ -106,7 +106,7 @@ export interface FlowerBed {
   stride: number;
   top?: number;
 }
-export function plant(m: FlowerBed): number[][] {
+function plant(m: FlowerBed): number[][] {
   const xs = m.poly.map((p) => p[0]);
   const zs = m.poly.map((p) => p[1]);
   const r: number[][] = [];
@@ -127,7 +127,7 @@ export function plant(m: FlowerBed): number[][] {
   return r;
 }
 /** Strip of `l` meters around a line. */
-export function band(pts: P[], l: number): P[] {
+function band(pts: P[], l: number): P[] {
   const n = pts.map((_p, i): P => {
     const a = pts[Math.max(0, i - 1)];
     const b = pts[Math.min(pts.length - 1, i + 1)];
@@ -256,4 +256,17 @@ export function canopies(
     for (const p of connect(trunk(tree.h, tree.base, m[0], m[1], i * 0.618), q)) Pa.push(p & 255, p >> 8);
   });
   return { n: nb, v: vs, q: Buffer.from(Q).toString("base64"), p: Buffer.from(Pa).toString("base64") };
+}
+
+/** Shrubs of the flower beds and of the clipped hedges, planted one by one: `[x, height of the ground, z, height, radius]`, in game coordinates. */
+export function shrubsOf(
+  { flowerBeds = [], hedges = [] }: { flowerBeds?: FlowerBed[]; hedges?: { type: string; pts: P[]; l: number; h: number }[] },
+  ground: (x: number, z: number) => number,
+): number[][] {
+  const low = hedges
+    .filter((h) => h.type === "shrubs")
+    .map((h): FlowerBed => ({ poly: band(h.pts, h.l * 0.82), h: [h.h * 0.86, h.h * 1.08], ra: 0.36, stride: 0.36 }));
+  return [...flowerBeds, ...low]
+    .flatMap((m) => plant(m).map(([x, z, h, r]) => [x, ground(x, z) + (m.top ?? 0), z, h, r]))
+    .filter((p) => !Number.isNaN(p[1]));
 }

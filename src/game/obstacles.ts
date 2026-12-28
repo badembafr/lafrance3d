@@ -14,13 +14,20 @@ const QUAY = 0.4;
 /** One wall: both ends, whom it stops, its height, its bar, and whom it stops when it stands. */
 type Segment = [number, number, number, number, number, number, number, number];
 
+/** A room under the street: whoever is down there, below the `bar`, only meets its own walls. */
+export interface Cellar {
+  bar: number;
+  holds: (x: number, z: number) => boolean;
+  walls: Obstacles;
+}
+
 /** Walls and banks as segments, stored in 8 m cells. */
 export class Obstacles {
   private cells = new Map<string, number[]>();
   private s: Segment[] = [];
   /** Altitude of whoever moves: on a bridge, its guard rails stop them; below, they pass underneath. */
   y = 99;
-  constructor(panels: number[][], zone: Zone, quays: number[][] | null = null) {
+  constructor(panels: number[][], zone: Pick<Zone, "water">, quays: number[][] | null = null) {
     for (const p of panels) this.add([p[1] / 100, p[2] / 100], [p[3] / 100, p[4] / 100]);
     if (quays) for (const q of quays) this.add([q[0], q[1]], [q[2], q[3]], EVERYBODY, QUAY);
     else for (const poly of zone.water.flat()) for (const an of poly) for (let i = 1; i < an.length; i++) this.add(an[i - 1], an[i], EVERYBODY, QUAY);
@@ -42,6 +49,21 @@ export class Obstacles {
   }
   /** Opens a passage for those above the `bar`: every wall is cut inside a convex quad (deck of a footbridge), and rails hold them on it. */
   open(poly: V2[], bar: number, rails: [V2, V2][]) {
+    this.cut(poly, bar, BELOW);
+    for (const [a, b] of rails) this.add(a, b, ABOVE, Infinity, bar);
+  }
+  private readonly cellars: Cellar[] = [];
+  /** Adds a room under the street, and opens its door, a convex quad, to those who are down there. */
+  addCellar(cellar: Cellar, door: V2[]) {
+    this.cellars.push(cellar);
+    this.cut(door, cellar.bar, ABOVE);
+  }
+  /** The room under the street where the player is, if this point is inside. */
+  cellar(x: number, z: number) {
+    return this.cellars.find((c) => this.y < c.bar && c.holds(x, z)) ?? null;
+  }
+  /** Inside a convex quad, walls only stop those who are still on the wrong side of the `bar`. */
+  private cut(poly: V2[], bar: number, still: number) {
     const direction =
       poly.reduce((t, p, i) => {
         const q = poly[(i + 1) % poly.length];
@@ -70,9 +92,8 @@ export class Obstacles {
       this.s[k][4] = this.s[k][7] = LYING;
       if (t0 > 0.001) this.add([a, b], P(t0), EVERYBODY, top);
       if (t1 < 0.999) this.add(P(t1), [c, d], EVERYBODY, top);
-      this.add(P(t0), P(t1), BELOW, top, bar);
+      this.add(P(t0), P(t1), still, top, bar);
     }
-    for (const [a, b] of rails) this.add(a, b, ABOVE, Infinity, bar);
   }
   private discs = new Map<string, Disc[]>();
   /** What stops nobody, and that people still walk around: bushes. */
@@ -116,6 +137,8 @@ export class Obstacles {
   }
   /** Pushes a disc out of walls. Returns the applied correction. `through`: leaves do not stop it. `over`: height of its foot, which clears low walls. */
   pushOut(p: { x: number; z: number }, r: number, through = false, over = 0): { x: number; z: number; hit: boolean } {
+    const cellar = this.cellar(p.x, p.z);
+    if (cellar) return cellar.walls.pushOut(p, r, through, over);
     let dx = 0;
     let dz = 0;
     let hit = false;
@@ -151,7 +174,25 @@ export class Obstacles {
     return { x: dx, z: dz, hit };
   }
   /** First wall on the way from a to b: the share of the way before it, 1 if there is none, and its height. */
-  first(a: V2, b: V2) {
+  first(a: V2, b: V2): { share: number; height: number } {
+    const [from, to] = [this.cellar(...a), this.cellar(...b)];
+    const cellar = from ?? to;
+    if (!cellar) return this.among(a, b);
+    const inside = cellar.walls.first(a, b);
+    if (from && to) return inside;
+    // Through its door: part of the way in the open, part of it down there.
+    const at = (t: number): V2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    let [near, far] = [0, 1];
+    for (let i = 0; i < 10; i++) {
+      const t = (near + far) / 2;
+      if (cellar.holds(...at(t)) === Boolean(from)) near = t;
+      else far = t;
+    }
+    const open = from ? this.among(at(far), b) : this.among(a, at(near));
+    const share = from ? far + (1 - far) * open.share : open.share < 1 ? near * open.share : 1;
+    return share < inside.share ? { share, height: open.height } : inside;
+  }
+  private among(a: V2, b: V2) {
     let share = 1;
     let height = 0;
     const rx = b[0] - a[0];

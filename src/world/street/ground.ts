@@ -2,12 +2,13 @@ import * as THREE from "three";
 import type { Zone } from "../../data/zone.ts";
 import { applyLighting, shared } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { d2, inRing } from "../../shared/geometry.ts";
+import { d2, inPolygon, inRing } from "../../shared/geometry.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import type { Support } from "../structures.ts";
+import { closing, roomBehind } from "./car-parks.ts";
 import { closest, streets as network, tramTracks } from "./network.ts";
-import { cutCells, drawRamps, rampCollar, withRamps } from "./ramps.ts";
-import { holdGround, readRelief } from "./relief.ts";
+import { cutCells, drawRamps, rampCollar, streetAt, withRamps } from "./ramps.ts";
+import { headroom, holdGround, inRamp, layGround, type RampSurvey, rampFrom, readRelief } from "./relief.ts";
 
 export interface Terrain {
   X0: number;
@@ -30,6 +31,11 @@ export interface Surveys {
   feet?: V2[][] /** Feet of hedges and bushes, as soil: [x, z, radius]. */;
   flowerBeds: number[][] /** Larger cobbles beyond a corner: west of x and south of z. */;
   cobbleBond?: { west: number; south: number; scale: number };
+  /** Ways down to car parks, and ground laid by hand: corners `[x, z, height]`. */
+  carParks?: RampSurvey[];
+  slopes?: [number, number, number][][];
+  /** Gates wide enough for a car, from one post to the other. */
+  gateways?: [V2, V2][];
 }
 const HOLLOW = 0.13;
 /** Width of the slabs where people cross the tram tracks, in meters: measured on aerial photos at 5 cm a pixel. */
@@ -336,16 +342,19 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
 export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: number, rel: Surveys) {
   const { X0, Z0, L, H, l, h, alt } = T;
   holdGround(T, rel.supports);
+  layGround(T, rel.slopes ?? []);
   // Whatever was drawn by hand, dug or flooded is not guessed.
   const dug = [
     ...rel.supports.flatMap((s) => s.p),
     ...zone.water.flat(2).flat(),
     ...rel.drawn.flat(),
     ...zone.roads.filter((r) => r.level < 0).flatMap((r) => r.pts),
+    ...(rel.slopes ?? []).flat().map(([x, z]): V2 => [x, z]),
   ];
   const carriageways = network(zone).filter((street) => street.road);
   const carParks = zone.osm.filter((o) => o.tags.amenity === "parking" && o.pts.length > 3).map((o) => o.pts);
-  const ramps = readRelief(
+  const surveyed = (rel.carParks ?? []).map(rampFrom);
+  const found = readRelief(
     zone,
     T,
     (p) => dug.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 4),
@@ -354,6 +363,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
       return street.d < street.r.l / 2 + 9 || carParks.some((c) => inRing(p, c));
     },
   );
+  const ramps = [...surveyed, ...found.filter((r) => !surveyed.some((s) => Math.hypot(s.q[0] - r.q[0], s.q[1] - r.q[1]) < 12))];
   const lawns = tramLawns(zone, T, photo);
   const P = plans(zone, T, px, rel, lawns);
   const W = P.A.c.width;
@@ -413,6 +423,29 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
       ),
     )
     .filter((k) => k.d < 8);
+  // In front of a gate for cars, the curb goes down to the carriageway.
+  const driveways = [
+    ...(rel.gateways ?? []),
+    ...ramps.map(({ q, out, width, length }): [V2, V2] => {
+      const [x, z] = [q[0] + out[0] * length, q[1] + out[1] * length];
+      const half = width / 2;
+      return [
+        [x - out[1] * half, z + out[0] * half],
+        [x + out[1] * half, z - out[0] * half],
+      ];
+    }),
+  ].flatMap(([a, b]) => {
+    const wide = d2(a, b);
+    const u: V2 = [(b[0] - a[0]) / wide, (b[1] - a[1]) / wide];
+    const middle: V2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return [1, -1].flatMap((side) => {
+      for (let t = 0.4; t < 9; t += 0.3) {
+        const p: V2 = [middle[0] - u[1] * side * t, middle[1] + u[0] * side * t];
+        if (road(...p) > THRESHOLD) return [{ p, u, half: wide / 2 }];
+      }
+      return [];
+    });
+  });
   const scl = trams.flatMap((line) => line.p.filter((_, i) => i % 2 === 0));
   const cellsT = new Map<string, V2[]>();
   for (const p of scl)
@@ -448,6 +481,12 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
         const t = Math.abs(-ux * Math.sin(q.heading) + uz * Math.cos(q.heading)) - q.r.l / 2;
         if (s < 5 && t > -2 && t < 3) ab = Math.max(ab, smoothed(3.6, 1.6, s) * smoothed(2.6, 0.6, t));
       }
+      for (const { p, u, half } of driveways) {
+        const [dx, dz] = [x - p[0], zz - p[1]];
+        const s = Math.abs(dx * u[0] + dz * u[1]);
+        const t = Math.abs(-dx * u[1] + dz * u[0]);
+        if (s < half + 1.2 && t < 2.6) ab = Math.max(ab, smoothed(half + 1.2, half, s) * smoothed(2.6, 1.1, t));
+      }
       altT[k] -= ab * Math.max(0, c - 0.02);
     }
   const tri = (A: Float32Array, x: number, zz: number) => {
@@ -463,6 +502,28 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
   const sidewalk = (x: number, zz: number) => tri(altT, x, zz);
   const ground = withRamps(ramps, (x, zz) => (road(x, zz) > THRESHOLD ? tri(altR, x, zz) : sidewalk(x, zz)), sidewalk);
   const cut = cutCells(ramps, X0, Z0);
+  // A car park needs a building or enough ground above it, and stays on its side of the street.
+  const built = (p: V2) => zone.buildings.some(({ polys }) => polys.some((poly) => inPolygon(p, poly)));
+  const rooms = ramps.flatMap((r) => {
+    const top = r.floor + headroom(r) + 0.07;
+    const others = ramps.filter((o) => o !== r);
+    const room = roomBehind(r, ([x, z]) => {
+      if (x < X0 + 2 || z < Z0 + 2 || x > X0 + L - 2 || z > Z0 + H - 2) return true;
+      if (road(x, z) > THRESHOLD && closest([x, z], carriageways).d < 5) return true;
+      if (others.some((o) => inRamp(o, x, z, 1)) || zone.water.flat().some((poly) => inPolygon([x, z], poly))) return true;
+      return sidewalk(x, z) < top && !built([x, z]);
+    });
+    return room ? [room] : [];
+  });
+  // Under a building, the ground may be lower than the ceiling of its car park.
+  for (const room of rooms)
+    for (let u = 1; u < room.depth; u += 0.5)
+      for (let w = -room.sides[0] + 1; w < room.sides[1]; w += 0.5) {
+        const x = room.q[0] + room.a[0] * u - room.a[1] * w;
+        const z = room.q[1] + room.a[1] * u + room.a[0] * w;
+        if (sidewalk(x, z) < room.ceiling + 0.1 && built([x, z])) cut.add(`${Math.floor(x - X0)},${Math.floor(z - Z0)}`);
+      }
+  const streets = ramps.map((r) => streetAt(r, sidewalk));
 
   const sheet = (A: Float32Array, keep: ((i: number, j: number) => boolean) | null, what: number) => {
     const pos = new Float32Array(l * h * 3);
@@ -776,7 +837,20 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     const j = Math.floor(((zz - Z0) / H) * hV);
     return i < 0 || j < 0 || i >= wV || j >= hV ? 0 : push[j * wV + i] / 255;
   };
-  return { group, ground, road, grass, sidewalk, ramps, lawns };
+  return {
+    group,
+    ground,
+    road,
+    grass,
+    sidewalk,
+    ramps,
+    lawns,
+    rooms,
+    closings: rooms.map((room) => {
+      const k = ramps.findIndex((r) => r.q === room.q);
+      return closing(ramps[k], room, streets[k]);
+    }),
+  };
 }
 
 const uniGrounds = (s: THREE.WebGLProgramParametersWithUniforms) => {

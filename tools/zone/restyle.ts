@@ -1,19 +1,23 @@
 /**
  * npm run restyle -- --zone <id>
  * Applies the hand surveys (`facades.json`, `structures.json`) to a district that is already built, in one second and without downloading anything:
- * colors, materials, balconies, compositions, fences, walls, signs, and the chambers of a lock. Terrain, trees and light need `npm run district:build`.
+ * colors, materials, balconies, compositions, fences, walls, signs, car parks, flower beds, and the chambers of a lock.
+ * What the laser measured, terrain, trees and light, needs `npm run district:build`.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { layGround } from "../../src/world/street/relief.ts";
 import { FOLDERS } from "./config.ts";
 import { enclose } from "./enclosures.ts";
 import { evidence } from "./evidence.ts";
+import type { P } from "./geo.ts";
 import { withRecipes } from "./recipes.ts";
 import { regionOf } from "./regions.ts";
 import type { Panel } from "./roofs.ts";
 import { reaches } from "./structures.ts";
 import { balconies, type Style, type Survey, styleOf } from "./style.ts";
+import { shrubsOf } from "./trees.ts";
 import { waterOf } from "./water.ts";
 import { findZone } from "./zone-index.ts";
 
@@ -77,4 +81,28 @@ if (structures || enclosures.doors.length || enclosures.walls.length) {
   city.structures = rest;
 }
 await writeFile(file, JSON.stringify(city));
+// Flower beds and clipped hedges are planted again; what a photo no longer shows goes away.
+const green = (await read(FOLDERS.output, id, "trees.json")) as { trees: number[][]; bushes: number[][] } | null;
+if (green && structures) {
+  const { l, h, cm } = city.terrain as { l: number; h: number; cm: number[] };
+  const alt = new Float32Array(cm.length);
+  let level = 0;
+  cm.forEach((d, k) => {
+    level += d;
+    alt[k] = level / 100;
+  });
+  const [X0, Z0] = [city.bounds.xmin - city.origin.x, city.origin.y - city.bounds.ymax];
+  layGround({ X0, Z0, L: l, H: h, l, h, alt }, structures.slopes ?? []);
+  const shrubs = shrubsOf(structures, (x, z) => alt[Math.round(z - Z0) * l + Math.round(x - X0)] ?? Number.NaN).map((b) =>
+    b.map((v) => +v.toFixed(2)),
+  );
+  const gone = ((structures.missing ?? []) as { p: P }[]).map((m) => m.p);
+  const near = (x: number, z: number, list: P[], d: number) => list.some((p) => Math.hypot(p[0] - x, p[1] - z) < d);
+  const planted = shrubs.map((b): P => [b[0], b[2]]);
+  // A tree seen on a photo may stand where the laser saw another one.
+  const seen = ((structures.trees ?? []) as { p: P }[]).map((t) => t.p);
+  green.trees = green.trees.filter(([x, , z]) => near(x, z, seen, 0.1) || !near(x, z, gone, 1.5));
+  green.bushes = [...green.bushes.filter((b) => b.length === 4 && !near(b[0], b[2], gone, 1.1) && !near(b[0], b[2], planted, 1)), ...shrubs];
+  await writeFile(path.join(FOLDERS.output, id, "trees.json"), JSON.stringify(green));
+}
 console.log(`${id}: ${changed.length} facades changed (${changed.join(", ") || "none"}), ${before} -> ${balcony.length} balconies.`);

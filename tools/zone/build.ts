@@ -19,7 +19,7 @@ import { download, throughProxy } from "./sources/cache.ts";
 import { altitudes, read } from "./sources/ign.ts";
 import { erase, nearWall, type Reach, reaches, type Structures, supports, toMap } from "./structures.ts";
 import { balconies, near, type Style, sharedWall, styleOf } from "./style.ts";
-import { band, canopies, detectBushes, detectTrees, type FlowerBed, plant, type Tree } from "./trees.ts";
+import { canopies, detectBushes, detectTrees, shrubsOf, type Tree } from "./trees.ts";
 import { centimeters, waterOf } from "./water.ts";
 import { findZone } from "./zone-index.ts";
 
@@ -346,20 +346,7 @@ const trees = detectTrees(pointCloud, ground).filter(
 );
 const built = (x: number, y: number) =>
   neighbors.some((v) => x >= v.box[0] && x <= v.box[2] && y >= v.box[1] && y <= v.box[3] && v.polys.some((p) => inPolygon([x, y], p)));
-const flowerBeds: FlowerBed[] = [
-  ...(((structures as any)?.flowerBeds ?? []) as FlowerBed[]),
-  ...((structures?.hedges ?? []) as any[])
-    .filter((h) => h.type === "shrubs")
-    .map((h): FlowerBed => ({ poly: band(h.pts, h.l * 0.82), h: [h.h * 0.86, h.h * 1.08], ra: 0.36, stride: 0.36 })),
-];
-const saplings = flowerBeds
-  .flatMap((m) =>
-    plant(m).map(([x, z, h, r]) => {
-      const s = ground(x + ORIGIN.x, ORIGIN.y - z) + (m.top ?? 0);
-      return [x, s, z, h, r];
-    }),
-  )
-  .filter((p) => !Number.isNaN(p[1]));
+const saplings = shrubsOf((structures ?? {}) as Parameters<typeof shrubsOf>[0], (x, z) => ground(x + ORIGIN.x, ORIGIN.y - z));
 const bushes = detectBushes(pointCloud, ground, trees, built).filter(
   ([x, y]) =>
     !missing.some((q) => Math.hypot(x - ORIGIN.x - q.p[0], ORIGIN.y - y - q.p[1]) < 1.1) &&
@@ -401,7 +388,7 @@ dit(
   `canopies: ${crowns.n.reduce((a, b) => a + b, 0)} LiDAR cells for ${crowns.n.filter((x) => x).length} trees, ${crowns.n.filter((x) => !x).length} assumed silhouettes`,
 );
 dit(
-  `${trees.length} trees (${missing.length} gone ones dropped, ${surveys2.length} surveyed on photos), ${bushes.length} m2 of hedges and bushes, ${saplings.length} shrubs in ${flowerBeds.length} surveyed flower beds`,
+  `${trees.length} trees (${missing.length} gone ones dropped, ${surveys2.length} surveyed on photos), ${bushes.length} m2 of hedges and bushes, ${saplings.length} shrubs in ${(structures as any)?.flowerBeds?.length ?? 0} surveyed flower beds`,
 );
 // Pits of the trees planted in the parking strip of a hand-drawn carriageway.
 {

@@ -128,6 +128,10 @@ export interface Entry {
   setbacks: Float32Array;
   batches: [number, number][];
   shops?: Set<number>;
+  /** Doors of car parks: middle, way out, width, height of their top. */
+  openings?: { q: [number, number]; out: [number, number]; width: number; top: number }[];
+  /** Underground, walls stop above the ceiling of the car parks: the part of a segment that passes over one, from 0 to 1, and that height. */
+  cellars?: (a: [number, number], b: [number, number]) => { part: [number, number]; top: number }[];
   /** Height of the ground: on a slope, a facade starts where one walks, not at the lowest corner of its building. */
   street?: (x: number, z: number) => number;
 }
@@ -320,9 +324,28 @@ export function buildBuildings(E: Entry): Built {
     const h0 = shop ? Math.max(fh, 3.5) : style === 1 ? Math.max(fh, 3) : fh;
     const Hmax = Math.max(...flats);
     const isFree = Math.min(...S.map((s) => s.partyWall)) < 90;
+    // Where a ramp goes down under this facade, there is no wall, and nothing else opens there.
+    const holes = (E.openings ?? []).flatMap(({ q, out, width, top }) =>
+      S.flatMap((s) => {
+        const [x, z] = [q[0] - s.a[0], q[1] - s.a[1]];
+        const u = x * s.dx + z * s.dz;
+        const faces = -s.dz * out[0] + s.dx * out[1];
+        if (Math.abs(-x * s.dz + z * s.dx) > 0.8 || u < 0 || u > s.L || faces < 0.8) return [];
+        const half = width / 2 - 0.15;
+        return [{ u0: Math.max(0, s.u0 + u - half), u1: Math.min(L, s.u0 + u + half), v1: top - s.ground }];
+      }),
+    );
+    const cellars = S.flatMap((s) =>
+      (E.cellars?.(s.a, [s.a[0] + s.dx * s.L, s.a[1] + s.dz * s.L]) ?? []).map(({ part, top }) => ({
+        u0: s.u0 + part[0] * s.L,
+        u1: s.u0 + part[1] * s.L,
+        v1: Math.min(top - s.ground, 1.2),
+      })),
+    );
     /** The band [u0, u1] is straight, clear and high enough. */
     const possible = (u0: number, u1: number, v0: number, v1: number) => {
       if (u0 < 0.12 || u1 > L - 0.12) return false;
+      if (holes.some((h) => u1 > h.u0 - 0.3 && u0 < h.u1 + 0.3 && v0 < h.v1 + 0.3)) return false;
       const q = S.filter((s) => s.u1 > u0 + 0.01 && s.u0 < u1 - 0.01);
       return q.every(
         (s) =>
@@ -784,8 +807,8 @@ export function buildBuildings(E: Entry): Built {
       for (const x of l) if (x - r[r.length - 1] > 0.003) r.push(x);
       return r;
     };
-    const U = plain([...S.flatMap((s) => [s.u0, s.u1]), ...R.flatMap((r) => [Math.max(0, r.u0), Math.min(L, r.u1)])]);
-    const V = plain([...flats, ...R.flatMap((r) => [r.v0, r.v1])].filter((v) => v <= Hmax + 0.001));
+    const U = plain([...S.flatMap((s) => [s.u0, s.u1]), ...[...R, ...holes, ...cellars].flatMap((r) => [Math.max(0, r.u0), Math.min(L, r.u1)])]);
+    const V = plain([...flats, ...R.flatMap((r) => [r.v0, r.v1]), ...[...holes, ...cellars].map((h) => h.v1)].filter((v) => v <= Hmax + 0.001));
     const bare = U.length - 1;
     const nv = V.length - 1;
     if (bare < 1 || nv < 1) return;
@@ -807,6 +830,9 @@ export function buildBuildings(E: Entry): Built {
       const d = rank(V, Math.min(Hmax, r.v1));
       for (let j = c; j < d; j++) for (let i = a; i < b; i++) C[j * bare + i] = k;
     });
+    for (const h of [...holes, ...cellars])
+      for (let j = 0; j < nv; j++)
+        for (let i = 0; i < bare; i++) if (V[j + 1] < h.v1 + 0.004 && U[i] > h.u0 - 0.004 && U[i + 1] < h.u1 + 0.004) C[j * bare + i] = -2;
     const segFrom = Array.from({ length: bare }, (_, i) => S.indexOf(segA((U[i] + U[i + 1]) / 2)));
     for (let i = 0; i < bare; i++) for (let j = 0; j < nv; j++) if ((V[j] + V[j + 1]) / 2 > flats[segFrom[i]]) C[j * bare + i] = -2;
     const key = (k: number) => (k < 0 ? "x" : R[k].bay ? `b${k}` : `${R[k].d},${R[k].mat},${R[k].t}`);

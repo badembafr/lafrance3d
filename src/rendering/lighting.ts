@@ -47,7 +47,13 @@ export const shared = {
   /** Headlight of the bike or car: place, direction, strength. */ beamP: { value: new THREE.Vector3() },
   beamD: { value: new THREE.Vector3(1, 0, 0) },
   beamF: { value: 0 },
+  /** Underground car park around the player. O: middle of its front wall, floor, ceiling (-999: none); A: way in, depth, half width; D: from its middle to the lane, half width of the door, from its middle to the door. */
+  roomO: { value: new THREE.Vector4(0, 0, 0, -999) },
+  roomA: { value: new THREE.Vector4(1, 0, 0, 0) },
+  roomD: { value: new THREE.Vector3() },
 };
+/** Tubes under the ceiling of a car park: two rows above the lane, one every `step` meters. */
+export const TUBES = { step: 4.9, first: 2.4, w: 1.5 };
 /** Set it before creating the materials: on a phone, five-tap shadows, without penumbra or screen reflections. */
 export const fineness = { lite: false };
 /** Grain of smooth surfaces (paint, plastic, metal, fabric): fine relief and scratches in RG, gloss in B, dust in A. */
@@ -197,7 +203,7 @@ if (!C.envmap_physical_pars_fragment.includes("gHor"))
         vec3 street = mix(gB0 * clamp(1. + 3. * dot(gB1, reflectVec), .25, 3.2), skyR,
                        max(smoothstep(gHor - mr, gHor + mr, reflectVec.y), step(gHor, -8.)));
         #ifdef AVEC_STREET
-        float kC = cubeP.w * (1. - smoothstep(.45, .8, roughness)) * (1. - smoothstep(26., 60., distance(vML, cubeP.xyz)));
+        float kC = cubeP.w * step(gHor, 2.) * (1. - smoothstep(.45, .8, roughness)) * (1. - smoothstep(26., 60., distance(vML, cubeP.xyz)));
         if (kC > .01) {
           vec3 dC = reflectVec;
           if (reflectVec.y < -.02) dC = normalize(vML + reflectVec * min(max(vML.y - groundC, .04) / -reflectVec.y, 45.) - cubeP.xyz);
@@ -345,6 +351,35 @@ const HEAD = `
     return vec4(0.);
   }
 `;
+/** Down in a car park, no sky and no sun: the light of the tubes, what the walls send back, and what daylight comes through the door. a: 1 inside. */
+const INDOORS = `
+  uniform vec4 roomO, roomA;
+  uniform vec3 roomD;
+  bool sheltered(vec3 p) {
+    if (p.y > roomO.w + .03 || p.y < roomO.y - .5) return false;
+    vec2 d = p.xz - roomO.xz;
+    float u = dot(d, roomA.xy);
+    return u > -.25 && u < roomA.z + .2 && abs(dot(d, vec2(-roomA.y, roomA.x))) < roomA.w + .2;
+  }
+  vec4 indoors(vec3 p, vec3 n) {
+    if (!sheltered(p)) return vec4(0.);
+    vec2 d = p.xz - roomO.xz;
+    float u = dot(d, roomA.xy), w = dot(d, vec2(-roomA.y, roomA.x));
+    float axis = w + roomD.x, front = w + roomD.z, corner = min(min(u, roomA.z - u), roomA.w - abs(w));
+    vec3 nR = vec3(dot(n.xz, roomA.xy), n.y, dot(n.xz, vec2(-roomA.y, roomA.x)));
+    float e = (.24 - .07 * n.y) * (.6 + .4 * smoothstep(-.1, 1.2, corner)), k = floor((u - ${TUBES.first.toFixed(2)}) / ${TUBES.step.toFixed(2)} + .5);
+    for (int i = 0; i < 6; i++) {
+      float uT = ${TUBES.first.toFixed(2)} + (k + float(i / 2 - 1)) * ${TUBES.step.toFixed(2)};
+      if (uT < 0. || uT > roomA.z - .7) continue;
+      vec3 v = vec3(uT - u, roomO.w - .05 - p.y, (i % 2 == 0 ? -${TUBES.w.toFixed(2)} : ${TUBES.w.toFixed(2)}) - axis);
+      float d2 = dot(v, v) + .1;
+      v /= sqrt(d2);
+      e += max(dot(nR, v), 0.) * (.25 + .75 * max(v.y, 0.)) / (d2 + .5) * 1.25;
+    }
+    float day = roomD.y * (roomO.w - roomO.y) / (u * u + front * front * .6 + 1.6) * max(.12, .35 - .65 * nR.x);
+    return vec4(vec3(1., 1.01, .93) * e + skyE * day * .8, smoothstep(-.12, .08, u));
+  }
+`;
 /** Basis of all materials: indirect light, reflections bounded by the roofs, street lamps, occlusion. `fixed`: wall or ground, with their own overall normal. */
 export function applyLighting<T extends THREE.Material>(
   m: T,
@@ -390,8 +425,13 @@ export function applyLighting<T extends THREE.Material>(
       "beamP",
       "beamD",
       "beamF",
+      "roomO",
+      "roomA",
+      "roomD",
     ] as const)
       s.uniforms[k] = shared[k];
+    /** Walls, ground and trees never go down there. */
+    const underground = !o.fixed && !o.foliage;
     const material = m as unknown as THREE.MeshPhysicalMaterial;
     const gra =
       o.fixed || o.foliage || !material.isMeshStandardMaterial
@@ -414,7 +454,10 @@ export function applyLighting<T extends THREE.Material>(
           `,
       );
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n#define AVEC_STREET\n${HEAD}${gra ? " varying vec3 vMO, vNO, vOx, vOy, vOz;" : ""}`)
+      .replace(
+        "#include <common>",
+        `#include <common>\n#define AVEC_STREET\n${HEAD}${underground ? INDOORS : ""}${gra ? " varying vec3 vMO, vNO, vOx, vOy, vOz;" : ""}`,
+      )
       .replace(
         "#include <emissivemap_fragment>",
         o.fixed
@@ -437,7 +480,7 @@ export function applyLighting<T extends THREE.Material>(
               o.foliage
                 ? ""
                 : `
-              if (wet > .01) {
+              if (wet > .01 && !sheltered(vML)) {
                 float hU = wet * smoothstep(.45, .85, transformNormalByInverseViewMatrix(normal, viewMatrix).y);
                 diffuseColor.rgb *= 1. - .40 * hU;
                 roughnessFactor = mix(roughnessFactor, .16, .75 * hU);
@@ -496,6 +539,22 @@ export function applyLighting<T extends THREE.Material>(
             eI = skyE * (1. + nM.y * .5) + sunE * .1;
           }
           gHor = clamp((1. - gS) * .62 - .04, -.05, .6);
+          ${
+            underground
+              ? `
+            vec4 iR = indoors(vML, nM);
+            if (iR.a > 0.) {
+              reflectedLight.directDiffuse *= 1. - iR.a;
+              reflectedLight.directSpecular *= 1. - iR.a;
+              eI = mix(eI, iR.rgb, iR.a);
+              gB0 = mix(gB0, iR.rgb * .16, iR.a);
+              gB1 *= 1. - iR.a;
+              gS *= 1. - iR.a;
+              gHor = mix(gHor, 9., iR.a);
+            }
+          `
+              : ""
+          }
           if (beamF > 0.) {
             vec3 dP = beamP - vML;
             float d2 = dot(dP, dP), dN = sqrt(d2), ca = -dot(dP, beamD) / dN, co = smoothstep(.86, .985, ca);

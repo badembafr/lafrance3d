@@ -28,6 +28,8 @@ export interface Terrain {
   movers: () => Iterable<Circle>;
   /** The player does not leave this rectangle. */
   limits: Frame;
+  /** Under this ceiling, the camera stays low. */
+  ceiling?: (x: number, z: number) => number;
   /** Water at this point: one falls into it instead of landing. */
   water?: (p: V2) => boolean;
   /** Breaks what a disc hits at this velocity, if it is weak enough. Returns the speed that it costs, in m/s, or 0. */
@@ -38,7 +40,8 @@ export interface Terrain {
 export function push({ walls, movers }: Terrain, p: { x: number; z: number }, radius: number, over = 0) {
   const wall = walls.pushOut(p, radius, true, over);
   let { x, z, hit } = wall;
-  for (const [cx, cz, r] of movers()) {
+  // Down in a car park, the traffic passes overhead.
+  for (const [cx, cz, r] of walls.cellar(p.x, p.z) ? [] : movers()) {
     const nx = p.x + x - cx;
     const nz = p.z + z - cz;
     const l = Math.hypot(nx, nz);
