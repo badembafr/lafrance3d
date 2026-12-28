@@ -82,7 +82,7 @@ Sur téléphone : le pouce gauche tourne, le pouce droit a les pédales.
 
 De Saint-Denis à la Villette, huit kilomètres le long du canal, coupés en vingt morceaux. Une équipe part de chaque bout, et on se rejoint au milieu.
 
-1. Crée un compte sur GitHub, puis appuie sur « Fork », en haut de cette page : tu as ta propre copie du projet.
+1. Crée un compte sur GitHub, puis appuie sur « Fork », en haut de cette page : tu as ta propre copie du projet. Tu en as déjà une ? Appuie d'abord sur « Sync fork ».
 2. Relie GitHub à ton IA, en lui ouvrant **cette copie seulement**. Le plus simple est de travailler sur ton ordinateur (Claude Code, Cursor, Codex) : aucun site n'y est bloqué. En ligne, il faudra autoriser une liste de sites, que ton IA te donnera.
 3. Ouvre ta copie avec elle, puis colle ceci :
 
