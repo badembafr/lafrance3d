@@ -19,11 +19,11 @@ import { FullMap } from "../ui/full-map.ts";
 import { MiniMap } from "../ui/mini-map.ts";
 import { PhotoMode } from "../ui/photo-mode.ts";
 import { SettingsPanel } from "../ui/settings-panel.ts";
-import { Shouts } from "../ui/shouts.ts";
+import { Shouts, type Why } from "../ui/shouts.ts";
 import { finishOf } from "../world/life/cars/finishes.ts";
 import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
-import { Crowd } from "../world/life/crowd.ts";
+import { Crowd, type Walker } from "../world/life/crowd.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
 import { MODULES } from "../world/life/tramset.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "../world/material-maps.ts";
@@ -156,8 +156,11 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   return session;
 }
 
-/** A driver who rang for this long, in seconds, waits in silence. */
-const GONG = 8;
+/** Words said farther than this are not heard, in meters. */
+const HEARD = 18;
+/** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
+const GONG = 9;
+const TOWED = 22;
 /** How much a bush slows down who goes through, per second. */
 const HELD_BACK: Record<Mode, number> = { flyover: 0, tour: 0, car: 0.9, bike: 2, foot: 2.6 };
 
@@ -263,7 +266,7 @@ export class Session {
       bodies: () => this.bodies(),
       vehicles: () => this.traffic.vehicles(),
       rush: () => this.rush(),
-      scared: (m) => this.shouts.say(this.crowd.walkers.indexOf(m), "scared", m.human.group, 1.95),
+      says: (m, why) => this.answer(m, why),
     });
     this.boat = Boat.moored(zone, city.quays);
     if (this.boat) scene.add(this.boat.group);
@@ -853,6 +856,7 @@ export class Session {
     if (this.encounters.sailing) this.boat!.steer(this.controls.read(), dt, this.terrain);
     this.boat?.place(this.time, dt);
     tram.advance(dt, this.onTracks());
+    if (tram.tramsets.some((t) => t.held > TOWED)) this.freeTrack();
     if (mode === "foot") this.encounters.advance(p);
     this.view.riding = aboard;
     this.scenery.railway.advance(dt);
@@ -902,6 +906,27 @@ export class Session {
     };
   }
 
+  /** The tram has waited long enough: an empty car is towed to the nearest street, a driver is asked to move. */
+  private freeTrack() {
+    for (const t of this.scenery.tram.tramsets) if (t.held > TOWED) t.held = GONG;
+    if (this.mode === "car") return this.dashboard.announce("Le tram attend : libère la voie");
+    const { driver: d, car } = this;
+    const onTrack = (p: V2) => this.scenery.tram.lines.some((l) => l.chainage(p).d < 3);
+    if (!car.group.visible || !onTrack([d.x, d.z])) return;
+    for (let far = 6; far < 60; far += 6)
+      for (let k = 0; k < 8; k++) {
+        const near: V2 = [d.x + Math.cos((k * Math.PI) / 4) * far, d.z + Math.sin((k * Math.PI) / 4) * far];
+        const street = this.street(near);
+        if (!street || onTrack(street.q)) continue;
+        const aside = Math.max(0, street.r.l / 2 - 1.1);
+        const p: V2 = [street.q[0] - Math.sin(street.heading) * aside, street.q[1] + Math.cos(street.heading) * aside];
+        if (onTrack(p) || this.scenery.walls.pushOut({ x: p[0], z: p[1] }, 1.2).hit) continue;
+        Object.assign(d, newDriver(), { x: p[0], z: p[1], heading: street.heading, damage: d.damage, y: this.scenery.ground(...p) });
+        this.showCar(true);
+        return this.dashboard.announce("La dépanneuse a déplacé ta voiture : elle bloquait le tram");
+      }
+  }
+
   /** What a tram stops for: the player, and the car or the bike they left on the track. */
   private *onTracks(): Generator<Circle> {
     const { mode, car, driver: d, cyclist: c, walker: p } = this;
@@ -918,6 +943,15 @@ export class Session {
       const { visible, position: p } = m.human.group;
       if (visible) yield [p.x, p.z, 0.27];
     }
+  }
+
+  /** Someone speaks to the player, if they are close enough to be heard. */
+  private answer(m: Walker, why: Why) {
+    const { position } = m.human.group;
+    if (this.mode === "flyover" || Math.hypot(position.x - this.player.x, position.z - this.player.z) > HEARD) return;
+    // Nobody waits for an empty street, nor thanks someone who is not there.
+    if (why === "waits" && this.mode !== "car") return;
+    this.shouts.say(this.crowd.walkers.indexOf(m), why, m.human.group, 1.95);
   }
 
   private honked(car: DrivingCar, length: number, atPlayer: boolean) {
@@ -1165,7 +1199,7 @@ export class Session {
         const sound = this.hear(m.position);
         if (m.visible && sound.d < tram.d) tram = { ...sound, v: tramset.v };
       }
-      if (tramset.held > 0.4 && tramset.held < GONG) this.sounds.gong(this.hear(tramset.modules[0].position).d);
+      if (tramset.rings && tramset.held < GONG) this.sounds.gong(this.hear(tramset.modules[0].position).d);
     }
     this.sounds.follow({
       speed: this.mode === "foot" || inFlyover ? 0 : this.player.v,

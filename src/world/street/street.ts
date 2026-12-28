@@ -15,30 +15,11 @@ import { closest, type Line, streets } from "./network.ts";
 import { Placing } from "./placing.ts";
 import { placeShelters, type Shelter } from "./shelter.ts";
 import { erect, type Mat, type Signal } from "./signs.ts";
+import { type ShopSurvey, signOf } from "./trades.ts";
 import { drawTramShelters, platforms, tramShelters } from "./tram-stop.ts";
 
-const TRADES: Record<string, [string, number, number]> = {
-  bakery: ["BOULANGERIE", 0x7a3b1c, 0xffb869],
-  convenience: ["ALIMENTATION", 0x1f6a3d, 0x6dff9c],
-  supermarket: ["SUPERMARCHÉ", 0x9c1c22, 0xff6d5e],
-  hairdresser: ["COIFFEUR", 0x26262b, 0xff7ad0],
-  butcher: ["BOUCHERIE", 0x8c1d1d, 0xff5a4a],
-  pharmacy: ["PHARMACIE", 0x0f7a45, 0x35ff8f],
-  restaurant: ["RESTAURANT", 0x5a2430, 0xff9650],
-  fast_food: ["GRILL", 0xa33a14, 0xff7a2e],
-  cafe: ["CAFÉ", 0x3a2a20, 0xffc27a],
-  bar: ["BAR", 0x1d2b46, 0x6aa8ff],
-  bank: ["BANQUE", 0x18406e, 0x7fb8ff],
-  car_repair: ["GARAGE", 0x2f4d73, 0x8fc4ff],
-  laundry: ["LAVERIE", 0x1b6d8a, 0x6fe3ff],
-  clothes: ["PRÊT-À-PORTER", 0x2c2c30, 0xffffff],
-  mobile_phone: ["TÉLÉPHONIE", 0x4b2a78, 0xc08aff],
-  beauty: ["BEAUTÉ", 0x7b3359, 0xff8ad2],
-  optician: ["OPTICIEN", 0x23505f, 0x9fe8ff],
-  tobacco: ["TABAC", 0x8c1d1d, 0xff5040],
-  florist: ["FLEURS", 0x2f6a3a, 0x9dff9a],
-};
-
+/** Two plans of the district are never closer than this, in meters. */
+const ONE_PLAN = 25;
 /** Meters between two docks of a bike station, and between two bike stands. */
 const DOCK = 0.85;
 const STAND = 0.95;
@@ -89,6 +70,7 @@ export function buildStreet(
   mobile: boolean,
   road: (x: number, z: number) => number,
   supports: { p: number[][]; side: number }[] = [],
+  surveyed: ShopSurvey[] = [],
 ): Scenery {
   /** Nearest retaining wall: foot, direction, and normal toward the upper ground. */
   const wall = (p: V2) => {
@@ -558,7 +540,7 @@ export function buildStreet(
   const taken = new Set<string>();
   for (const o of nodeList) {
     const k = o.t.shop ?? o.t.amenity ?? "";
-    const me = TRADES[k] ?? (o.t.shop ? (["COMMERCE", 0x3b4247, 0xffe0b0] as [string, number, number]) : null);
+    const me = signOf(o.t, o.p, surveyed);
     if (!me) continue;
     let m: { f: (typeof F)[number]; q: V2; d: number } | null = null;
     for (const f of F) {
@@ -578,21 +560,21 @@ export function buildStreet(
     const key = `${Math.round(p[0] / 4)},${Math.round(p[1] / 4)}`;
     if (taken.has(key)) continue;
     taken.add(key);
-    shops.push({ p, heading: n, name: me[0] });
+    shops.push({ p, heading: n, name: me.name });
     const hex = (v: number) => `#${v.toString(16).padStart(6, "0")}`;
     const texture = drawing(w, 0.62, 160, (context, W, H) => {
-      context.fillStyle = hex(me[1]);
+      context.fillStyle = hex(me.board);
       context.fillRect(0, 0, W, H);
       context.fillStyle = "#fbf4e6";
-      text(context, me[0], W / 2, H * 0.54, H * 0.62, W * 0.86, "700 {}px Georgia, 'Times New Roman', serif");
+      text(context, me.name, W / 2, H * 0.54, H * 0.62, W * 0.86, "700 {}px Georgia, 'Times New Roman', serif");
     });
     const texture2 = drawing(w, 0.62, 160, (context, W, H) => {
       context.fillStyle = "#000";
       context.fillRect(0, 0, W, H);
-      context.shadowColor = hex(me[2]);
+      context.shadowColor = hex(me.glow);
       context.shadowBlur = H * 0.25;
-      context.fillStyle = hex(me[2]);
-      text(context, me[0], W / 2, H * 0.54, H * 0.62, W * 0.86, "700 {}px Georgia, 'Times New Roman', serif");
+      context.fillStyle = hex(me.glow);
+      text(context, me.name, W / 2, H * 0.54, H * 0.62, W * 0.86, "700 {}px Georgia, 'Times New Roman', serif");
     });
     const material = new THREE.MeshStandardMaterial({
       map: texture,
@@ -602,19 +584,19 @@ export function buildStreet(
       roughness: 0.5,
     });
     neons.push(material);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, w), new THREE.MeshStandardMaterial({ color: me[1], roughness: 0.7 }));
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, w), new THREE.MeshStandardMaterial({ color: me.board, roughness: 0.7 }));
     mesh.add(new THREE.Mesh(new THREE.PlaneGeometry(w, 0.62).rotateY(Math.PI / 2).translate(0.0706, 0, 0), material));
     mesh.position.set(p[0] + Math.cos(n) * 0.09, f.ground + 3.08, p[1] + Math.sin(n) * 0.09);
     mesh.rotation.y = -n;
     group.add(mesh);
-    lightSpots(p[0] + Math.cos(n) * 1.8, p[1] + Math.sin(n) * 1.8, 8, me[2], 1);
+    lightSpots(p[0] + Math.cos(n) * 1.8, p[1] + Math.sin(n) * 1.8, 8, me.glow, 1);
     const dr: V2 = [p[0] - Math.cos(c) * (w / 2 - 0.1) + Math.cos(n) * 0.55, p[1] - Math.sin(c) * (w / 2 - 0.1) + Math.sin(n) * 0.55];
     const cross = k === "pharmacy";
     const texture3 = drawing(0.8, 0.8, 200, (context, W, H) => {
       context.fillStyle = "#08090b";
       context.fillRect(0, 0, W, H);
-      context.fillStyle = context.strokeStyle = hex(me[2]);
-      context.shadowColor = hex(me[2]);
+      context.fillStyle = context.strokeStyle = hex(me.glow);
+      context.shadowColor = hex(me.glow);
       context.shadowBlur = 16;
       if (cross) {
         context.fillRect(W * 0.36, H * 0.12, W * 0.28, H * 0.76);
@@ -622,7 +604,14 @@ export function buildStreet(
       } else {
         context.lineWidth = W * 0.035;
         context.strokeRect(W * 0.09, H * 0.09, W * 0.82, H * 0.82);
-        text(context, me[0].slice(0, me[0].length > 9 ? 5 : 9), W / 2, H * 0.52, H * 0.3, W * 0.7);
+        // On the small square sign, whole words, one under the other.
+        const words = me.name
+          .split(" ")
+          .filter((w) => w.length > 2 || me.name.length < 8)
+          .slice(0, 3);
+        words.forEach((w, i) => {
+          text(context, w, W / 2, H * (0.5 + (i - (words.length - 1) / 2) * 0.24), H * 0.2, W * 0.72);
+        });
       }
     });
     const material2 = new THREE.MeshStandardMaterial({
@@ -638,8 +627,8 @@ export function buildStreet(
     mesh2.rotation.y = -n;
     mesh2.castShadow = true;
     group.add(mesh2);
-    if (/bakery|convenience|butcher|cafe|restaurant|fast_food|florist|bar/.test(k))
-      stores.push({ x: p[0], y: f.ground + 2.78, z: p[1], heading: n, e: Math.min(1.25, w / 3.4), tint: me[1] });
+    if (/bakery|convenience|grocer|butcher|cafe|restaurant|fast_food|florist|bar/.test(k))
+      stores.push({ x: p[0], y: f.ground + 2.78, z: p[1], heading: n, e: Math.min(1.25, w / 3.4), tint: me.board });
   }
   if (stores.length) {
     const geometry = parts([
@@ -793,6 +782,8 @@ export function buildStreet(
       (o.t.tourism === "information" ? [M.plans, 0.55, 0.45] : null) ??
       (a === "recycling" ? [closest(o.p, RC).d < 14 && !onTram(o.p, 14) ? M.glass : M.markers, 1, 0.95] : null);
     if (!q) continue;
+    // The map counts every face of a panel: one plan per place is enough.
+    if (q[0] === M.plans && M.plans.some((m) => d2([m.x, m.z], o.p) < ONE_PLAN)) continue;
     const p = placing.near(o.p, q[1]);
     if (p) place(q[0], p, toward(p), q[2], q[3]);
   }

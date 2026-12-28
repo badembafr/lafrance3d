@@ -13,7 +13,7 @@ import type { Pose } from "./helpers3d.ts";
 import type { Spot } from "./life/crowd.ts";
 import { type Attitude, loadPeople } from "./life/human.ts";
 import { buildRailway, type Railway, RailwayLand } from "./life/railway.ts";
-import { buildTram, type Tram } from "./life/tram.ts";
+import { buildTram, RAILING, type Tram } from "./life/tram.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "./material-maps.ts";
 import { buildGrass, type Carpet } from "./nature/grass.ts";
 import { type Plantation, plantTrees } from "./nature/trees.ts";
@@ -136,6 +136,7 @@ export async function buildScenery(
   const railway = buildRailway(zone, land, groundEverywhere, { x0: span[0], z0: span[1], x1: span[2], z1: span[3] });
   scene.add(railway.group);
   walls.addWalls(railway.walls);
+  walls.addWalls(tram.railings, () => RAILING);
   const palings = buildPalings(zone, city.lawns, city.ground, city.road, city.palings);
   scene.add(palings.group);
   walls.addWalls(palings.walls, () => palings.height);
@@ -148,7 +149,7 @@ export async function buildScenery(
   // A tram needs its clearance: no trunk stands next to a track. The laser measures crowns, and puts their trunk under the middle.
   plants.trees = plants.trees.filter((t) => !tram.lines.some((l) => l.chainage([t[0], t[2]]).d < 3.7));
   const street = await step(
-    buildStreet(zone, city.panels, city.cars, walls, city.ground, tram.lines, plants.trees, lamps.drop, mobile, city.road, city.supports),
+    buildStreet(zone, city.panels, city.cars, walls, city.ground, tram.lines, plants.trees, lamps.drop, mobile, city.road, city.supports, city.shops),
   );
   scene.add(tram.group, street.group);
   const posts = tram.posts.map((p): Disc => [p[0], p[1], 0.2]);

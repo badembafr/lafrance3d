@@ -1604,5 +1604,33 @@
   "tram": {
     "destSigns": ["T8  VILLETANEUSE", "T8  PORTE DE PARIS"],
     "palings": "south"
-  }
+  },
+  "shops": [
+    {
+      "at": [-826, 51],
+      "name": "LE PANIER DU CANAL",
+      "board": "#d4491c",
+      "ink": "#ffb48c",
+      "note": "supérette d'une chaîne connue, enseigne orange : supposé, aucune photo libre de la devanture"
+    },
+    { "at": [-801, 77], "name": "LE GRILL DU BOULEVARD", "board": "#a33a14", "note": "restauration rapide ; nom inventé" },
+    { "at": [-814, 64], "name": "SAVEURS LOINTAINES", "board": "#2f7a35", "note": "épicerie africaine ; nom inventé, couleurs supposées" },
+    { "at": [-681, 127], "name": "L'ÉPI DU BOULEVARD", "board": "#7a3b1c", "note": "boulangerie d'angle ; nom inventé" },
+    { "at": [-816, 352], "name": "LA TABLE DES QUAIS", "board": "#1f4f63", "note": "restaurant au bord du canal ; nom inventé" },
+    {
+      "at": [-689, 9],
+      "name": "BANQUE DU CANAL",
+      "board": "#1c1c1f",
+      "ink": "#ff5a52",
+      "note": "agence bancaire, enseigne noire et rouge : supposé"
+    },
+    { "at": [-718, 128], "name": "LE CAGEOT", "board": "#2c7a3f", "note": "primeur ; nom inventé" },
+    {
+      "at": [-686, 102],
+      "name": "AUTO GUESDE",
+      "board": "#1d4fa3",
+      "ink": "#ff5a4a",
+      "note": "garage : enseigne ronde bleue à lettres rouges, vue sur 2022-07-17_commons-120677737.jpg ; nom inventé"
+    }
+  ]
 }

@@ -8,6 +8,7 @@ import { box, cylinder, drawing, type Pose, parts, repeat } from "./helpers3d.ts
 import { materialMaps, WALL } from "./material-maps.ts";
 import { hedgeMaterial } from "./nature/hedges.ts";
 import { erect, type Signal } from "./street/signs.ts";
+import type { ShopSurvey } from "./street/trades.ts";
 
 /** Hand-surveyed structures (zones/<zone>/structures.json): lock, barge, cable-stayed footbridge, walls, trimmed hedges, railings, posts. */
 export interface Support {
@@ -69,6 +70,8 @@ export interface Structures {
   posts?: { type: string; p: V2 }[] /** Stone pillar drinking fountains and small grey posts. */;
   fountains?: { p: V2; h: number; l: number; heading: number }[];
   markers?: { p: V2; yellow?: boolean }[];
+  /** Real shops: their place and their colors, under an invented name. */
+  shops?: ShopSurvey[];
 }
 /** Highest edge a wheel or a foot climbs by itself, in meters. */
 const CLIMB = 0.25;

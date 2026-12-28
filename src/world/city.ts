@@ -20,6 +20,7 @@ import type { Side } from "./street/palings.ts";
 import { rampWalls } from "./street/ramps.ts";
 import type { Ramp } from "./street/relief.ts";
 import { steps } from "./street/steps.ts";
+import type { ShopSurvey } from "./street/trades.ts";
 import { type Built, buildStructures, type Structures, type Support } from "./structures.ts";
 
 /** Written by tools/zone/build.ts: lengths in whole centimeters, stored as successive differences. */
@@ -88,6 +89,8 @@ export interface City {
   palings?: Side;
   grassed: Stroke[] /** Tram lines and destinations, surveyed by hand. */;
   destSigns: string[];
+  /** Real shops surveyed by hand, under an invented name. */
+  shops: ShopSurvey[];
 }
 
 function meters(v: number[], n = 3) {
@@ -490,6 +493,7 @@ export async function loadCity(
   group.add(buildDetails(built));
   return {
     destSigns: v.structures?.tram?.destSigns ?? [],
+    shops: v.structures?.shops ?? [],
     palings: v.structures?.tram?.palings,
     people: v.structures?.people ?? [],
     group,
