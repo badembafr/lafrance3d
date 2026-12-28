@@ -4,6 +4,7 @@ import type { Zone } from "../data/zone.ts";
 import { shared } from "../rendering/atmosphere.ts";
 import { type LightingInfo, placeInfo } from "../rendering/lighting.ts";
 import type { V2 } from "../shared/coordinates.ts";
+import { inRing } from "../shared/geometry.ts";
 import { buildBuildings, type Composition, Heap } from "./buildings/buildings.ts";
 import { buildDetails, potFoliage } from "./buildings/details.ts";
 import { buildPhotoFacades, type PhotoFacade } from "./buildings/photo-facades.ts";
@@ -20,11 +21,13 @@ import { buildGround } from "./street/ground.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
+import { inStrip, islandOutline, offTheCurb, outline, type ParkingSurvey, parkIn, parkingStrips, type Strip } from "./street/parking.ts";
 import { rampWalls } from "./street/ramps.ts";
 import { headroom, type Ramp, type RampSurvey } from "./street/relief.ts";
 import { above, type Room } from "./street/rooms.ts";
+import { buildSeparators, type SeparatorSurvey } from "./street/separators.ts";
+import { atItsDoor, type Storefront, shopsOf } from "./street/shopfronts.ts";
 import { steps } from "./street/steps.ts";
-import type { ShopSurvey } from "./street/trades.ts";
 import type { WorkshopSurvey } from "./street/workshops.ts";
 import { type Built, buildStructures, type Structures, type Support } from "./structures.ts";
 
@@ -55,6 +58,8 @@ interface Data {
       people?: { x: number; z: number; heading: number; a: Attitude; seat?: number }[];
       carriageways?: { poly: V2[] }[];
       islands?: { s: string; poly: V2[] }[];
+      parking?: ParkingSurvey[];
+      separators?: SeparatorSurvey[];
       axes?: { name: string; pts: number[][] }[];
       cars?: number[][];
       cobbleBond?: { west: number; south: number; scale: number };
@@ -87,6 +92,8 @@ export interface City {
   ground: (x: number, z: number) => number;
   panels: number[][];
   cars: number[][];
+  /** Where cars park along the streets, between islands planted with trees. */
+  parking: Strip[];
   lowWalls: number[][];
   pots: number[][];
   road: (x: number, z: number) => number;
@@ -121,8 +128,8 @@ export interface City {
   barge: Structures["barge"] | null;
   grassed: Stroke[] /** Tram lines and destinations, surveyed by hand. */;
   destSigns: string[];
-  /** Real shops surveyed by hand, under an invented name. */
-  shops: ShopSurvey[];
+  /** Shops of the map, under an invented name, and what opens on the street for each: nothing on a wall that cannot open. */
+  shops: Storefront[];
 }
 
 function meters(v: number[], n = 3) {
@@ -141,7 +148,7 @@ export async function loadCity(
   texture: THREE.Texture,
   zone: Zone,
   lite: boolean,
-  plants?: Promise<{ bushes: number[][] }>,
+  plants?: Promise<{ bushes: number[][]; trees: number[][] }>,
 ): Promise<City> {
   const v = await readJSON<Data>(url);
   const { xmin, ymin, xmax, ymax } = v.bounds;
@@ -190,6 +197,19 @@ export async function loadCity(
     );
   const surf = (O?.surfaces ?? []).map((s) => s.poly).concat(O?.lock ? [O.lock.pier] : []);
   const isFree = (x: number, y: number) => traces.every((f) => f(x, y)) && !surf.some((p) => inPoly(p, x, y));
+  const planted = await plants?.catch(() => null);
+  const shops = shopsOf(
+    zone,
+    v.panels,
+    streets(zone).filter((street) => street.road),
+    v.structures?.shops ?? [],
+  );
+  // What the laser saw at the door of a shop is its terrace or its stall, not a hedge. A shrub planted by hand has its own radius.
+  if (planted) planted.bushes = planted.bushes.filter((b) => b.length > 4 || !shops.some((shop) => atItsDoor(shop, [b[0], b[2]])));
+  const parked = [...(v.cars ?? []), ...(O?.cars ?? [])];
+  const outlines = zone.buildings.flatMap((b) => b.polys.map((rings) => rings[0]));
+  const byHand = (p: V2) => (O?.carriageways ?? []).some((c) => inRing(p, c.poly));
+  const strips = parkingStrips(O?.parking ?? [], streets(zone), parked, planted?.trees ?? [], outlines, byHand);
   const rel = {
     cobbleBond: v.structures?.cobbleBond,
     carParks: v.structures?.carParks,
@@ -200,8 +220,9 @@ export async function loadCity(
     supports: v.supports ?? [],
     drawn: (v.structures?.walls ?? []).map((m) => m.pts as V2[]),
     carriageways: v.structures?.carriageways ?? [],
-    islands: v.structures?.islands ?? [],
-    pits: v.pits ?? [],
+    parking: strips.map((s) => ({ poly: outline(s, 0, s.edge.L, -0.3, s.depth), cobbles: s.cobbles })),
+    islands: [...(O?.islands ?? []), ...strips.flatMap((s) => s.islands.map((i) => ({ s: "grass", poly: islandOutline(s, i) })))],
+    pits: (v.pits ?? []).filter(([x, z]) => !inStrip(strips, [x, z])),
     feet: [
       ...(v.structures?.walls ?? []).map((m) => m.pts as V2[]),
       ...(v.lowWalls ?? []).map((m): V2[] => [
@@ -209,7 +230,7 @@ export async function loadCity(
         [m[2], m[3]],
       ]),
     ],
-    flowerBeds: ((await plants?.catch(() => null))?.bushes ?? [])
+    flowerBeds: (planted?.bushes ?? [])
       .filter((b) => b.length > 4 || isFree(b[0], b[2]))
       .map((b) => [b[0], b[2], b[4] ? b[4] * 0.9 : Math.max(0.62, b[3] * 0.34) + 0.22]),
   };
@@ -270,7 +291,7 @@ export async function loadCity(
     setbacks: meters(v.setbacks),
     batches: v.batches,
     street: grounds.ground,
-    bakeries: zone.osm.filter((o) => /^(bakery|pastry)$/.test(o.tags.shop ?? "")).map((o): V2 => o.pts[0]),
+    shops,
     cellars: (a, b) =>
       grounds.rooms.flatMap((room) => {
         const part = room.parking && above(room, a, b);
@@ -535,6 +556,8 @@ export async function loadCity(
     const geometry = quay.geo([["uvm", 2]], [["tint", 4]]);
     group.add(meshData(geometry, mWall, false, "quays"));
   }
+  const separators = buildSeparators(O?.separators ?? [], grounds.ground);
+  if (separators) group.add(separators);
   {
     const p: Paint = { ...v.structures, marks: v.marks };
     group.add(
@@ -554,7 +577,7 @@ export async function loadCity(
   group.add(buildDetails(built));
   return {
     destSigns: v.structures?.tram?.destSigns ?? [],
-    shops: v.structures?.shops ?? [],
+    shops: shops.map((shop, i) => ({ ...shop, front: built.fronts[i] })),
     fences: v.structures?.fences ?? [],
     masts: v.structures?.tram?.masts ?? [],
     streetLamps: v.structures?.streetLamps ?? [],
@@ -576,7 +599,8 @@ export async function loadCity(
     rampWalls: grounds.ramps.flatMap(rampWalls),
     grass: grounds.grass,
     panels: v.panels,
-    cars: [...(v.cars ?? []), ...(O?.cars ?? [])],
+    cars: offTheCurb(parkIn(strips, parked), grounds.road),
+    parking: strips,
     lowWalls,
     quays: v.quays ?? null,
     structures: opening,

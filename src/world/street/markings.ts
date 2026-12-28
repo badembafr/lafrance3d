@@ -298,12 +298,14 @@ export function strokes(zone: Zone, P: Paint, RC: Street[], road: (x: number, z:
           const L = d2(a, b);
           for (let u = dec; u < L; u += 13) {
             const f = Math.min(L, u + 3);
-            r.push({
+            const dash: Stroke = {
               a: [a[0] + ((b[0] - a[0]) * u) / L, a[1] + ((b[1] - a[1]) * u) / L],
               b: [a[0] + ((b[0] - a[0]) * f) / L, a[1] + ((b[1] - a[1]) * f) / L],
               w: 0.12,
               c: 0,
-            });
+            };
+            // The middle of a boulevard may be a planted island, or painted already.
+            if ([dash.a, midpoint(dash), dash.b].every((p) => on(p) && !covered(p, 0.7))) r.push(dash);
             dec = u + 13 - L;
           }
         }

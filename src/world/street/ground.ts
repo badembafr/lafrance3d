@@ -28,6 +28,8 @@ export interface Surveys {
   drawn: V2[][];
   carriageways: { poly: V2[] }[];
   islands: { s: string; poly: V2[] }[];
+  /** Strips where cars park along the carriageway, up to the curb of the sidewalk. */
+  parking: { poly: V2[]; cobbles: boolean }[];
   pits: number[][] /** Hand-drawn walls and fences: dust and weeds gather at their foot. */;
   feet?: V2[][] /** Feet of hedges and bushes, as soil: [x, z, radius]. */;
   flowerBeds: number[][] /** Larger cobbles beyond a corner: west of x and south of z. */;
@@ -43,6 +45,8 @@ const HOLLOW = 0.13;
 /** Width of the slabs where people cross the tram tracks, in meters: measured on aerial photos at 5 cm a pixel. */
 const TRAM_CROSSING = 4;
 const THRESHOLD = 0.7;
+/** Parking spaces paved with cobbles, at the level of the carriageway: a color that no surface of the sidewalks has. */
+const COBBLED_BAY = "rgb(255,120,0)";
 const BAND = 1.6;
 
 /** Meters of track judged at once: a tram line changes from lawn to paving at a street, not every two steps. */
@@ -192,6 +196,11 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
   ])
     for (const street of RP) line(A.x, street.pts, street.l + e, `rgb(${c},0,0)`);
   for (const street of RP) line(A.x, street.pts, street.l - 0.5, "rgb(255,0,0)");
+  for (const { poly, cobbles } of rel.parking) {
+    collar(poly, 0.36, "rgb(140,0,0)");
+    area(A.x, [poly], "rgb(255,0,0)");
+    if (cobbles) area(B.x, [poly], COBBLED_BAY);
+  }
   A.x.globalCompositeOperation = "source-over";
   // Islands, medians and tree pits: at sidewalk level, with curbs
   const GROUNDS: Record<string, string> = { slabs: "rgb(0,0,255)", grass: "rgb(0,255,255)", soil: "rgb(255,0,255)", cobbles: "rgb(255,0,0)" };
@@ -1099,7 +1108,8 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
           }
           bool bitF = hard > .25 && hard < .46 && min(vB.r, min(vB.g, vB.b)) > .25;
           if (bitF) green = 0.;
-          float lay = rt > .5 ? 0. : bor > .5 ? 6. : soilF ? 5. : grassF ? 1. : vB.r > .45 ? 3. : vB.g > .45 ? 2. : vB.b > .45 ? 7. : 1.;
+          bool bay = vB.r > .6 && vB.g > .3 && vB.g < .6 && vB.b < .3;
+          float lay = rt > .5 ? (bay ? 3. : 0.) : bor > .5 ? 6. : soilF ? 5. : grassF ? 1. : vB.r > .45 ? 3. : vB.g > .45 ? 2. : vB.b > .45 ? 7. : 1.;
           if (can > .5) lay = 1.;
           vec3 cM, rM;
           materialMap(P, lay, step(lay, 1.5), g1.g * .5 + g2.g * .5, cM, rM);

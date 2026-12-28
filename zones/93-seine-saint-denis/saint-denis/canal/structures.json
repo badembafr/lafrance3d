@@ -762,6 +762,33 @@
       "mat": "plaster",
       "tint": "#d3c9b4",
       "coping": "#9a4f36"
+    },
+    {
+      "name": "mur de brique entre l'immeuble et le garage, photo libre du 17/07/2022",
+      "pts": [[-688.4, 85.0], [-688.18, 86.75]],
+      "h": 4.2,
+      "ep": 0.3,
+      "mat": "brick",
+      "tint": "#8c5f52",
+      "coping": "#5f5a53"
+    },
+    {
+      "name": "idem, après le portail",
+      "pts": [[-688.0, 89.05], [-687.85, 90.55]],
+      "h": 4.2,
+      "ep": 0.3,
+      "mat": "brick",
+      "tint": "#8c5f52",
+      "coping": "#5f5a53"
+    },
+    {
+      "name": "mur beige avec une petite porte, même photo",
+      "pts": [[-687.85, 90.55], [-687.8, 91.4]],
+      "h": 4.1,
+      "ep": 0.25,
+      "mat": "plaster",
+      "tint": "#b9b09f",
+      "coping": "#8f6a56"
     }
   ],
   "hedges": [
@@ -1086,20 +1113,31 @@
       "poly": [[-701.3, 163.6], [-698, 163.6], [-697.6, 182.4], [-698.4, 183.3], [-700.1, 183.3], [-700.9, 182.3]]
     },
     {
-      "s": "grass",
+      "name": "terre-plein planté, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "s": "soil",
       "poly": [
-        [-710.0, -20.4],
-        [-707.0, -20.4],
-        [-706.3, -14],
-        [-705.9, 0],
-        [-705.5, 12],
-        [-705.7, 15],
-        [-707.4, 15.2],
-        [-708.1, 12],
-        [-708.7, 0],
-        [-709.3, -7]
-      ],
-      "name": "terre-plein planté, photo aérienne de l'IGN à 5 cm par pixel"
+        [-709.9, -20.4],
+        [-709.3, -10],
+        [-708.8, 0],
+        [-708.45, 7],
+        [-708.0, 14],
+        [-707.6, 22],
+        [-707.35, 28],
+        [-706.95, 33.4],
+        [-704.3, 33.4],
+        [-704.55, 28],
+        [-704.75, 22],
+        [-705.2, 14],
+        [-705.65, 7],
+        [-706.1, 0],
+        [-706.6, -10],
+        [-707.0, -20.4]
+      ]
+    },
+    {
+      "name": "refuge du passage piéton, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "s": "slabs",
+      "poly": [[-706.95, 33.4], [-706.55, 39.9], [-704.0, 39.9], [-704.3, 33.4]]
     }
   ],
   "pits": {
@@ -1149,17 +1187,24 @@
       "de": [-682.1, 180.7],
       "a": [-680.9, 188],
       "l": 2.8
+    },
+    {
+      "name": "passage piéton, moitié ouest, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "de": [-711.7, 35.5],
+      "a": [-706.9, 35.5],
+      "l": 3
+    },
+    {
+      "name": "passage piéton, moitié est, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "de": [-704.1, 37.2],
+      "a": [-696.4, 37.2],
+      "l": 3
     }
   ],
   "hatching": [
     {
       "poly": [[-700.3, 142.6], [-701.8, 159.6], [-698.6, 159.5]],
       "stride": 1.7,
-      "heading": -0.72
-    },
-    {
-      "poly": [[-700.5, 105.4], [-701.2, 123.4], [-699.3, 123.2]],
-      "stride": 1.5,
       "heading": -0.72
     },
     {
@@ -1173,17 +1218,19 @@
       "heading": -0.78
     },
     {
-      "name": "pointe du terre-plein, photo aérienne de l'IGN à 5 cm par pixel",
-      "poly": [[-707.3, 16.0], [-705.4, 15.2], [-704.5, 24.4]],
-      "stride": 3.1,
-      "heading": -0.95
+      "name": "zébra après le refuge, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "poly": [[-706.0, 43.8], [-705.35, 48], [-704.75, 51.4], [-704.2, 54], [-702.9, 54], [-703.35, 48], [-703.75, 43.8]],
+      "stride": 2,
+      "heading": -0.84
+    },
+    {
+      "name": "zébra avant le carrefour, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "poly": [[-700.3, 110.8], [-700.7, 116], [-701.0, 123.2], [-699.4, 123.2], [-699.7, 116], [-700.1, 110.8]],
+      "stride": 2.5,
+      "heading": -0.84
     }
   ],
   "lines": [
-    {
-      "pts": [[-704.5, 24.2], [-704.1, 32], [-703.6, 40], [-703.1, 48], [-702.5, 64.6], [-701.4, 85], [-700.5, 105.4]],
-      "w": 0.15
-    },
     {
       "pts": [[-705.6, 163.6], [-705.1, 172], [-704.8, 180]],
       "w": 0.12,
@@ -1201,66 +1248,26 @@
       "dashes": [3, 1.6]
     },
     {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-703.4, -16], [-702.8, -8]],
-      "w": 0.35
+      "name": "ligne centrale, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "pts": [
+        [-702.42, 64.2],
+        [-702.1, 70],
+        [-701.9, 75],
+        [-701.6, 80],
+        [-701.2, 86],
+        [-700.95, 90],
+        [-700.65, 95],
+        [-700.35, 100],
+        [-700.2, 104],
+        [-700.2, 110.8]
+      ],
+      "w": 0.26
     },
     {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-702.8, -8], [-702.3, 3.6]],
-      "w": 0.5,
-      "dashes": [0.55, 0.55]
-    },
-    {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-702.2, 4.2], [-701.8, 12.2]],
-      "w": 0.35
-    },
-    {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-701.7, 12.6], [-701.4, 19.8]],
-      "w": 0.5,
-      "dashes": [0.55, 0.55]
-    },
-    {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-701.3, 20.4], [-701.0, 25.6]],
-      "w": 0.35
-    },
-    {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-701.0, 26], [-700.6, 34.8]],
-      "w": 0.5,
-      "dashes": [0.55, 0.65]
-    },
-    {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-700.5, 35.2], [-699.9, 48], [-699.0, 60]],
-      "w": 0.3
-    },
-    {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-699.0, 61.6], [-697.7, 81.5], [-697.0, 103.8]],
-      "w": 0.9,
-      "dashes": [0.55, 0.68]
-    },
-    {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-713.0, -16], [-712.2, 0], [-711.5, 12], [-710.9, 21.6], [-710.5, 32], [-710.1, 43], [-709.3, 52], [-708.6, 61.5]],
-      "w": 0.5,
-      "dashes": [0.5, 0.6]
-    },
-    {
-      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-708.6, 62], [-707.4, 81.5], [-707.1, 90.2]],
-      "w": 0.8,
-      "dashes": [0.55, 0.68]
-    },
-    {
-      "name": "axe et files, photo aérienne de l'IGN à 5 cm par pixel",
-      "pts": [[-707.8, 18.4], [-707.1, 31.6], [-706.4, 44.6], [-705.4, 64], [-704.9, 84], [-704.0, 104]],
+      "name": "files vers le sud, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "pts": [[-705.1, 63.8], [-704.9, 70], [-704.6, 74], [-704.3, 79], [-704.1, 83], [-703.9, 88], [-703.75, 92], [-703.7, 98], [-703.7, 122]],
       "w": 0.12,
-      "dashes": [1.4, 5.2]
+      "dashes": [3, 1.33]
     }
   ],
   "checkers": [
@@ -1293,29 +1300,37 @@
       "h": 3
     },
     {
+      "name": "photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
       "t": "BUS",
-      "p": [-702, -24.6],
-      "heading": -1.571,
-      "l": 2.2,
-      "h": 3
-    },
-    {
-      "t": "BUS",
-      "p": [-698.75, 34.6],
-      "heading": -1.571,
-      "l": 2.5,
+      "p": [-708.9, 85.5],
+      "heading": 1.571,
+      "l": 2.1,
       "h": 3
     }
   ],
   "cars": [
     [-864.6, 93.5, -0.14, 1.84, 1],
     [-712.4, 110.8, 1.571, 2.3],
-    [-712.3, 79.8, 1.571, 1.45],
-    [-694, 76.8, -1.571, 1.5],
-    [-694.8, 58.4, -1.571, 1.5],
-    [-713.9, 52.2, 1.571, 1.42],
-    [-695.9, 33.6, -1.571, 1.45],
-    [-692.9, 93.6, -1.571, 1.5]
+    [-692.9, 93.6, -1.571, 1.5],
+    [-716.1, 6, 1.571, 1.45],
+    [-715.9, 10.6, 1.571, 1.45],
+    [-715.3, 19.1, 1.571, 1.5],
+    [-715.1, 23.2, 1.571, 1.42],
+    [-714.9, 28, 1.571, 1.5],
+    [-714.3, 37.2, 1.571, 1.45],
+    [-713.4, 54.4, 1.571, 1.42],
+    [-713.1, 62.8, 1.571, 1.5],
+    [-712.7, 68.9, 1.571, 1.45],
+    [-711.9, 81.4, 1.571, 1.48],
+    [-698.3, -9, -1.571, 1.45],
+    [-698.0, 1.6, -1.571, 2.1],
+    [-697.6, 8, -1.571, 1.45],
+    [-696.9, 20.4, -1.571, 2.0],
+    [-695.7, 35.6, -1.571, 1.45],
+    [-695.0, 48.6, -1.571, 1.5],
+    [-694.4, 59.9, -1.571, 1.52],
+    [-693.5, 75.4, -1.571, 1.45],
+    [-693.4, 80, -1.571, 1.48]
   ],
   "gates": [
     {
@@ -1632,6 +1647,20 @@
       "h": [0.5, 0.95],
       "ra": 0.42,
       "stride": 0.5
+    },
+    {
+      "name": "touffe du terre-plein, photo aérienne de l'IGN du 27/08/2024",
+      "poly": [[-707.5, 11.4], [-706.4, 11.4], [-706.3, 13.2], [-707.4, 13.2]],
+      "h": [0.4, 0.7],
+      "ra": 0.42,
+      "stride": 0.6
+    },
+    {
+      "name": "touffe du terre-plein, photo aérienne de l'IGN du 27/08/2024",
+      "poly": [[-707, 24.4], [-705.9, 24.4], [-705.8, 25.9], [-706.9, 25.9]],
+      "h": [0.4, 0.7],
+      "ra": 0.42,
+      "stride": 0.6
     }
   ],
   "missing": [
@@ -1650,134 +1679,13 @@
     {
       "p": [-831.5, 148.5],
       "note": "buisson du LiDAR absent des photos du 15/04/2025 (pied du mât rayé)"
+    },
+    {
+      "p": [-931.0, 81.0],
+      "note": "arbre de l'îlot de la trémie : son tronc tombait dans la rampe, il est replanté sur l'îlot"
     }
   ],
   "aplats": [
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-711.7, 48], [-709.6, 48], [-708.7, 60.2], [-710.6, 60.2]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-712.6, 36], [-710.4, 36], [-709.6, 48], [-711.7, 48]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-713.3, 24], [-711.0, 24], [-710.4, 36], [-712.6, 36]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-714.0, 12], [-711.7, 12], [-711.0, 24], [-713.3, 24]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-714.6, 0], [-712.3, 0], [-711.7, 12], [-714.0, 12]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-715.6, -16], [-713.2, -16], [-712.3, 0], [-714.6, 0]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-716.2, -44], [-713.8, -44], [-713.2, -16], [-715.6, -16]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-700.2, 34], [-697.4, 34], [-696.3, 41], [-699.6, 41]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-701.0, 24], [-697.9, 24], [-697.4, 34], [-700.2, 34]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-701.7, 10], [-698.6, 10], [-697.9, 24], [-701.0, 24]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-702.5, -8], [-699.7, -8], [-698.6, 10], [-701.7, 10]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-703.0, -16], [-700.4, -16], [-699.7, -8], [-702.5, -8]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-703.0, -30], [-700.2, -30], [-700.4, -16], [-703.0, -16]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-703.0, -44], [-700.3, -44], [-700.2, -30], [-703.0, -30]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-710.02, 127.84], [-706.98, 127.84], [-706.61, 142.32], [-709.8, 142.32]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-709.94, 99.98], [-706.98, 99.98], [-707.12, 123.5], [-710.02, 123.5]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-709.94, 90.94], [-707.27, 90.94], [-706.98, 99.98], [-709.94, 99.98]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-710.02, 80.08], [-707.55, 80.08], [-707.27, 90.94], [-709.94, 90.94]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-710.23, 69.95], [-708.13, 69.95], [-707.55, 80.08], [-710.02, 80.08]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-710.67, 60.18], [-708.71, 60.18], [-708.13, 69.95], [-710.23, 69.95]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-696.19, 113.37], [-692.86, 113.37], [-692.57, 122.42], [-695.98, 122.42]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-696.48, 99.98], [-693.37, 99.98], [-692.86, 113.37], [-696.19, 113.37]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-697.5, 80.08], [-694.38, 80.08], [-693.37, 99.98], [-696.48, 99.98]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-698.8, 59.96], [-695.54, 59.96], [-694.38, 80.08], [-697.5, 80.08]]
-    },
-    {
-      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
-      "c": 9,
-      "poly": [[-699.52, 41.0], [-696.27, 41.0], [-695.54, 59.96], [-698.8, 59.96]]
-    },
     {
       "name": "grand motif blanc peint",
       "c": 5,
@@ -2057,6 +1965,16 @@
       "name": "bande jaune et blanche en haut de la rampe, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 0,
       "poly": [[-758.42, 170.08], [-757.39, 168.53], [-756.95, 168.9], [-757.9, 170.6]]
+    },
+    {
+      "name": "îlot peint en blanc, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "c": 0,
+      "poly": [[-706.5, 40.05], [-706.05, 43.8], [-703.75, 43.8], [-703.95, 40.05]]
+    },
+    {
+      "name": "pointe blanche, photo aérienne de l'IGN du 27/08/2024, 20 cm par pixel",
+      "c": 0,
+      "poly": [[-704.2, 54], [-703.3, 59.5], [-702.55, 64.2], [-702.3, 64.2], [-702.55, 59.5], [-702.9, 54]]
     }
   ],
   "moorings": [[-820.54, 189.39], [-804.96, 219.83], [-766.69, 294.61]],
@@ -2152,6 +2070,34 @@
       "base": 1.0,
       "species": 0,
       "note": "jeune plant de 2,3 m au passage du LiDAR (mars 2023), grand arbre touffu sur les photos du 15/04/2025"
+    },
+    {
+      "p": [-707.2, 5.2],
+      "h": 3.4,
+      "r": 1.2,
+      "base": 1.0,
+      "note": "jeune arbre du terre-plein, vu avec son ombre sur la photo aérienne de l'IGN du 27/08/2024 (déjà là en septembre 2021) ; hauteur déduite de la longueur de l'ombre"
+    },
+    {
+      "p": [-706.6, 18.9],
+      "h": 3.6,
+      "r": 1.3,
+      "base": 1.0,
+      "note": "jeune arbre du terre-plein, vu avec son ombre sur la photo aérienne de l'IGN du 27/08/2024 (déjà là en septembre 2021) ; hauteur déduite de la longueur de l'ombre"
+    },
+    {
+      "p": [-705.7, 31.8],
+      "h": 3.3,
+      "r": 1.2,
+      "base": 1.0,
+      "note": "jeune arbre du terre-plein, vu avec son ombre sur la photo aérienne de l'IGN du 27/08/2024 (déjà là en septembre 2021) ; hauteur déduite de la longueur de l'ombre"
+    },
+    {
+      "p": [-932.8, 77.2],
+      "h": 5.4,
+      "r": 2.3,
+      "base": 1.3,
+      "note": "arbre de l'îlot au-dessus de la trémie, photos aériennes de l'IGN (à 5 cm par pixel, puis août 2024) ; tronc décalé de 4 m vers le nord, hors de la rampe"
     }
   ],
   "speciesList": [
@@ -2266,7 +2212,13 @@
       "name": "AUTO GUESDE",
       "board": "#1d4fa3",
       "ink": "#ff5a4a",
-      "note": "garage : enseigne ronde bleue à lettres rouges, vue sur 2022-07-17_commons-120677737.jpg ; nom inventé"
+      "note": "garage blanc à bandeau gris, enseigne bleue à lettres rouges, vus sur 2022-07-17_commons-120677737.jpg ; nom et dessin de l'enseigne inventés",
+      "band": {
+        "tint": "#80888f",
+        "from": [-687.95, 91.7],
+        "to": [-687.5, 101.1],
+        "y": [3.55, 4.42]
+      }
     }
   ],
   "fences": [
@@ -2358,6 +2310,24 @@
       "iron": 0.8,
       "tint": 3883590,
       "move": "slide"
+    },
+    {
+      "name": "portail gris vert sous un arc de brique, photo libre du 17/07/2022",
+      "a": [-688.18, 86.75],
+      "b": [-688.0, 89.05],
+      "h": 3.4,
+      "iron": 0,
+      "tint": 5858143,
+      "move": "swing"
+    },
+    {
+      "name": "petite porte en bois du mur beige, photo libre du 17/07/2022",
+      "a": [-687.72, 90.62],
+      "b": [-687.72, 91.38],
+      "h": 2.2,
+      "iron": 0,
+      "tint": 7164472,
+      "move": "swing"
     }
   ],
   "notWalls": [
@@ -2365,7 +2335,9 @@
     [-661.43, 320.61, -668.46, 317.33],
     [-720.13, 231.61, -721.56, 223.48],
     [-687.76, 107.99, -689.77, 103.68],
-    [-686.25, 114.87, -687.85, 105.76]
+    [-686.25, 114.87, -687.85, 105.76],
+    [-687.78, 91.37, -688.35, 84.9],
+    [-689.05, 93.77, -693.35, 90.76]
   ],
   "unpainted": [[-707, -15, 22], [-707, 20, 22], [-706, 50, 18], [-705, 75, 16], [-703, 98, 12], [-718, 41, 7]],
   "bins": [
@@ -2380,7 +2352,9 @@
     [-749.46, 164.57, -0.45, "#d9a514"],
     [-750.34, 165.86, -0.45, "#d9a514"],
     [-749.73, 165.56, -0.45, "#d9a514"],
-    [-749.12, 165.27, -0.45, "#d9a514"]
+    [-749.12, 165.27, -0.45, "#d9a514"],
+    [-690.6, 88.4, 3.14, "glass"],
+    [-690.7, 91.0, 3.14, "glass"]
   ],
   "workshops": [
     {
@@ -2391,6 +2365,118 @@
       "height": 2.9,
       "depth": 9.6,
       "sides": [4.2, 6.6]
+    }
+  ],
+  "parking": [
+    {
+      "name": "boulevard Jules Guesde, côté ouest : places pavées entre des îlots plantés d'arbres, mesurées sur la photo de l'IGN à 5 cm par pixel, sans feuilles ; toujours là sur la photo du 27/08/2024",
+      "edge": [
+        [-716.1, -16.5],
+        [-715.3, 0],
+        [-715.0, 6],
+        [-714.2, 19],
+        [-713.2, 37],
+        [-712.2, 54.5],
+        [-711.9, 63],
+        [-711.5, 69],
+        [-710.7, 81.5],
+        [-710.4, 87.5]
+      ],
+      "depth": 2.2,
+      "cobbles": true
+    },
+    {
+      "name": "boulevard Jules Guesde, côté est : idem",
+      "edge": [
+        [-694.2, 87],
+        [-694.65, 80],
+        [-694.75, 75],
+        [-695.55, 60],
+        [-696.2, 48.5],
+        [-696.9, 35],
+        [-698.1, 20],
+        [-698.8, 8],
+        [-699.2, 2],
+        [-699.55, -9],
+        [-699.85, -16.5]
+      ],
+      "depth": 2.3,
+      "cobbles": true
+    },
+    {
+      "name": "boulevard Marcel Sembat, côté nord-est : places entre des arbres, mesurées sur la photo de l'IGN à 5 cm par pixel et sur les voitures vues par le LiDAR ; toujours là sur la photo d'août 2024",
+      "edge": [[-790.2, 93.3], [-829.0, 52.7]],
+      "depth": 2.1,
+      "cobbles": false
+    }
+  ],
+  "separators": [
+    {
+      "name": "séparateurs en béton clair des couloirs de bus : places mesurées sur la photo aérienne de l'IGN du 27/08/2024 à 20 cm par pixel, forme vue sur la photo libre du 17/07/2022",
+      "bars": [
+        [[-703.6, -16], [-703.45, -12.4]],
+        [[-703.4, -12], [-703.3, -9.1]],
+        [[-703.25, -7.9], [-703.1, -4.8]],
+        [[-703.05, -3.6], [-702.95, -0.5]],
+        [[-702.9, 0.7], [-702.55, 6.9]],
+        [[-702.5, 7.3], [-702.35, 11]],
+        [[-702.25, 12], [-702.1, 15.7]],
+        [[-702.0, 17], [-701.9, 20]],
+        [[-701.75, 21.6], [-701.4, 29.1]],
+        [[-701.35, 30.3], [-701.2, 33.4]],
+        [[-700.95, 38.9], [-700.1, 49]],
+        [[-699.8, 55], [-699.55, 60]],
+        [[-699.45, 61.2], [-699.35, 64.3]],
+        [[-699.25, 65.6], [-699.1, 68.6]],
+        [[-698.95, 70], [-698.2, 81.8]],
+        [[-698.15, 82.4], [-697.9, 87.3]],
+        [[-697.8, 88.6], [-697.7, 91.7]],
+        [[-697.65, 92.1], [-697.5, 95]],
+        [[-697.45, 95.5], [-697.3, 98.7]],
+        [[-697.15, 100], [-697.05, 103.1]],
+        [[-697.0, 104], [-696.8, 112]],
+        [[-696.8, 112.5], [-696.75, 115.2]],
+        [[-696.7, 116.6], [-696.6, 119.9]],
+        [[-696.55, 120.3], [-696.4, 123]],
+        [[-696.2, 127.5], [-696.15, 132.5]],
+        [[-712.8, -16], [-712.6, -12.5]],
+        [[-712.55, -12], [-712.3, -6.5]],
+        [[-712.25, -5.3], [-712.1, -2]],
+        [[-712.05, -0.8], [-711.85, 2.4]],
+        [[-711.8, 3.6], [-711.55, 7.6]],
+        [[-711.45, 8.8], [-711.15, 14.4]],
+        [[-711.1, 14.8], [-710.85, 19.5]],
+        [[-710.75, 20.8], [-710.35, 29.4]],
+        [[-710.3, 29.8], [-710.1, 32.7]],
+        [[-709.8, 38], [-709.65, 40.6]],
+        [[-709.6, 41], [-709.45, 44.6]],
+        [[-709.4, 45.8], [-708.95, 53.8]],
+        [[-708.9, 54.1], [-708.7, 57.6]],
+        [[-708.6, 58.8], [-707.85, 71.9]],
+        [[-707.8, 72.3], [-707.6, 74.9]],
+        [[-707.5, 76], [-707.35, 78.9]],
+        [[-707.3, 79.3], [-707.1, 85.4]],
+        [[-706.95, 87], [-706.85, 90.1]],
+        [[-706.85, 91.5], [-706.85, 94.6]],
+        [[-706.85, 95.8], [-706.88, 99.5]],
+        [[-706.9, 102.2], [-706.95, 111.3]],
+        [[-706.95, 112.5], [-706.9, 123.7]],
+        [[-700.05, 51], [-699.55, 60]],
+        [[-699.45, 61.1], [-699.3, 64.4]],
+        [[-699.2, 65.4], [-699.05, 68.6]],
+        [[-699.0, 69.8], [-698.15, 82]],
+        [[-698.12, 82.3], [-697.95, 87.3]],
+        [[-697.85, 88.6], [-697.68, 91.8]],
+        [[-697.62, 92.1], [-697.45, 95]],
+        [[-697.4, 95.6], [-697.25, 98.8]],
+        [[-697.2, 100], [-697.05, 103.2]],
+        [[-697.0, 104], [-696.72, 112]],
+        [[-696.7, 112.5], [-696.68, 115.2]],
+        [[-696.65, 116.6], [-696.5, 119.8]],
+        [[-696.48, 120.1], [-696.38, 123]]
+      ],
+      "width": 0.36,
+      "height": 0.1
     }
   ]
 }

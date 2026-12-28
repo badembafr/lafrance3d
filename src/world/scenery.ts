@@ -48,6 +48,8 @@ export interface Scenery {
   tram: Tram;
   railway: Railway;
   wood: Plantation;
+  /** Trees of the district where they really stand: [x, ground, z, height, radius, ...]. */
+  trees: number[][];
   carpet: Carpet;
   horizon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   walls: Obstacles;
@@ -223,6 +225,7 @@ export async function buildScenery(
     tram,
     railway,
     wood,
+    trees: plants.trees,
     carpet,
     horizon,
     walls,
