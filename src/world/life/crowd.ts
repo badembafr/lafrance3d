@@ -213,7 +213,11 @@ export class Crowd {
 
   private spot(p: Spot) {
     const i = this.frozen.length;
-    const frozen = new Frozen(p.name ?? PEDESTRIANS[(i * 7 + 3) % PEDESTRIANS.length], p.a, p.seat ?? 0.45, i);
+    // Never twice the same person within sight of each other.
+    const taken = this.frozen.filter((f) => Math.hypot(f.x - p.x, f.z - p.z) < 9).map((f) => f.frozen.name);
+    const free = PEDESTRIANS.filter((name) => !taken.includes(name));
+    const choice = free.length ? free : PEDESTRIANS;
+    const frozen = new Frozen(p.name ?? choice[(i * 7 + 3) % choice.length], p.a, p.seat ?? 0.45, i);
     frozen.mesh.position.set(p.x, p.y, p.z);
     frozen.mesh.rotation.y = -p.heading;
     frozen.mesh.scale.setScalar(0.97 + this.random() * 0.06);
