@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { el } from "../shared/dom.ts";
 
-/** What people say to the player when they block the street, or nearly run into them. */
+/** What people say to the player: stuck behind them, nearly run into, honked at, or let through. */
 const WORDS = {
   blocked: [
     "Allez, avance !",
@@ -16,7 +16,19 @@ const WORDS = {
     "T'as eu ton permis où ?",
   ],
   scared: ["Eh oh !", "Doucement !", "Ça va pas, non ?", "Regarde devant toi !", "Oh là, attention !", "Mais il est fou !", "Hé, ralentis !"],
+  honked: [
+    "Oui, oui, j'avance !",
+    "Pas la peine de klaxonner !",
+    "Laisse-moi passer, quand même.",
+    "C'est bon, je t'ai vu !",
+    "Oh, du calme !",
+    "Deux secondes !",
+    "Ça réveille, dis donc.",
+  ],
+  thanks: ["Merci !", "Merci, bonne route !", "C'est gentil !", "Ah, merci."],
+  waits: ["Vas-y, passe.", "Passe, je t'en prie.", "Allez-y, j'attends."],
 };
+export type Why = keyof typeof WORDS;
 /** At the same time on screen, and how long a sentence stays, in seconds. */
 const BUBBLES = 3;
 const LASTS = 2.4;
@@ -41,7 +53,7 @@ export class Shouts {
   private turn = 0;
 
   /** `who`: number of the person, so that two neighbors do not say the same thing. */
-  say(who: number, why: keyof typeof WORDS, over: THREE.Object3D, height: number) {
+  say(who: number, why: Why, over: THREE.Object3D, height: number) {
     if (this.bubbles.some((b) => b.over === over)) return;
     const bubble = this.bubbles.find((b) => !b.over);
     if (!bubble) return;

@@ -234,6 +234,10 @@ export class Human {
   private get shinBone() {
     return this.L[14].distanceTo(this.L[15]);
   }
+  /** Where the eyes go, from straight ahead: radians, to the right. The neck does a part of the way. */
+  gaze = 0;
+  private turned = 0;
+
   /** Bones of the head and torso, to attach a helmet or a bag. */
   tagline(object: THREE.Object3D, where: "head" | "torso") {
     this.bones[where === "head" ? HEAD : TORSO].add(object);
@@ -280,6 +284,7 @@ export class Human {
   /** Walking, running or waiting: v in m/s. `jump`: 1 when the person is in the air. */
   walk(v: number, dt: number, jump = 0) {
     this.t += dt;
+    this.turned += (clamp(this.gaze, -1.2, 1.2) - this.turned) * Math.min(1, dt * 5);
     const co = Math.max(0, Math.min(1, (v - 2.2) / 0.9));
     /** From a jog to a sprint: longer strides, body forward, arms pumping. */
     const sprint = Math.max(0, Math.min(1, (v - 3.4) / 3));
@@ -358,8 +363,8 @@ export class Human {
     const av = -0.03 - 0.16 * co - 0.01 * A - 0.09 * sprint;
     this.q[BACK].copy(this.rot(-sway * 0.02, torsion * 0.4, av * 0.5));
     this.q[TORSO].copy(this.rot(-sway * 0.035, torsion, av + blow * 0.006));
-    this.q[NECK].copy(this.rot(0, torsion * 0.3, av * 0.35 - 0.04));
-    this.q[HEAD].copy(this.rot(0, Math.sin(this.t * 0.37) * 0.1, -0.02 + Math.sin(this.t * 0.23) * 0.03));
+    this.q[NECK].copy(this.rot(0, torsion * 0.3 - this.turned * 0.35, av * 0.35 - 0.04));
+    this.q[HEAD].copy(this.rot(0, Math.sin(this.t * 0.37) * 0.1 - this.turned, -0.02 + Math.sin(this.t * 0.23) * 0.03));
     for (const [k, i] of [
       [0, 5],
       [1, 9],

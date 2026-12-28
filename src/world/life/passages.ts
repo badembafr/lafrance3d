@@ -20,6 +20,8 @@ export interface Passage {
 
 /** Two sidewalks whose ends are this close are one. */
 const CORNER = 5;
+/** A side street this narrow is crossed straight ahead, even where nothing is painted. */
+const SIDE_STREET = 10.5;
 /** Widest carriageway crossed in one go, on each side of the mapped point. */
 const HALF_STREET = 13;
 /** From the curb to the path that people follow on the sidewalk. */
@@ -37,18 +39,27 @@ export function passages(zone: Pick<Zone, "osm">, place: Place, lines: Line[]): 
 const offTram = ({ trams }: Place, p: V2) => !trams.some((l) => l.chainage(p).d < TRAM_GAP);
 
 function corners(place: Place, lines: Line[]): Passage[] {
-  const ends = lines.flatMap((line) => [
-    { line, s: 0, p: line.p[0] },
-    { line, s: line.L, p: line.p[line.p.length - 1] },
-  ]);
+  /** `way`: direction in which one leaves the sidewalk at this end. */
+  const ends = lines.flatMap((line) => {
+    const [first, last] = [line.en(0).heading, line.en(line.L - 0.01).heading];
+    return [
+      { line, s: 0, p: line.p[0], way: first + Math.PI },
+      { line, s: line.L, p: line.p[line.p.length - 1], way: last },
+    ];
+  });
   const result: Passage[] = [];
   ends.forEach((a, i) => {
     for (const b of ends.slice(i + 1)) {
       const d = d2(a.p, b.p);
-      if (d > CORNER || d < 0.05 || !place.walls.isFree(a.p, b.p)) continue;
+      if (d > SIDE_STREET || d < 0.05 || !place.walls.isFree(a.p, b.p)) continue;
       const line = new Line([a.p, b.p]);
-      if (!line.p.every((p) => place.road(...p) < 0.4 && offTram(place, p))) continue;
-      result.push({ line, exits: [a, b], road: false });
+      if (!line.p.every((p) => offTram(place, p))) continue;
+      const road = !line.p.every((p) => place.road(...p) < 0.4);
+      if (!road && d <= CORNER) result.push({ line, exits: [a, b], road });
+      if (!road || d < 2) continue;
+      // Across a side street, one only goes straight ahead.
+      const across = Math.atan2(b.p[1] - a.p[1], b.p[0] - a.p[0]);
+      if (Math.cos(a.way - across) > 0.75 && Math.cos(b.way - across - Math.PI) > 0.75) result.push({ line, exits: [a, b], road });
     }
   });
   return result;

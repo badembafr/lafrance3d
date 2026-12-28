@@ -6,6 +6,7 @@ import { type Box, touch } from "../../shared/boxes.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../../shared/geometry.ts";
 import { rand } from "../../shared/random.ts";
+import type { Why } from "../../ui/shouts.ts";
 import type { Line } from "../street/network.ts";
 import { type Attitude, Frozen, Human, PEDESTRIANS } from "./human.ts";
 import { type Exit, type Passage, passages, TRAM_GAP } from "./passages.ts";
@@ -35,6 +36,8 @@ export interface Walker {
   leap: { x: number; z: number; v: number; t: number };
   /** Someone is talking to them. */
   listening: boolean;
+  /** They walk faster because they were asked to, for this many seconds. */
+  hurry: number;
   /** The person being accompanied. */
   follow: Walker | null;
   tick: number;
@@ -67,8 +70,8 @@ export interface Rush extends Box {
 export interface Surroundings {
   /** The vehicle of the player, or nothing when they are on foot. */
   rush: () => Rush | null;
-  /** Someone jumped out of the way of the player. */
-  scared: (m: Walker) => void;
+  /** Someone has something to say to the player. */
+  says: (m: Walker, why: Why) => void;
   /** The player and everything that moves, as discs. */
   bodies: () => Iterable<Body>;
   vehicles: () => Iterable<Vehicle>;
@@ -88,6 +91,13 @@ const LEAP = { calm: 1.9, usual: 4.6, most: 9, slow: 3 };
 const STRAY = 2.4;
 /** One pedestrian in three takes the crossing they walk past. */
 const CROSSES = 0.34;
+/** People answer a horn from this far, and look at the player from that far, in meters. */
+const HEARD = 14;
+const LOOKS = 7;
+/** Share of those who say a word when they wait at a crossing. */
+const POLITE = 0.35;
+/** How much faster someone in a hurry walks. */
+const HURRY = 1.7;
 /** Fastest sidestep, in m/s. */
 const SIDEWAYS = 1.1;
 /** Time needed to cross a street without hurrying, in seconds. */
@@ -144,6 +154,7 @@ export class Crowd {
     this.bodies.length = 0;
     this.bodies.push(...this.around.bodies());
     const rush = this.around.rush();
+    this.rush = rush;
     this.far = Math.min(FAR + FASTER * Math.abs(rush?.v ?? 0), this.gone + 10);
     this.trapped.clear();
     if (rush && Math.abs(rush.v) > 0.4) this.flee(rush);
@@ -193,6 +204,7 @@ export class Crowd {
       stuck: 0,
       leap: { x: 0, z: 0, v: 0, t: 0 },
       listening: false,
+      hurry: 0,
       follow: inPair ? neighbor : null,
       tick: i,
     });
@@ -323,7 +335,7 @@ export class Crowd {
         const pace = clamp(missing / left, speed < LEAP.slow ? LEAP.calm : LEAP.usual, LEAP.most);
         one.leap = { x: -s * side, z: c * side, v: pace, t: missing / pace };
         this.held.delete(one);
-        if (speed >= LEAP.slow) this.around.scared(one);
+        if (speed >= LEAP.slow) this.around.says(one, "scared");
         continue;
       }
       const q = one.line.en(one.s);
@@ -336,6 +348,8 @@ export class Crowd {
     }
   }
   private readonly held = new Set<Walker>();
+  /** The vehicle of the player, at this image. */
+  private rush: Rush | null = null;
 
   /** Nothing prevents someone from going there and staying there. */
   private standable(from: V2, to: V2) {
@@ -353,9 +367,20 @@ export class Crowd {
     return this.frozen;
   }
 
-  /** The player honks or flashes: those on the way step aside before being nearly hit. */
+  /** The player honks or flashes: those on the way step aside or hurry up, and the closest one answers. */
   warn({ x, z, heading }: { x: number; z: number; heading: number }) {
-    this.flee({ x, z, heading, half: 1, wide: 1.1, v: 9 });
+    this.flee({ x, z, heading, half: 1, wide: 1.1, v: LEAP.slow - 0.1 });
+    const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    let [closest, gap]: [Walker | null, number] = [null, HEARD];
+    for (const m of this.walkers) {
+      const [px, pz] = position(m);
+      const [dx, dz] = [px - x, pz - z];
+      const d = Math.hypot(dx, dz);
+      if (d > HEARD || dx * c + dz * s < -1) continue;
+      if (m.passage?.road && Math.abs(dz * c - dx * s) < 4) (m.follow ?? m).hurry = 3;
+      if (d < gap) [closest, gap] = [m, d];
+    }
+    if (closest) this.around.says(closest, "honked");
   }
 
   /** Follows the leap, whatever the path was, then walks on from there. */
@@ -380,13 +405,17 @@ export class Crowd {
       return;
     }
     if (m.passage?.road && m.s < 1.6 !== m.v < 0 && Math.min(m.s, m.line.L - m.s) < 1.6 && !this.canCross(m)) {
+      if (m.pace > 0 && this.random() < POLITE) this.around.says(m, "waits");
       m.pace = 0;
       return;
     }
+    if (m.passage?.road && !m.pace && this.rush && Math.abs(this.rush.v) < 0.5 && d2(position(m), [this.rush.x, this.rush.z]) < HEARD)
+      this.around.says(m, "thanks");
     const halt = this.dodge(m, dt);
     m.pace += clamp((halt ? 0 : 1) - m.pace, -4 * dt, 1.6 * dt);
     const before = m.s;
-    m.s += m.v * m.pace * dt;
+    m.hurry = Math.max(0, m.hurry - dt);
+    m.s += m.v * m.pace * (m.hurry > 0 ? HURRY : 1) * dt;
     if (!m.passage) this.crossHere(m, before);
     if (m.s >= 0.2 && m.s <= m.line.L - 0.2) return;
     if (m.passage) this.comeOut(m, m.passage.exits[m.v > 0 ? 1 : 0]);
@@ -477,10 +506,10 @@ export class Crowd {
     }
   }
 
-  /** At the end of a sidewalk, continues on one of those that start right after. */
+  /** At the end of a sidewalk, continues on one of those that start right after, around the corner or across a side street. */
   private turnCorner(m: Walker) {
     const end = m.v > 0 ? m.line.L : 0;
-    const open = (this.doors.get(m.line) ?? []).filter((d) => !d.passage.road && Math.abs(d.s - end) < 1);
+    const open = (this.doors.get(m.line) ?? []).filter((d) => Math.abs(d.s - end) < 1);
     if (!open.length) return false;
     const { passage, way } = open[Math.floor(this.random() * open.length)];
     this.enter(m, passage, way);
@@ -525,6 +554,16 @@ export class Crowd {
     return best;
   }
 
+  /** Where someone looks: both ways before crossing, or at the player who comes close. */
+  private gaze(m: Walker, player: V2) {
+    if (m.passage?.road && m.pace < 0.1) return 1.1 * Math.sin(m.tick * 0.03);
+    const [x, z] = position(m);
+    const [dx, dz] = [player[0] - x, player[1] - z];
+    if (Math.hypot(dx, dz) > LOOKS) return 0;
+    const angle = wrapAngle(Math.atan2(dz, dx) - m.heading);
+    return Math.abs(angle) < 1.9 ? angle : 0;
+  }
+
   private pose(m: Walker, dt: number, player: V2, camera: THREE.Vector3) {
     const q = m.line.en(m.s);
     const { group } = m.human;
@@ -551,6 +590,7 @@ export class Crowd {
     const every = distance < 30 ? 1 : distance < 55 ? 2 : 4;
     if (distance >= 90 || m.tick % every) return;
     m.human.far(distance > 17);
+    m.human.gaze = distance < 30 ? this.gaze(m, player) : 0;
     m.human.walk(leap.t > 0 ? leap.v : Math.abs(m.v) * m.pace, dt * every);
   }
 }
