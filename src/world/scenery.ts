@@ -186,6 +186,7 @@ export async function buildScenery(
       city.shops,
       city.streetLamps,
       city.bins,
+      city.thresholds,
     ),
   );
   street.group.add(fences.group);

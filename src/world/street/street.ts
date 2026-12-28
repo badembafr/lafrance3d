@@ -79,6 +79,8 @@ export function buildStreet(
   storefronts: Storefront[] = [],
   realLamps: LampSurvey[] = [],
   bins: [number, number, number, string][] = [],
+  /** Doors and shop windows: x, height, z. */
+  sills: number[][] = [],
 ): Scenery {
   /** Nearest retaining wall: foot, direction, and normal toward the upper ground. */
   const wall = (p: V2) => {
@@ -777,7 +779,8 @@ export function buildStreet(
     const m = 2 + Math.floor(random() * 3);
     for (let i = 0; i < m; i++) {
       const p: V2 = [p0[0] + Math.cos(c) * i * 0.72, p0[1] + Math.sin(c) * i * 0.72];
-      if (!placing.fits(p, 0.36)) break;
+      // Nobody leaves a bin in front of a door or a shop window.
+      if (!placing.fits(p, 0.36) || sills.some(([x, , z]) => d2(p, [x, z]) < 1.3)) break;
       M.tubs.push({ ...pose(p, n + (random() - 0.5) * 0.22), tint: random() < 0.45 ? 0xd9a514 : random() < 0.7 ? 0x2f6b3f : 0x5b2430 });
       placing.take(p, 0.36, GIVES_WAY.bin);
     }
