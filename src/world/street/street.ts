@@ -15,8 +15,8 @@ import { closest, type Line, streets } from "./network.ts";
 import { Placing } from "./placing.ts";
 import { type BadSign, buildRoadSigns, judge } from "./road-signs.ts";
 import { placeShelters, type Shelter } from "./shelter.ts";
+import type { Storefront } from "./shopfronts.ts";
 import { erect, type Mat } from "./signs.ts";
-import { type ShopSurvey, signOf } from "./trades.ts";
 import { drawTramShelters, platforms, tramShelters } from "./tram-stop.ts";
 
 /** Two plans of the district are never closer than this, in meters. */
@@ -76,7 +76,7 @@ export function buildStreet(
   mobile: boolean,
   road: (x: number, z: number) => number,
   supports: { p: number[][]; side: number }[] = [],
-  surveyed: ShopSurvey[] = [],
+  storefronts: Storefront[] = [],
   realLamps: LampSurvey[] = [],
   bins: [number, number, number, string][] = [],
 ): Scenery {
@@ -412,38 +412,24 @@ export function buildStreet(
   const shops: { p: V2; heading: number; name: string }[] = [];
   const stores: Pose[] = [];
   const neons: THREE.MeshStandardMaterial[] = [];
-  const taken = new Set<string>();
-  for (const o of nodeList) {
-    const k = o.t.shop ?? o.t.amenity ?? "";
-    const me = signOf(o.t, o.p, surveyed);
-    if (!me) continue;
-    let m: { f: (typeof F)[number]; q: V2; d: number } | null = null;
-    for (const f of F) {
-      const j = projected(o.p, f.a, f.b);
-      const L = d2(f.a, f.b);
-      const av = closest([(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], RC).d;
-      if (L > 2.8 && j.d + av * 0.6 < (m?.d ?? 24)) m = { f, q: j.q, d: j.d + av * 0.6 };
-    }
-    if (!m) continue;
-    const { f } = m;
-    const L = d2(f.a, f.b);
-    const c = Math.atan2(f.b[1] - f.a[1], f.b[0] - f.a[0]);
-    const n = c + Math.PI / 2;
-    const w = Math.min(L - 0.3, 4.6);
-    const s = Math.max(w / 2 + 0.1, Math.min(L - w / 2 - 0.1, d2(f.a, m.q)));
-    const p: V2 = [f.a[0] + Math.cos(c) * s, f.a[1] + Math.sin(c) * s];
-    const key = `${Math.round(p[0] / 4)},${Math.round(p[1] / 4)}`;
-    if (taken.has(key)) continue;
-    taken.add(key);
+  // A sign hangs above the door and the windows of its shop, never above a blank wall.
+  for (const { sign: me, kind: k, front } of storefronts) {
+    if (!front) continue;
+    const { heading: n, board, awning } = front;
+    const { wide: w, tall } = board;
+    const [x, foot, z] = front.at;
+    const c = n - Math.PI / 2;
+    const p: V2 = [x, z];
+    const above = foot + board.y;
     shops.push({ p, heading: n, name: me.name });
     const hex = (v: number) => `#${v.toString(16).padStart(6, "0")}`;
-    const texture = drawing(w, 0.62, 160, (context, W, H) => {
+    const texture = drawing(w, tall, 160, (context, W, H) => {
       context.fillStyle = hex(me.board);
       context.fillRect(0, 0, W, H);
       context.fillStyle = "#fbf4e6";
       text(context, me.name, W / 2, H * 0.54, H * 0.62, W * 0.86, "700 {}px Georgia, 'Times New Roman', serif");
     });
-    const texture2 = drawing(w, 0.62, 160, (context, W, H) => {
+    const texture2 = drawing(w, tall, 160, (context, W, H) => {
       context.fillStyle = "#000";
       context.fillRect(0, 0, W, H);
       context.shadowColor = hex(me.glow);
@@ -459,10 +445,9 @@ export function buildStreet(
       roughness: 0.5,
     });
     neons.push(material);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, w), new THREE.MeshStandardMaterial({ color: me.board, roughness: 0.7 }));
-    mesh.add(new THREE.Mesh(new THREE.PlaneGeometry(w, 0.62).rotateY(Math.PI / 2).translate(0.0706, 0, 0), material));
-    const foot = footAt(f, p, n);
-    mesh.position.set(p[0] + Math.cos(n) * 0.09, foot + 3.08, p[1] + Math.sin(n) * 0.09);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, tall, w), new THREE.MeshStandardMaterial({ color: me.board, roughness: 0.7 }));
+    mesh.add(new THREE.Mesh(new THREE.PlaneGeometry(w, tall).rotateY(Math.PI / 2).translate(0.0506, 0, 0), material));
+    mesh.position.set(p[0] + Math.cos(n) * (board.out + 0.04), above, p[1] + Math.sin(n) * (board.out + 0.04));
     mesh.rotation.y = -n;
     group.add(mesh);
     lightSpots(p[0] + Math.cos(n) * 1.8, p[1] + Math.sin(n) * 1.8, 8, me.glow, 1);
@@ -499,12 +484,14 @@ export function buildStreet(
     });
     neons.push(material2);
     const mesh2 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.09), material2);
-    mesh2.position.set(dr[0], foot + 3.95, dr[1]);
+    mesh2.position.set(dr[0], Math.min(above + tall / 2 + 0.56, foot + front.high - 0.5), dr[1]);
     mesh2.rotation.y = -n;
     mesh2.castShadow = true;
     group.add(mesh2);
-    if (/bakery|convenience|grocer|butcher|cafe|restaurant|fast_food|florist|bar/.test(k))
-      stores.push({ x: p[0], y: foot + 2.78, z: p[1], heading: n, e: Math.min(1.25, w / 3.4), tint: me.board });
+    // Its low edge stays above heads.
+    const headroom = board.y - tall / 2 - 0.56;
+    if (!awning && headroom > 1.95 && /bakery|convenience|grocer|butcher|cafe|restaurant|fast_food|florist|bar/.test(k))
+      stores.push({ x: p[0], y: above - tall / 2, z: p[1], heading: n, e: Math.min(1.25, w / 3.4), tint: me.board });
   }
   if (stores.length) {
     const geometry = parts([
@@ -771,6 +758,10 @@ export function buildStreet(
     if (p) place(M.cabinets, p, toward(p), 0.35);
   }
   for (const [x, z, heading, lid] of bins) {
+    if (lid === "glass") {
+      place(M.glass, [x, z], heading, 0.95);
+      continue;
+    }
     M.tubs.push({ ...pose([x, z], heading), tint: Number.parseInt(lid.slice(1), 16) });
     placing.take([x, z], 0.34, GIVES_WAY.bin);
   }

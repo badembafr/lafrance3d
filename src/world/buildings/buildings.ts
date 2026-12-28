@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { SHARP, WALL } from "../material-maps.ts";
+import { type Front, type Opening, plainBoard, type Shop, shareOpenings, surveyedBoard } from "../street/shopfronts.ts";
+import { HIGHEST, LOWEST, raiseGroundFloor, risesAlong } from "./climb.ts";
 
 /** Facades in real geometry: recessed bays, sills, string courses, cornices, shutters, balconies. A facade is a relief laid on a grid (u along the wall, v up). */
 type Style = [number, number, number, number, string, string, string?];
@@ -106,6 +108,9 @@ export interface Batch {
  * F French window with guard rail and colored spandrel, G the same but wide, p small window, B balcony with alternating panel, C continuous balcony, O projecting duct, o painted band, R recess, v barred window, m slit, A bay framed in brick, d solid door, q corner quoins.
  */
 export interface Composition {
+  /** Color and material of this side alone, when they are not those of the street: bare stone of a gable, plaster of a wall in a courtyard. */
+  wall?: string;
+  materialMap?: string;
   heading: number /** Length of the facade meant, if several face the same way. */;
   length?: number;
   cols?: [string, number, number, ...number[]][];
@@ -127,9 +132,7 @@ export interface Entry {
   balconies: number[][];
   setbacks: Float32Array;
   batches: [number, number][];
-  shops?: Set<number>;
-  /** Where bread is sold: the windows there show it. */
-  bakeries?: [number, number][];
+  shops?: Shop[];
   /** Doors of car parks: middle, way out, width, height of their top. */
   openings?: { q: [number, number]; out: [number, number]; width: number; top: number }[];
   /** Underground, walls stop above the ceiling of the car parks: the part of a segment that passes over one, from 0 to 1, and that height. */
@@ -141,48 +144,21 @@ export interface Built {
   batches: Batch[];
   /** Sill of each door and shop window: x, height, z, then the direction it looks to. A check walks in front of them. */
   thresholds: number[][];
+  /** What opens on the street for each shop, in the order they were given; none on a wall that cannot open. */
+  fronts: (Front | null)[];
   pipes: number[][];
   dishes: number[][];
   plants: number[][];
 }
 
-/** Height of a ground floor that takes up a slope: lower, no door fits; higher, it looks like a hangar. In meters. */
-const LOWEST = 2.35;
-const HIGHEST = 4.3;
-/** Below this, nobody sees that a street climbs. */
-const FLAT = 0.22;
-
-/**
- * How high the street is in front of a facade, above the lowest corner of its building: the lowest point, then what each bay adds to it.
- * Without this, a street that climbs buries doors and shop windows.
- */
-function risesAlong(
-  S: Seg[],
-  at: (u: number) => Seg,
-  point: (s: Seg, u: number, v: number, d: number) => number[],
-  street: Entry["street"],
-  nb: number,
-  cw: number,
-  L: number,
-  top: number,
-): { foot: number; more: number[] } {
-  if (!street) return { foot: 0, more: [] };
-  const rise = (u: number) => {
-    const s = at(u);
-    const levels = [0.7, 1.5].map((d) => {
-      const [x, , z] = point(s, Math.max(s.u0, Math.min(s.u1, u)), 0, d);
-      return street(x, z) - s.ground;
-    });
-    return Math.max(0, Math.min(...levels));
-  };
-  // The highest point in front of each bay: nothing may be buried.
-  const each = Array.from({ length: nb }, (_, i) => Math.max(...[0.2, 0.5, 0.8].map((k) => rise(Math.min(L - 0.05, (i + k) * cw)))));
-  const lowest = Math.min(...each, rise(S[0].u0 + 0.1), rise(L - 0.1));
-  const highest = Math.max(...each);
-  // Flat, or a facade that looks onto a bank higher than itself.
-  if (highest < FLAT || lowest > top - 2.6) return { foot: 0, more: [] };
-  const foot = lowest < FLAT ? 0 : lowest;
-  return { foot, more: each.map((v) => Math.max(0, v - foot)) };
+/** How far along a facade a point of it is, if it looks the same way. */
+function facing(S: Seg[], q: [number, number], out: [number, number], beyond = 0) {
+  return S.flatMap((s) => {
+    const [x, z] = [q[0] - s.a[0], q[1] - s.a[1]];
+    const u = x * s.dx + z * s.dz;
+    const same = -s.dz * out[0] + s.dx * out[1];
+    return Math.abs(-x * s.dz + z * s.dx) > 0.8 || u < -beyond || u > s.L + beyond || same < 0.8 ? [] : [{ s, u: s.u0 + u }];
+  });
 }
 
 export function buildBuildings(E: Entry): Built {
@@ -191,6 +167,7 @@ export function buildBuildings(E: Entry): Built {
   const dishes: number[][] = [];
   const plants: number[][] = [];
   const thresholds: number[][] = [];
+  const fronts: (Front | null)[] = (E.shops ?? []).map(() => null);
   const batch = (x: number, z: number) => {
     const k = `${Math.floor(x / 72)},${Math.floor(z / 72)}`;
     return (
@@ -238,8 +215,15 @@ export function buildBuildings(E: Entry): Built {
   groups.forEach((G, ig) => {
     const style2 = E.styles[G.b];
     if (!style2) return;
-    const [style, fh, tr, gr0, wallT, accT, force] = style2;
+    const [style, fh, tr, gr0, wallT0, accT, force0] = style2;
     const S = G.s;
+    const sm = S[Math.floor(S.length / 2)];
+    const az = Math.atan2(-sm.dz, -sm.dx);
+    const composition = E.compositions?.[G.b]?.find(
+      (c) => Math.cos(az - (c.heading * Math.PI) / 180) > 0.94 && G.L > 2.5 && (!c.length || Math.abs(c.length - G.L) < 1),
+    );
+    const wallT = composition?.wall ?? wallT0;
+    const force = composition?.materialMap ?? (composition?.wall ? undefined : force0);
     const L = S[S.length - 1].u1;
     const m0 = point(S[Math.floor(S.length / 2)], (S[0].u0 + L) / 2, 0, 0);
     const T = batch(m0[0], m0[2]);
@@ -287,14 +271,16 @@ export function buildBuildings(E: Entry): Built {
     const bright = blend(wall, 0xffffff, 0.22);
     const dark = blend(wall, 0x4a4640, 0.45);
     const concrete = 0xb9b3a7;
-    const sm = S[Math.floor(S.length / 2)];
-    const az = Math.atan2(-sm.dz, -sm.dx);
-    const composition = E.compositions?.[G.b]?.find(
-      (c) => Math.cos(az - (c.heading * Math.PI) / 180) > 0.94 && G.L > 2.5 && (!c.length || Math.abs(c.length - G.L) < 1),
-    );
     const freeR = composition?.rects;
     if (composition?.empty) return;
-    if (freeR) {
+    const shops = (E.shops ?? []).flatMap((shop, k) =>
+      facing(S, shop.q, shop.out, 0.05)
+        .slice(0, 1)
+        .map(({ u }) => ({ ...shop, k, u })),
+    );
+    // A straight front whose top goes up or down by a storey keeps its parts: each one stops at its own roof.
+    const stepped = S.some((s, i) => i > 0 && Math.abs(s.hA - S[i - 1].hB) > 1.5) && S.every((s) => Math.abs(s.dx * S[0].dz - s.dz * S[0].dx) < 0.03);
+    if (freeR && !stepped) {
       const a = S[0];
       const z = S[S.length - 1];
       const b = point(z, z.u1, 0, 0);
@@ -328,14 +314,12 @@ export function buildBuildings(E: Entry): Built {
     const isFree = Math.min(...S.map((s) => s.partyWall)) < 90;
     // Where a ramp goes down under this facade, there is no wall, and nothing else opens there.
     const holes = (E.openings ?? []).flatMap(({ q, out, width, top }) =>
-      S.flatMap((s) => {
-        const [x, z] = [q[0] - s.a[0], q[1] - s.a[1]];
-        const u = x * s.dx + z * s.dz;
-        const faces = -s.dz * out[0] + s.dx * out[1];
-        if (Math.abs(-x * s.dz + z * s.dx) > 0.8 || u < 0 || u > s.L || faces < 0.8) return [];
-        const half = width / 2 - 0.15;
-        return [{ u0: Math.max(0, s.u0 + u - half), u1: Math.min(L, s.u0 + u + half), v1: top - s.ground }];
-      }),
+      facing(S, q, out).map(({ s, u }) => ({
+        u0: Math.max(0, u - width / 2 + 0.15),
+        u1: Math.min(L, u + width / 2 - 0.15),
+        v0: 0,
+        v1: top - s.ground,
+      })),
     );
     const cellars = S.flatMap((s) =>
       (E.cellars?.(s.a, [s.a[0] + s.dx * s.L, s.a[1] + s.dz * s.L]) ?? []).map(({ part, top }) => ({
@@ -430,6 +414,21 @@ export function buildBuildings(E: Entry): Built {
       bays.push(R[R.length - 1]);
     };
 
+    /** Painted woodwork from the pavement to the board, tall windows on a low wall, and the glass door that lets customers in. */
+    const storefront = (u0: number, u1: number, v: number, top: number, color: number, goods: number) => {
+      const wood = blend(color, 0x1f2124, 0.35);
+      add(u0 - 0.12, u1 + 0.12, v + 0.01, v + top + 0.62, 0.05, WALL.plaster, wood);
+      const n = Math.max(2, Math.round((u1 - u0) / 1.35));
+      const each = (u1 - u0) / n;
+      const door = Math.floor(n / 2);
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [u0 + i * each + 0.05, u0 + (i + 1) * each - 0.05];
+        if (i === door) {
+          sill((a + b) / 2, v);
+          bay(a, b, v + 0.02, v + Math.min(top, 2.4), -0.12, { type: BAY.hall, hue: wood, part: 2 });
+        } else bay(a, b, v + 0.42, v + top, -0.02, { type: BAY.shopWindow, hue: wood, part: goods });
+      }
+    };
     const sill = (u: number, v: number) => {
       const s = segA(u);
       thresholds.push([...point(s, u, v, 0), Math.atan2(s.dx, -s.dz)]);
@@ -441,8 +440,16 @@ export function buildBuildings(E: Entry): Built {
     for (const s of freeR ? [] : S)
       cache(point(s, s.u0, -0.7, -0.32), point(s, s.u1, -0.7, -0.32), point(s, s.u1, s.hB, -0.32), point(s, s.u0, s.hA, -0.32));
     const pane = !composition && style > 0.5 && isFree && cw > 1.5 && L > 1.9 && G.L > 1.9;
-    const baked = ([x, , z]: number[]) => (E.bakeries ?? []).some((p) => Math.hypot(p[0] - x, p[1] - z) < 7);
-    const climb = pane ? risesAlong(S, segA, point, E.street, nb, cw, L, Hmax) : { foot: 0, more: [] };
+    /** Height of the street above the foot of the facade. */
+    const rise = (u: number) => {
+      const s = segA(u);
+      const levels = [0.7, 1.5].map((d) => {
+        const [x, , z] = point(s, Math.max(s.u0, Math.min(s.u1, u)), 0, d);
+        return (E.street?.(x, z) ?? s.ground) - s.ground;
+      });
+      return Math.max(0, Math.min(...levels));
+    };
+    const climb = pane ? risesAlong(rise, nb, cw, S[0].u0, L, Hmax) : { foot: 0, more: [] };
     const { foot } = climb;
     /** The street in front of a bay, above the foot of the building. */
     const step = (i: number) => foot + (climb.more[i] ?? 0);
@@ -603,9 +610,71 @@ export function buildBuildings(E: Entry): Built {
         }
     if (style === 4 && pane && storeys[2]) add(0, L, 0.25, storeys[Math.min(2, last)].v, 0.0, WALL.plaster, blend(wall, 0x9a8f80, 0.42));
 
+    /** The front of a shop, once it is known what opens there: its sign goes above, and stays on the facade. */
+    const front = (k: number, o: Opening, from: number, { awning, y, ...board }: ReturnType<typeof plainBoard>) => {
+      const u = (o.u0 + o.u1) / 2;
+      const s = segA(u);
+      const street = Math.max(from, rise(u));
+      const wide = Math.min(Math.max(1.9, o.u1 - o.u0 + 0.24), 2 * Math.min(u, L - u) - 0.1, 5.6);
+      fronts[k] = {
+        at: point(s, u, street, 0),
+        heading: Math.atan2(s.dx, -s.dz),
+        width: o.u1 - o.u0,
+        high: Math.min(s.hA, s.hB) - street,
+        board: { wide, y: from + y - street, ...board },
+        awning,
+      };
+    };
+    // A garage opens through its own door; the other shops get bays of the ground floor.
+    const garages = shops.filter(({ kind, u }) => /^(car|motorcycle|tyres)/.test(kind) && holes.some((h) => u > h.u0 - 5 && u < h.u1 + 5));
+    const kept = new Set<number>();
+    shareOpenings(garages, holes, () => 0).forEach((o, n) => {
+      if (!o) return;
+      const { k, sign } = garages[n];
+      const [from, to] = sign.band ? [sign.band.from, sign.band.to].map((p) => facing(S, p, garages[n].out, 0.3)[0]?.u) : [];
+      if (!sign.band || from === undefined || to === undefined) return front(k, o, 0, plainBoard(o));
+      const [low, high] = sign.band.y;
+      add(Math.min(from, to), Math.max(from, to), low, high, 0.04, WALL.plaster + SHARP, hexa(sign.band.tint));
+      front(k, o, 0, { tall: Math.min(0.8, high - low - 0.1), y: (low + high) / 2, out: 0.05, awning: false });
+    });
+    // Its office has a window beside the door, behind a metal shutter.
+    for (const { k } of pane ? garages : []) {
+      const door = fronts[k] && holes[0];
+      const i = door ? Array.from({ length: nb }, (_, b) => b).filter((b) => possible(b * cw + 0.3, (b + 1) * cw - 0.3, 0.1, 3.1))[0] : undefined;
+      if (i === undefined) continue;
+      kept.add(i);
+      const [a, b] = [i * cw + 0.3, (i + 1) * cw - 0.3];
+      add(a - 0.16, b + 0.16, 0, 3.1, 0.03, WALL.plaster + SHARP, 0xd9dadb);
+      bay(a, b, 0.35, 2.95, -0.14, { type: BAY.curtain, hue: 0x8f959b, part: 3 });
+    }
+    if (pane && storeys[0]) {
+      const others = shops.filter((q) => !garages.includes(q));
+      const level = (u: number) => stepAt(u) - foot;
+      const cells = (door: boolean) =>
+        Array.from({ length: nb }, (_, i) => i)
+          .filter((i) => !kept.has(i) && (door || !doorOk || i !== doorI))
+          .map(
+            (i): Opening => ({ u0: i * cw + 0.22, u1: (i + 1) * cw - 0.22, v0: 0, v1: Math.min(2.78, storeys[0].h - level((i + 0.5) * cw) - 0.62) }),
+          );
+      const fits = ({ u0, u1, v1 }: Opening) =>
+        Math.abs(stepAt(u0) - stepAt(u1)) < 0.12 && possible(u0, u1, stepAt(u0) + 0.3, stepAt(u0) + v1 + 0.07);
+      // The door of the building stays, unless nothing else is left.
+      for (const door of [false, true]) {
+        const waiting = others.filter(({ k }) => !fronts[k]);
+        shareOpenings(waiting, cells(door), () => 0, fits).forEach((o, n) => {
+          if (!o) return;
+          const { k, sign, kind } = waiting[n];
+          for (let i = Math.floor(o.u0 / cw); i <= Math.floor(o.u1 / cw); i++) kept.add(i);
+          storefront(o.u0, o.u1, stepAt(o.u0), o.v1, sign.board, /bakery|pastry/.test(kind) ? 5 : 3);
+          front(k, o, stepAt(o.u0), plainBoard(o));
+        });
+      }
+    }
+
     if (pane)
       for (const e of storeys)
         for (let i = 0; i < nb; i++) {
+          if (!e.j && kept.has(i)) continue;
           const c = (i + 0.5) * cw;
           const random2 = rand(i, e.j, gr);
           const random3 = rand(e.j + 7, i, gr + 3);
@@ -670,7 +739,7 @@ export function buildBuildings(E: Entry): Built {
               bay(seen0, seen1, base0 + 0.34, base0 + roof, -0.16, {
                 type: random2 > 0.7 ? BAY.curtain : BAY.shopWindow,
                 hue: blend(acc, 0x202326, 0.5),
-                part: baked(point(segA(c), c, 0, 0)) ? 5 : 3,
+                part: 3,
               });
               add(seen0 - 0.12, seen1 + 0.12, base0 + roof + 0.02, base0 + roof + 0.58, 0.07, WALL.plaster, blend(acc, 0x2a2622, 0.35));
             }
@@ -779,7 +848,15 @@ export function buildBuildings(E: Entry): Built {
             dishes.push([...point(segA(u1), u1 + 0.3, v0 + 0.5, 0.35), Math.atan2(segA(c).dx, -segA(c).dz)]);
         }
     const recesses: { s: Seg; u: number; v: number; l: number; side: number; n: number }[] = [];
+    const surveyedRects = raiseGroundFloor(freeR ?? [], (u) => rise(u) - (composition?.ground ?? 0), Hmax - (composition?.ground ?? 0));
     if (composition) compose(composition);
+    // A facade surveyed on a photo keeps its own doors and windows: the sign goes above the closest ones.
+    if (composition) {
+      const others = shops.filter((q) => !garages.includes(q));
+      shareOpenings(others, bays, rise).forEach((o, n) => {
+        if (o) front(others[n].k, o, 0, composition.rects ? surveyedBoard(o, surveyedRects, composition.ground ?? 0) : plainBoard(o));
+      });
+    }
     if (style === 6 && !composition && isFree && G.L > 7 && !shop) {
       const c = L * (0.3 + 0.4 * random);
       const y = stepAt(c);
@@ -1042,9 +1119,10 @@ export function buildBuildings(E: Entry): Built {
         const o = c.ground ?? 0;
         const H = Hmax;
         const s = S[0];
-        for (const [q, a, b, y, y2, d, x, z] of c.rects) {
+        for (const [q, a, b, y, y2, d, x, z] of surveyedRects) {
           const v0 = y + o;
           const v1 = y2 + o;
+          if (q === "h" && y < y2 - 1.7) sill((a + b) / 2, v0);
           if (q === "m" || q === "q") add(a, b, v0, v1, d, (q === "q" ? WALL.brick : WALL.plaster) + SHARP, hexa(x as string));
           else if (q === "b") {
             const e = x as number;
@@ -1070,9 +1148,11 @@ export function buildBuildings(E: Entry): Built {
           cache(point(s, a, v0, d), point(s, b, v0, d), point(s, b, v1, d), point(s, a, v1, d));
         let u = 0;
         for (const [a, b, p] of l) {
-          if (a > u) {
-            cuboid(s, u, a, H - 0.4, H, -0.22, 0.004, WALL.plaster, 0xa5a29b);
-            screen(u, a, -0.7, H, 0.1);
+          for (const part of S) {
+            const [from, to, top] = [Math.max(u, part.u0), Math.min(a, part.u1), stepped ? Math.min(part.hA, part.hB) : H];
+            if (to <= from) continue;
+            cuboid(s, from, to, top - 0.4, top, -0.22, 0.004, WALL.plaster, 0xa5a29b);
+            screen(from, to, -0.7, top, 0.1);
           }
           if (b > a) {
             cuboid(s, a, b, H - 0.4, H, -p - 0.22, -p + 0.004, WALL.plaster, 0xa5a29b);
@@ -1236,5 +1316,5 @@ export function buildBuildings(E: Entry): Built {
       T.i.push(b0, b0 + 1, b0 + 2);
     }
   }
-  return { batches: [...batches.values()], pipes, thresholds, dishes, plants };
+  return { batches: [...batches.values()], pipes, thresholds, fronts, dishes, plants };
 }
