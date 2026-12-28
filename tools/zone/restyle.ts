@@ -11,7 +11,7 @@ import { layGround } from "../../src/world/street/relief.ts";
 import { FOLDERS } from "./config.ts";
 import { enclose, withoutMistakes } from "./enclosures.ts";
 import { evidence } from "./evidence.ts";
-import type { P } from "./geo.ts";
+import { inRing, type P } from "./geo.ts";
 import { withRecipes } from "./recipes.ts";
 import { regionOf } from "./regions.ts";
 import type { Panel } from "./roofs.ts";
@@ -21,6 +21,8 @@ import { shrubsOf } from "./trees.ts";
 import { waterOf } from "./water.ts";
 import { findZone } from "./zone-index.ts";
 
+/** Color of the asphalt of a bus lane, in `aplats`. */
+const BUS_LANE = 9;
 const { values } = parseArgs({ options: { zone: { type: "string" } } });
 const id = findZone(FOLDERS.output, values.zone);
 const file = path.join(FOLDERS.output, id, "city.json");
@@ -80,6 +82,9 @@ if (structures || enclosures.doors.length || enclosures.walls.length) {
   for (const k of ["walls", "grilles", "gates", "doors"] as const) if (enclosures[k].length) rest[k] = [...(rest[k] ?? []), ...enclosures[k]];
   city.structures = rest;
 }
+// Nobody parks in a bus lane: what the laser saw there was driving.
+const busLanes = ((structures?.aplats ?? []) as { c: number; poly: P[] }[]).filter((a) => a.c === BUS_LANE);
+city.cars = ((city.cars ?? []) as number[][]).filter(([x, z]) => !busLanes.some((a) => inRing([x, z], a.poly)));
 city.lowWalls = withoutMistakes(city.lowWalls, structures?.notWalls);
 await writeFile(file, JSON.stringify(city));
 // Flower beds and clipped hedges are planted again; what a photo no longer shows goes away.

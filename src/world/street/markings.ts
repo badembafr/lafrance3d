@@ -31,6 +31,8 @@ export interface Paint {
     grass?: number[][];
   }[];
   aplats?: { poly: V2[]; c: number }[];
+  /** Circles `[x, z, radius]` where the paint read by the computer on the photo is wrong, or replaced by a survey. */
+  unpainted?: [number, number, number][];
 }
 const midpoint = (t: Stroke): V2 => [(t.a[0] + t.b[0]) / 2, (t.a[1] + t.b[1]) / 2];
 const lg = (t: Stroke) => d2(t.a, t.b);
@@ -163,7 +165,7 @@ function regularizers(l: Stroke[], on: (p: V2) => boolean): Stroke[] {
 export function strokes(zone: Zone, P: Paint, RC: Street[], road: (x: number, z: number) => number): Stroke[] {
   const on = (p: V2) => road(...p) > 0.7;
   const r: Stroke[] = [];
-  const stride: { p: V2; r: number }[] = [];
+  const stride: { p: V2; r: number }[] = (P.unpainted ?? []).map(([x, z, radius]) => ({ p: [x, z], r: radius }));
   for (const q of P.passages ?? []) {
     r.push(...bands(q.de, q.a, q.l, on));
     stride.push({ p: [(q.de[0] + q.a[0]) / 2, (q.de[1] + q.a[1]) / 2], r: d2(q.de, q.a) / 2 + 1 });
