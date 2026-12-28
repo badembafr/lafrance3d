@@ -12,7 +12,10 @@ export interface Actions {
   fillScreen: () => void;
   /** A panel is open over the game. Returns true if it was closed. */
   closePanel: () => boolean;
-  ringBell: () => void;
+  /** Bell or horn: it lasts while the key is held. */
+  ringBell: (held: boolean) => void;
+  /** Full beam, while the key is held: "let me through", "after you". */
+  flash: (held: boolean) => void;
   getOnOrOff: () => void;
   /** Takes the car, or gives it back for the bike. */
   car: () => void;
@@ -31,7 +34,7 @@ export interface Actions {
   pose: (x: number, y: number) => void;
 }
 
-const USEFUL = /^(Key[WASDQZHEXNPMCGVUF]|Arrow|Space|Shift|Escape)/;
+const USEFUL = /^(Key[WASDQZHEXNPMCGVUFL]|Arrow|Space|Shift|Escape)/;
 // Physical codes: the same keys on a French keyboard (ZQSD) and on an English one (WASD).
 const ADVANCE = ["KeyW", "ArrowUp"];
 const BRAKE = ["KeyS", "ArrowDown"];
@@ -65,8 +68,8 @@ export class Controls {
   ) {
     const o = { signal };
     addEventListener("keydown", (e) => this.pressing(e), o);
-    addEventListener("keyup", (e) => this.pressed.delete(e.code), o);
-    addEventListener("blur", () => this.pressed.clear(), o);
+    addEventListener("keyup", (e) => this.letGo(e.code), o);
+    addEventListener("blur", () => this.letGoAll(), o);
     canvas.addEventListener("pointerdown", (e) => this.press(e), o);
     canvas.addEventListener("pointerup", (e) => this.clickEnd(e), o);
     addEventListener("pointermove", (e) => this.slide(e), o);
@@ -115,7 +118,19 @@ export class Controls {
 
   free() {
     if (this.captured) document.exitPointerLock();
+    this.letGoAll();
+  }
+
+  private letGo(code: string) {
+    this.pressed.delete(code);
+    if (code === "KeyH") this.actions.ringBell(false);
+    if (code === "KeyL") this.actions.flash(false);
+  }
+
+  private letGoAll() {
     this.pressed.clear();
+    this.actions.ringBell(false);
+    this.actions.flash(false);
   }
 
   /** A click in the street hands the mouse over to the game: it turns the view without holding a button. Escape gives it back. */
@@ -173,7 +188,8 @@ export class Controls {
       this.pressed.add(e.code);
       return;
     }
-    if (e.code === "KeyH") return unique ? actions.ringBell() : undefined;
+    if (e.code === "KeyH") return unique ? actions.ringBell(true) : undefined;
+    if (e.code === "KeyL") return unique ? actions.flash(true) : undefined;
     if (e.code === "KeyE") return unique ? actions.getOnOrOff() : undefined;
     if (e.code === "KeyC") return unique ? actions.switchView() : undefined;
     if (e.code === "KeyG") return unique ? actions.switchCar() : undefined;

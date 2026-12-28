@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { readImage } from "../data/mesh.ts";
 import { type TimeOfDay, VOLUME } from "./times-of-day.ts";
+import { dissolve } from "./vanish.ts";
 
 type U<T> = { value: T };
 const empty = () => {
@@ -610,7 +611,17 @@ export function applyLighting<T extends THREE.Material>(
     if (o.mobile)
       s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n gl_FragColor.a = 0.;");
   };
-  const key = `${m.userData.grain ?? ""}s${m.userData.dirty ?? ""}${o.fixed ?? ""}${h}${o.mobile ? "m" : ""}${o.foliage ? "f" : ""}${m.userData.key ?? ""}`;
+  if (m.userData.vanishes) {
+    const lit = m.onBeforeCompile;
+    m.onBeforeCompile = (s, renderer) => {
+      lit.call(m, s, renderer);
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <clipping_planes_fragment>",
+        `${dissolve(fineness.lite)}\n#include <clipping_planes_fragment>`,
+      );
+    };
+  }
+  const key = `${m.userData.vanishes ? "v" : ""}${m.userData.grain ?? ""}s${m.userData.dirty ?? ""}${o.fixed ?? ""}${h}${o.mobile ? "m" : ""}${o.foliage ? "f" : ""}${m.userData.key ?? ""}`;
   m.customProgramCacheKey = () => key;
   return m;
 }

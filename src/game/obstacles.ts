@@ -52,13 +52,16 @@ export class Obstacles {
     for (const [a, b] of roofEdges) this.add(a[0], a[1], b[0], b[1], 1);
   }
   private discs = new Map<string, [number, number, number][]>();
-  /** Round obstacles (trunks, posts, parked cars): [x, z, radius]. */
-  addDiscs(l: [number, number, number][]) {
+  /** What stops nobody, and that people still walk around: bushes. */
+  private leaves = new Map<string, [number, number, number][]>();
+  /** Round obstacles (trunks, posts, parked cars): [x, z, radius]. `soft`: one can go through. */
+  addDiscs(l: [number, number, number][], soft = false) {
+    const discs = soft ? this.leaves : this.discs;
     for (const q of l)
       for (let x = Math.floor((q[0] - q[2] - 1) / 8); x <= Math.floor((q[0] + q[2] + 1) / 8); x++)
         for (let y = Math.floor((q[1] - q[2] - 1) / 8); y <= Math.floor((q[1] + q[2] + 1) / 8); y++) {
           const k = `${x},${y}`;
-          (this.discs.get(k) ?? this.discs.set(k, []).get(k)!).push(q);
+          (discs.get(k) ?? discs.set(k, []).get(k)!).push(q);
         }
   }
   private add(a: number, b: number, c: number, d: number, level = 0) {
@@ -81,8 +84,8 @@ export class Obstacles {
             yield this.s[k];
           }
   }
-  /** Pushes a disc out of walls. Returns the applied correction. */
-  pushOut(p: { x: number; z: number }, r: number): { x: number; z: number; hit: boolean } {
+  /** Pushes a disc out of walls. Returns the applied correction. `through`: leaves do not stop it. */
+  pushOut(p: { x: number; z: number }, r: number, through = false): { x: number; z: number; hit: boolean } {
     let dx = 0;
     let dz = 0;
     let hit = false;
@@ -102,7 +105,9 @@ export class Obstacles {
           hit = true;
         }
       }
-    for (const [a, b, c] of this.discs.get(`${Math.floor(p.x / 8)},${Math.floor(p.z / 8)}`) ?? []) {
+    const cell = `${Math.floor(p.x / 8)},${Math.floor(p.z / 8)}`;
+    const round = [this.discs.get(cell) ?? [], through ? [] : (this.leaves.get(cell) ?? [])];
+    for (const [a, b, c] of round.flat()) {
       const nx = p.x + dx - a;
       const ny = p.z + dz - b;
       const l = Math.hypot(nx, ny);

@@ -68,7 +68,8 @@ export interface TrafficCar {
   design: CarDesign;
   /** Half its width, in meters. */
   wide: number;
-  roll: (d: number, steer: number, brake: number) => void;
+  /** `flash`: full beam. */
+  roll: (d: number, steer: number, brake: number, flash: boolean) => void;
   /** Farther away, the car is drawn with far fewer triangles. */
   far: (away: boolean) => void;
 }
@@ -111,14 +112,14 @@ export function trafficCar({ kind, long = 1, tall = 1, wide = 1, wheels: big = 1
       dimensions: { ...size, length: size.length * long, height: size.height * tall },
       lamps: { front: scaled(lamps.front, scale), rear: scaled(lamps.rear, scale) },
     },
-    roll: (d, steer, brake) => {
+    roll: (d, steer, brake, flash) => {
       angle += d / (size.radius * big);
       for (const w of wheels) {
         w.spinning.rotation.z = -angle * w.side;
         if (w.front) w.steered.rotation.y = -steer;
       }
       const night = shared.night.value > 0.1;
-      lights.value.set(night ? 6 : 0.4, (night ? 2.6 : 0.3) + brake * 5);
+      lights.value.set(flash ? 24 : night ? 6 : 0.4, (night ? 2.6 : 0.3) + brake * 5);
     },
     far: (now) => {
       if (lite || now === away) return;
@@ -141,6 +142,7 @@ function taxiSign(height: number) {
     c.fillText("TAXI", W / 2, H * 0.55);
   });
   const material = new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: 0x66a877, emissiveIntensity: 0.5, roughness: 0.4 });
+  material.userData.vanishes = true;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.14).rotateY(Math.PI / 2), material);
   mesh.position.set(-0.15, height + 0.06, 0);
   return mesh;
@@ -149,6 +151,7 @@ function taxiSign(height: number) {
 /** White box behind the cabin of a van. */
 function cargoBox() {
   const material = new THREE.MeshStandardMaterial({ color: 0xe4e5e3, roughness: 0.55, metalness: 0.1 });
+  material.userData.vanishes = true;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(3.7, 2.15, 2.1), material);
   mesh.position.set(-1.15, 1.85, 0);
   mesh.castShadow = mesh.receiveShadow = true;

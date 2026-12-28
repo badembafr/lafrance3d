@@ -89,6 +89,8 @@ export interface Plantation {
   group: THREE.Group /** `range`: distance of the sharp shadows. */;
   watch: (cam: THREE.PerspectiveCamera, here: THREE.Vector3, range: number) => void /** Detailed trees and hedge leaves, useless in a reflection. */;
   fineness: THREE.Object3D[];
+  /** Bends the bushes around whoever goes through, `reach` meters wide. Returns how deep they are in the leaves, from 0 to 1. */
+  part: (at: { x: number; z: number }, reach: number, dt: number) => number;
 }
 /** Trees: x, ground, z, height, radius, canopy base, species (-1: assumed from the silhouette). Bushes: x, ground, z, height. Positions, sizes and canopy shapes come from the LiDAR. */
 export async function plantTrees(d: { trees: number[][]; bushes: number[][]; canopies?: Canopies }, lite: boolean): Promise<Plantation> {
@@ -214,6 +216,47 @@ export async function plantTrees(d: { trees: number[][]; bushes: number[][]; can
     if (h < 1.05 && ra < 0.4) matrix.scale(new THREE.Vector3(0.5, 0.6, 0.5));
     matrix.toArray(mC, i * 16);
   });
+  // Bushes by cells of four meters, and those that are bent at this moment: lean and its speed, along x and z.
+  const cells = new Map<string, number[]>();
+  nat.forEach(([x, , z], i) => {
+    const key = `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+    cells.set(key, [...(cells.get(key) ?? []), i]);
+  });
+  const bent = new Map<number, { x: number; z: number; vx: number; vz: number }>();
+  const part: Plantation["part"] = (at, reach, dt) => {
+    let deep = 0;
+    const pushed = new Set<number>();
+    const [cx, cz] = [Math.floor(at.x / 4), Math.floor(at.z / 4)];
+    for (let a = -1; a < 2; a++)
+      for (let b = -1; b < 2; b++)
+        for (const i of cells.get(`${cx + a},${cz + b}`) ?? []) {
+          const [x, , z, h, ra] = nat[i];
+          const [dx, dz] = [x - at.x, z - at.z];
+          const d = Math.hypot(dx, dz);
+          const inside = 1 - d / (reach + ra);
+          if (inside <= 0) continue;
+          deep = Math.max(deep, Math.min(1, inside * 1.8) * Math.min(1, h / 1.1));
+          const lean = bent.get(i) ?? { x: 0, z: 0, vx: 0, vz: 0 };
+          const force = 260 * inside * dt;
+          lean.vx += (dx / (d || 1)) * force;
+          lean.vz += (dz / (d || 1)) * force;
+          bent.set(i, lean);
+          pushed.add(i);
+        }
+    // Branches spring back, and swing a little before they rest.
+    const steps = Math.max(1, Math.ceil(dt * 90));
+    for (const [i, l] of bent) {
+      for (let k = 0; k < steps; k++) {
+        const t = dt / steps;
+        l.vx += (-l.x * 130 - l.vx * 9) * t;
+        l.vz += (-l.z * 130 - l.vz * 9) * t;
+        l.x = Math.max(-0.9, Math.min(0.9, l.x + l.vx * t));
+        l.z = Math.max(-0.9, Math.min(0.9, l.z + l.vz * t));
+      }
+      if (!pushed.has(i) && Math.hypot(l.x, l.z) + Math.hypot(l.vx, l.vz) * 0.1 < 0.004) bent.delete(i);
+    }
+    return deep;
+  };
   const lN = nN
     ? [gNearN, gMiN, gFarN, gVeryFarN, gCore, gVeryFarN].map((geometry, k) => {
         const instances = new THREE.InstancedMesh(geometry, k === 4 ? mCore : material2, nN);
@@ -242,7 +285,18 @@ export async function plantTrees(d: { trees: number[][]; bushes: number[][]; can
     const s0 = lite ? 10 : 11;
     const s1 = lite ? 26 : 28;
     const met = (k: number, i: number, src: Float32Array) => {
-      (lN[k].instanceMatrix.array as Float32Array).set(src.subarray(i * 16, i * 16 + 16), n[k]++ * 16);
+      const array = lN[k].instanceMatrix.array as Float32Array;
+      const at = n[k]++ * 16;
+      array.set(src.subarray(i * 16, i * 16 + 16), at);
+      const lean = bent.get(i);
+      if (!lean) return;
+      // The foot stays in place: the top goes with the push, and comes down a little.
+      const half = array[at + 5];
+      array[at + 4] += lean.x * half;
+      array[at + 6] += lean.z * half;
+      array[at + 12] += lean.x * half;
+      array[at + 14] += lean.z * half;
+      array[at + 5] *= 1 - 0.3 * Math.hypot(lean.x, lean.z);
     };
     for (let i = 0; i < nN; i++) {
       const [x, ground, z, h, ra] = nat[i];
@@ -269,5 +323,5 @@ export async function plantTrees(d: { trees: number[][]; bushes: number[][]; can
     F.setFromProjectionMatrix(matrix2.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     shrubs(here, range);
   };
-  return { group, watch: watch2, fineness };
+  return { group, watch: watch2, fineness, part };
 }

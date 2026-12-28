@@ -17,6 +17,7 @@ import { FullMap } from "../ui/full-map.ts";
 import { MiniMap } from "../ui/mini-map.ts";
 import { PhotoMode } from "../ui/photo-mode.ts";
 import { SettingsPanel } from "../ui/settings-panel.ts";
+import { Shouts } from "../ui/shouts.ts";
 import { finishOf } from "../world/life/cars/finishes.ts";
 import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
@@ -35,6 +36,7 @@ import { Controls } from "./controls.ts";
 import { conversation } from "./dialogue.ts";
 import { Encounters } from "./encounters.ts";
 import { Itinerary } from "./itinerary.ts";
+import { LeafBurst } from "./leaf-burst.ts";
 import { Guide } from "./navigation.ts";
 import { NightLights } from "./night-lights.ts";
 import { Places } from "./places.ts";
@@ -44,7 +46,7 @@ import { Sounds } from "./sounds.ts";
 import { lean, type Mode, newCyclist, newWalker, SEEDS, WHEELBASE } from "./state.ts";
 import { Stations } from "./stations.ts";
 import { TireMarks } from "./tire-marks.ts";
-import { Traffic } from "./traffic.ts";
+import { type DrivingCar, Traffic } from "./traffic.ts";
 
 /** A frame that took more than a quarter of a second is a pause: lost time is not caught up. */
 const PAUSE_MS = 250;
@@ -106,7 +108,8 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
     spot: () => session?.bottomButton(),
     view: () => session?.switchView(),
     hop: () => session?.hop(),
-    ringBell: () => session?.ringBell(),
+    ringBell: (held) => session?.ringBell(held),
+    flash: (held) => session?.flash(held),
     pedal: (pedal, held) => session?.press(pedal, held),
   });
   root.replaceChildren(dashboard.scene);
@@ -148,6 +151,9 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   return session;
 }
 
+/** How much a bush slows down who goes through, per second. */
+const HELD_BACK: Record<Mode, number> = { flyover: 0, tour: 0, car: 0.9, bike: 2, foot: 2.6 };
+
 /** The current game session: the player, everything that moves around them, and the display loop. */
 export class Session {
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.25, 2500);
@@ -166,6 +172,7 @@ export class Session {
   readonly probe: Probe | null;
   readonly studio: PhotoMode;
   readonly sounds = new Sounds();
+  readonly shouts = new Shouts();
   readonly view: GameCamera;
   readonly resolution: Resolution;
   readonly panel: SettingsPanel;
@@ -186,6 +193,7 @@ export class Session {
   readonly guide: Guide;
   private readonly rescue: Rescue;
   private readonly marks: TireMarks;
+  private readonly torn = new LeafBurst();
   private readonly bikeShadow = shadow(2.1, 0.75, 0.55);
   private readonly carShadow = shadow(5.2, 2.7, 0.9);
   private readonly pedestrianShadow = shadow(0.9, 0.9, 0.5);
@@ -238,12 +246,15 @@ export class Session {
         pedestrians: () => this.crowd.walkers.map((m) => m.human.group.position),
         player: () => this.footprint(),
         road: city.road,
+        honk: (car, length, atPlayer) => this.honked(car, length, atPlayer),
       },
       mobile,
     );
     this.crowd = new Crowd(zone, scene, { walls, road: city.road, ground: scenery.ground, trams: tram.lines, mobile }, scenery.spots, {
       bodies: () => this.bodies(),
       vehicles: () => this.traffic.vehicles(),
+      rush: () => this.rush(),
+      scared: (m) => this.shouts.say(this.crowd.walkers.indexOf(m), "scared", m.human.group, 1.95),
     });
     this.boat = Boat.moored(zone, city.quays);
     if (this.boat) scene.add(this.boat.group);
@@ -271,9 +282,10 @@ export class Session {
     );
     this.guide = new Guide(zone);
     dashboard.scene.append(this.fullMap.element);
+    dashboard.canvas.after(this.shouts.element);
     this.stations = new Stations(street.station);
     this.places = new Places(zone, street.station);
-    this.terrain = { ground: scenery.ground, walls, movers: () => this.traffic.circles(), limits: scenery.limits };
+    this.terrain = { ground: scenery.ground, walls, movers: () => this.movers(), limits: scenery.limits };
 
     this.view = new GameCamera(
       this.camera,
@@ -297,7 +309,8 @@ export class Session {
           if (isOpen) this.fullMap.close();
           return isOpen;
         },
-        ringBell: () => this.ringBell(),
+        ringBell: (held) => this.ringBell(held),
+        flash: (held) => this.flash(held),
         getOnOrOff: () => this.getOnOrOff(),
         car: () => this.pass(this.mode === "car" ? "bike" : "car"),
         switchCar: () => void this.switchCar(),
@@ -347,7 +360,7 @@ export class Session {
       mobile,
     );
     this.marks = new TireMarks(() => car.dimensions, scenery.ground);
-    scene.add(this.lights.glints.mesh, this.marks.group);
+    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh);
     this.studio = this.preparePhoto();
     this.outOfReflections = this.objectsOutOfReflections();
     this.image.sun = atmosphere.sun;
@@ -527,9 +540,26 @@ export class Session {
     this.pass(this.mode !== "foot" ? "foot" : near ? "car" : "bike");
   }
 
-  ringBell() {
-    if (this.mode === "car") this.sounds.horn();
+  ringBell(held: boolean) {
+    if (!held) return this.sounds.hornOff();
+    if (this.mode === "car") this.sounds.horn("big");
     else this.sounds.bikeBell();
+    this.warn();
+  }
+
+  /** Full beam: seen by those in front, by day as by night. */
+  flash(held: boolean) {
+    const now = held && this.mode === "car";
+    if (now === this.car.flashing) return;
+    this.car.flashing = now;
+    if (now) this.warn();
+  }
+
+  /** The horn, the bell and the headlights say the same thing to everybody ahead: here I come. */
+  private warn() {
+    if (this.mode === "flyover") return;
+    this.traffic.warn(this.player);
+    this.crowd.warn(this.player);
   }
 
   /** Touch pedals. */
@@ -797,6 +827,8 @@ export class Session {
     this.placeBike(dt, pedal);
     if (mode === "foot") this.placePedestrian(dt);
 
+    this.crossLeaves(dt);
+
     const { x, z } = this.player;
     if (this.encounters.sailing) this.boat!.steer(this.controls.read(), dt, this.terrain);
     this.boat?.place(this.time, dt);
@@ -804,13 +836,23 @@ export class Session {
     if (mode === "foot") this.encounters.advance(p);
     this.view.riding = aboard;
     this.scenery.railway.advance(dt);
-    this.traffic.advance(dt, this.time, this.camera);
     const { target } = this.view.orbit;
-    this.crowd.animate(dt, mode === "flyover" ? [target.x, target.z] : [x, z], [x, z], this.camera.position, this.frustum);
-    this.traffic.display(this.camera.position, mode === "flyover" || this.view.seat !== null);
+    const focus: V2 = mode === "flyover" ? [target.x, target.z] : [x, z];
+    this.traffic.advance(dt, this.time, this.camera.position, this.frustum, focus);
+    this.crowd.animate(dt, focus, [x, z], this.camera.position, this.frustum);
     this.view.advance(dt, mode, this.player, this.time, this.tourStart);
     street.animate(this.time, shared.night.value);
     this.atmosphere.animate(this.time, this.camera.position);
+  }
+
+  /** Bushes let the player through: they bend, rustle, lose leaves, and hold back. */
+  private crossLeaves(dt: number) {
+    const { mode, player } = this;
+    const free = mode === "flyover" || this.encounters.aboard;
+    const deep = this.scenery.wood.part(free ? { x: NOWHERE[0], z: NOWHERE[1] } : player, mode === "car" ? 1.5 : 0.45, dt);
+    player.v *= Math.exp(-dt * deep * HELD_BACK[mode]);
+    this.torn.animate(dt, player.h > 1 ? 0 : deep, player.v, player);
+    this.sounds.rustle(deep, player.v);
   }
 
   /** Space taken by the player: a car, a bike or someone on foot; nothing from the sky. */
@@ -819,6 +861,42 @@ export class Session {
     if (this.mode === "flyover" || this.encounters.aboard) return { x: NOWHERE[0], z: NOWHERE[1], heading, half: 0, wide: 0 };
     if (this.mode === "car") return { x, z, heading, half: this.car.dimensions.length / 2, wide: 0.95 };
     return { x, z, heading, half: this.mode === "foot" ? 0.3 : 0.95, wide: 0.35 };
+  }
+
+  /** What people must get out of the way of. */
+  private rush() {
+    const { mode } = this;
+    if (mode !== "car" && mode !== "bike" && mode !== "tour") return null;
+    const { x, z, half, wide } = this.footprint();
+    if (mode !== "car") return { x, z, half, wide, heading: this.cyclist.heading, v: this.cyclist.v };
+    // Sliding sideways, the car goes where it slides, not where it points.
+    const { heading, v, drift } = this.driver;
+    const slides = Math.abs(drift) > 1.5;
+    return {
+      x,
+      z,
+      half,
+      wide: slides ? half : wide,
+      heading: slides ? heading + Math.atan2(drift, v) : heading,
+      v: slides ? Math.hypot(v, drift) : v,
+    };
+  }
+
+  /** What the player cannot go through. In a car, people have leapt aside already, and the car brakes for them. */
+  private *movers(): Generator<Circle> {
+    yield* this.traffic.circles();
+    if (this.mode === "car") return;
+    for (const m of this.crowd.walkers) {
+      const { visible, position: p } = m.human.group;
+      if (visible) yield [p.x, p.z, 0.27];
+    }
+  }
+
+  private honked(car: DrivingCar, length: number, atPlayer: boolean) {
+    const { position: p } = car.object;
+    const { d, side } = this.hear(p);
+    this.sounds.honk(car.horn, length, d, side);
+    if (atPlayer && d < 24) this.shouts.say(this.traffic.cars.indexOf(car), "blocked", car.object, car.model.design.dimensions.height + 0.55);
   }
 
   /** The player and everything that moves, as pedestrians walk around them. */
@@ -837,7 +915,9 @@ export class Session {
     const { ground } = this.scenery;
     const { front, rear, track } = car.dimensions;
     const pedestrians = this.crowd.walkers.filter((m) => m.human.group.visible).map((m) => m.human.group.position);
+    const unhurt = a.impact;
     driver(a, this.controls.read(), dt, this.terrain, pedestrians, car.handling);
+    if (a.impact > unhurt + 1.2) this.sounds.crash(Math.min(1, a.impact / 14));
     const [dx, dz] = [Math.cos(a.heading), Math.sin(a.heading)];
     const [ahead, behind] = [ground(a.x + dx * front, a.z + dz * front), ground(a.x + dx * rear, a.z + dz * rear)];
     const [left, right] = [ground(a.x + dz * track, a.z - dx * track), ground(a.x - dz * track, a.z + dx * track)];
@@ -860,7 +940,7 @@ export class Session {
     car.animate(a.v * dt, a.steering, a.bodyRoll, a.pitch, a.brake);
     carShadow.position.set(a.x, a.y + 0.025, a.z);
     carShadow.rotation.set(0, -a.heading, a.slope, "YZX");
-    this.sounds.updateMotor({ speed: a.v, rpm: a.rpm, gear: a.gear, throttle: a.throttle, brake: a.brake, slide: Math.max(...a.slip) });
+    this.sounds.updateMotor({ speed: a.v, rpm: a.rpm, gear: a.gear, throttle: a.throttle, brake: a.brake }, Math.max(...a.slip), shared.wet.value);
   }
 
   draw() {
@@ -873,7 +953,8 @@ export class Session {
     carrier.group.updateWorldMatrix(true, true);
     const headlight = shared.beamP.value.setFromMatrixPosition(carrier.headlight.matrixWorld);
     shared.beamD.value.setFromMatrixPosition(carrier.aim.matrixWorld).sub(headlight).normalize();
-    shared.beamF.value = shared.night.value > 0.5 && carrier.group.visible ? (carrier === car ? 2200 : 60) : 0;
+    shared.beamF.value =
+      carrier === car && car.flashing ? 5200 : shared.night.value > 0.5 && carrier.group.visible ? (carrier === car ? 2200 : 60) : 0;
 
     const range = atmosphere.range(clamp(120 + (height - 9) * 11, 120, 950));
     camera.getWorldDirection(ahead);
@@ -886,6 +967,7 @@ export class Session {
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     street.watch(position, this.frustum.setFromProjectionMatrix(this.projection));
     this.image.render(atmosphere.air, this.lastStep);
+    this.shouts.place(camera, this.dashboard.canvas, this.time);
 
     if (!this.probe || !this.settings.reflections) return;
     this.turn++;
@@ -1027,31 +1109,32 @@ export class Session {
     Object.assign(c, { x: (x0 + x1) / 2, z: (z0 + z1) / 2 });
   }
 
+  /** Distance to the ear, and side: -1 on the left, 1 on the right. */
+  private hear({ x, z }: { x: number; z: number }) {
+    const { position: p, matrixWorld } = this.camera;
+    const [dx, dz] = [x - p.x, z - p.z];
+    const d = Math.hypot(dx, dz, this.mode === "flyover" ? p.y - this.scenery.ground(p.x, p.z) : 0);
+    return { d, side: (dx * matrixWorld.elements[0] + dz * matrixWorld.elements[2]) / Math.max(4, d) };
+  }
+
   /** Sounds of the moment: traffic and tram, louder when close and on the right side. */
   private listening() {
     if (!this.sounds.active) return;
     const inFlyover = this.mode === "flyover";
-    const { position, quaternion } = this.camera;
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(quaternion);
-    const altitude = inFlyover ? position.y - this.scenery.ground(position.x, position.z) : 0;
-    const hear = ({ x, z }: { x: number; z: number }) => {
-      const [dx, dz] = [x - position.x, z - position.z];
-      const d = Math.hypot(dx, dz, altitude);
-      return { d, side: (dx * right.x + dz * right.z) / Math.max(4, d) };
-    };
     let tram = { d: 999, v: 0, side: 0 };
     for (const tramset of this.scenery.tram.tramsets) {
       for (const m of tramset.modules) {
-        const sound = hear(m.position);
+        const sound = this.hear(m.position);
         if (m.visible && sound.d < tram.d) tram = { ...sound, v: tramset.v };
       }
+      if (tramset.held > 0.4) this.sounds.gong(this.hear(tramset.modules[0].position).d);
     }
     this.sounds.follow({
       speed: this.mode === "foot" || inFlyover ? 0 : this.player.v,
       night: shared.night.value,
       rain: shared.wet.value,
       flyover: inFlyover,
-      cars: this.traffic.cars.map((v) => ({ ...hear(v.object.position), v: v.v })),
+      cars: this.traffic.cars.map((v) => ({ ...this.hear(v.object.position), v: v.v })),
       tram,
     });
   }
@@ -1100,6 +1183,7 @@ export class Session {
     return [
       this.lights.glints.mesh,
       this.marks.group,
+      this.torn.mesh,
       skyDome,
       rain,
       horizon,

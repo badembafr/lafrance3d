@@ -19,7 +19,8 @@ export interface DashboardActions {
   spot: () => void;
   view: () => void;
   hop: () => void;
-  ringBell: () => void;
+  ringBell: (held: boolean) => void;
+  flash: (held: boolean) => void;
   pedal: (pedal: Pedal, held: boolean) => void;
 }
 
@@ -56,6 +57,7 @@ const HINTS: Record<Mode, { keys: [string, string][]; finger: string }> = {
       ["ZQSD", "conduire"],
       ["Espace", "frein à main"],
       ["H", "klaxon"],
+      ["L", "phares"],
       ["E", "descendre"],
       ["U", "masquer"],
     ],
@@ -93,7 +95,7 @@ export class Dashboard {
   /** Driver's seat or outside view, while driving a car. */
   private readonly viewButton = el("button", { class: "glass", hidden: true });
   private readonly modeButtons: [Mode, HTMLButtonElement][];
-  private readonly thumbs: Record<"gas" | "brake" | "handbrake" | "hop" | "bell", HTMLButtonElement>;
+  private readonly thumbs: Record<"gas" | "brake" | "handbrake" | "hop" | "bell" | "flash", HTMLButtonElement>;
   private readonly street = el("strong");
   /** Under the street: the district, or the distance left when the GPS is on. */
   private readonly under = el("span");
@@ -138,18 +140,20 @@ export class Dashboard {
       b.append(el("span", {}, name));
       return [mode, b];
     });
-    const pedal = (name: string, image: IconName, which: Pedal) => {
+    const holding = (name: string, image: IconName, which: string, press: (held: boolean) => void) => {
       const b = el("button", { type: "button", class: `glass ${which}`, "aria-label": name }, icon(image));
       b.addEventListener("pointerdown", (e) => {
         e.preventDefault();
-        actions.pedal(which, true);
+        press(true);
       });
-      for (const end of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(end, () => actions.pedal(which, false));
+      for (const end of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(end, () => press(false));
       return b;
     };
+    const pedal = (name: string, image: IconName, which: Pedal) => holding(name, image, which, (held) => actions.pedal(which, held));
     this.thumbs = {
       handbrake: pedal("Frein à main", "slide", "handbrake"),
-      bell: button("Sonnette ou klaxon", "bell", actions.ringBell, { class: "glass bell" }),
+      flash: holding("Appel de phares", "beam", "flash", actions.flash),
+      bell: holding("Sonnette ou klaxon", "bell", "bell", actions.ringBell),
       hop: button("Sauter", "jump", actions.hop, { class: "glass hop" }),
       brake: pedal("Freiner ou reculer", "brake", "brake"),
       gas: pedal("Accélérer", "gas", "gas"),
@@ -201,7 +205,7 @@ export class Dashboard {
     this.stick.hidden = !touch;
     this.stick.classList.toggle("wide", driving);
     this.thumbs.gas.parentElement!.hidden = !touch;
-    for (const name of ["gas", "brake", "handbrake"] as const) this.thumbs[name].hidden = !driving;
+    for (const name of ["gas", "brake", "handbrake", "flash"] as const) this.thumbs[name].hidden = !driving;
     this.thumbs.hop.hidden = driving;
     this.thumbs.bell.hidden = mode === "foot";
     if (mode === "flyover") this.contextButton.hidden = true;

@@ -1,5 +1,7 @@
 import { CombustionEngine } from "./combustion-engine.ts";
 import { type CarSound, ElectricMotor, type MotorState } from "./electric-motor.ts";
+import { type HornKind, soundHorn } from "./horn.ts";
+import { Screech } from "./screech.ts";
 import type { Motor } from "./settings.ts";
 
 /** Sounds made in the browser, without files: city hum, cars, wind, rain, tram and bell. Muted until asked for. */
@@ -13,6 +15,10 @@ export interface Listening {
 }
 export class Sounds {
   private motor: CarSound | null = null;
+  private screech: Screech | null = null;
+  /** Stops the horn of the player, while it sounds. */
+  private release: (() => void) | null = null;
+  private rang = 0;
   private white: AudioBuffer | null = null;
   /** The visitor muted the sound: nothing turns it back on without them asking. */
   private cut = false;
@@ -69,6 +75,7 @@ export class Sounds {
     sheet("wind", white, "bandpass", 420, 0.6);
     sheet("rain", white, "highpass", 2600);
     sheet("tram", brown, "lowpass", 480);
+    sheet("leaves", white, "bandpass", 3400, 0.6);
   }
   /** `volume` from 0 to 1. */
   setVolume(volume: number) {
@@ -121,18 +128,24 @@ export class Sounds {
   startMotor(kind: Exclude<Motor, "own">) {
     if (!this.active && !this.cut) this.toggle();
     this.stopMotor();
-    if (this.c && this.white)
+    if (this.c && this.white) {
       this.motor =
         kind === "electric" ? new ElectricMotor(this.c, this.white, this.output) : new CombustionEngine(this.c, this.white, this.output, kind);
+      this.screech = new Screech(this.c, this.white, this.output);
+    }
     return this.active;
   }
   stopMotor() {
     this.motor?.stop();
-    this.motor = null;
+    this.screech?.stop();
+    this.motor = this.screech = null;
+    this.hornOff();
   }
-  /** Every frame, so that the motor answers the throttle without delay. */
-  updateMotor(state: MotorState) {
-    if (this.active) this.motor?.follow(state);
+  /** Every frame, so that the motor and the tires answer without delay. `slide`: tire slip, from 0 to 1. */
+  updateMotor(state: MotorState, slide: number, wet: number) {
+    if (!this.active) return;
+    this.motor?.follow(state);
+    this.screech?.follow({ slide, speed: Math.abs(state.speed), wet });
   }
   /** A sneaker on the ground, heavier when running. */
   step(v: number) {
@@ -170,10 +183,65 @@ export class Sounds {
     hit.start(now, Math.random() * 3, 0.24);
   }
 
-  horn() {
+  /** Bodywork against something hard: a blow, then sheet metal that rings. */
+  crash(strength: number) {
+    this.thud(Math.min(1, strength * 1.4));
+    if (!this.active || !this.c || !this.white) return;
+    const { c: audio } = this;
+    const now = audio.currentTime;
+    for (const [frequency, Q, length, loud] of [
+      [1900, 0.8, 0.12, 0.5],
+      [720, 5, 0.3, 0.7],
+      [1330, 9, 0.42, 0.5],
+    ]) {
+      const hit = new AudioBufferSourceNode(audio, { buffer: this.white });
+      const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency: frequency * (0.9 + Math.random() * 0.2), Q });
+      const volume = new GainNode(audio, { gain: 0.0001 });
+      volume.gain.exponentialRampToValueAtTime(loud * strength, now + 0.005);
+      volume.gain.exponentialRampToValueAtTime(0.0001, now + length);
+      hit.connect(filter).connect(volume).connect(this.output);
+      hit.start(now, Math.random() * 3, length + 0.02);
+    }
+  }
+
+  /** The horn works even when muted: it was asked for. It lasts until `hornOff`. */
+  horn(kind: HornKind) {
     if (!this.c) this.create();
     void this.c!.resume();
-    for (const f of [415, 523]) this.note(f, 0, 0.42, 0.09, "sawtooth");
+    this.release?.();
+    this.release = soundHorn(this.c!, this.output, kind);
+  }
+  hornOff() {
+    this.release?.();
+    this.release = null;
+  }
+  /** Branches against the bodywork or the legs: `deep` from 0 to 1. */
+  rustle(deep: number, v: number) {
+    if (!this.active || !this.c) return;
+    const { g, f } = this.n.leaves;
+    const t = this.c.currentTime;
+    // Twigs come one after the other.
+    g.gain.setTargetAtTime(deep * Math.min(1, Math.abs(v) / 5) * (0.1 + Math.random() * 0.22), t, 0.025);
+    f!.frequency.setTargetAtTime(2600 + Math.random() * 2400, t, 0.03);
+  }
+  /** Someone else's horn, `d` meters away. */
+  honk(kind: HornKind, length: number, d: number, side: number) {
+    if (!this.active || !this.c) return;
+    const stop = soundHorn(this.c, this.output, kind, 0.62 / (1 + (d / 14) ** 1.5), Math.max(-0.8, Math.min(0.8, side)));
+    setTimeout(stop, length * 1000);
+  }
+  /** The tram rings for someone standing on its track. */
+  gong(d: number) {
+    if (!this.active || !this.c || this.c.currentTime < this.rang) return;
+    this.rang = this.c.currentTime + 1.5;
+    const loud = 1 / (1 + (d / 18) ** 2);
+    for (const k of [0, 0.22, 0.44])
+      for (const [f, g] of [
+        [1180, 0.2],
+        [2360, 0.1],
+        [3150, 0.05],
+      ])
+        this.note(f, k, 0.9, g * loud);
   }
   follow(e: Listening) {
     if (!this.active || !this.c) return;
@@ -210,7 +278,7 @@ export class Sounds {
     }
   }
   close() {
-    this.motor = null;
+    this.motor = this.screech = this.release = null;
     void this.c?.close();
     this.c = null;
     this.active = false;

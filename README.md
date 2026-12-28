@@ -64,6 +64,7 @@ C'est tout : la première fois, la commande installe ce qu'il faut, puis le jeu 
 | V | voiture ou vélo |
 | E | descendre, remonter, parler, prendre le tram ou la barque |
 | H | klaxon ou sonnette |
+| L | appel de phares |
 | M, N, P | carte et GPS, moment de la journée, photo |
 | F | plein écran |
 | U | jouer sans boutons |

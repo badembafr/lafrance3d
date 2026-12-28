@@ -329,6 +329,25 @@
 .help.gone {
   opacity: 0;
 }
+/* What people shout in the street, above their heads. */
+.shouts {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.shout {
+  position: absolute;
+  margin: 0;
+  padding: 5px 11px 6px;
+  border-radius: 14px;
+  background: #fff;
+  color: #14171a;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  will-change: transform;
+}
 .place {
   position: absolute;
   left: 50%;
@@ -558,7 +577,7 @@
     justify-items: start;
   }
   /* Horn, change of car and view: useful once in a while, so behind the three dots. */
-  .scene:not(.more) .thumbs .bell,
+  .scene:not(.more) .thumbs :is(.bell, .flash),
   .scene[data-mode="car"]:not(.more) .prompts {
     display: none;
   }

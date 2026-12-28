@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Zone } from "../../data/zone.ts";
 import { shadow } from "../../game/bike.ts";
+import { goneAt } from "../../rendering/vanish.ts";
 import { type Box, touch } from "../../shared/boxes.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../../shared/geometry.ts";
@@ -30,6 +31,8 @@ export interface Walker {
   pause: number;
   /** Time spent with nowhere to go. */
   stuck: number;
+  /** Leaping out of the way: direction, and seconds left. */
+  leap: { x: number; z: number; t: number };
   /** Someone is talking to them. */
   listening: boolean;
   /** The person being accompanied. */
@@ -50,7 +53,15 @@ export interface Spot {
 export interface Vehicle extends Box {
   v: number;
 }
+/** What rushes at people: a vehicle and how fast it goes. */
+export interface Rush extends Box {
+  v: number;
+}
 export interface Surroundings {
+  /** The vehicle of the player, or nothing when they are on foot. */
+  rush: () => Rush | null;
+  /** Someone jumped out of the way of the player. */
+  scared: (m: Walker) => void;
   /** The player and everything that moves, as discs. */
   bodies: () => Iterable<Body>;
   vehicles: () => Iterable<Vehicle>;
@@ -59,10 +70,12 @@ type Seen = (x: number, z: number) => boolean;
 
 const WALKERS = { computer: 28, phone: 9 };
 const GROUPS = { computer: 6, phone: 2 };
-/** Pedestrians live around the player: beyond that, they reappear closer, out of sight. */
+/** Pedestrians live around the player: beyond that, they reappear closer, out of sight. Going fast opens the circle, by this many meters per m/s. */
 const FAR = 64;
-/** At this distance, a silhouette that appears goes unnoticed. */
-const INVISIBLE = 58;
+const FASTER = 6;
+/** People see a vehicle coming this long before it reaches them, in seconds, leap at this speed, in m/s, for this long. */
+const REFLEX = 1.25;
+const LEAP = { v: 4.6, t: 0.34 };
 /** One pedestrian in three takes the crossing they walk past. */
 const CROSSES = 0.34;
 /** Fastest sidestep, in m/s. */
@@ -84,6 +97,8 @@ export class Crowd {
   private readonly random = rand(77);
   private readonly sphere = new THREE.Sphere();
   private first = true;
+  private readonly gone: number;
+  private far = FAR;
 
   constructor(
     zone: Zone,
@@ -93,6 +108,7 @@ export class Crowd {
     private readonly around: Surroundings,
   ) {
     const bond = place.mobile ? "phone" : "computer";
+    this.gone = goneAt(place.mobile);
     this.lines = sidewalks(zone, place);
     this.passages = passages(zone, place, this.lines);
     for (const passage of this.passages)
@@ -113,6 +129,9 @@ export class Crowd {
     };
     this.bodies.length = 0;
     this.bodies.push(...this.around.bodies());
+    const rush = this.around.rush();
+    this.far = Math.min(FAR + FASTER * Math.abs(rush?.v ?? 0), this.gone + 10);
+    if (rush && Math.abs(rush.v) > 1.5) this.flee(rush);
     for (const m of this.walkers) {
       if (m.follow) {
         const { line, s, v, pause, pace, passage, side, shifted } = m.follow;
@@ -122,14 +141,14 @@ export class Crowd {
         const beside: V2 = [q.x - Math.sin(q.heading) * m.side, q.z + Math.cos(q.heading) * m.side];
         if (!passage?.road && this.place.road(...beside) > 0.35) Object.assign(m, { side, s: clamp(s - Math.sign(v) * 0.95, 0, line.L) });
       } else {
-        if (this.first || (!m.listening && this.offscreen(m, focus, camera, seen))) this.replace(m, focus, seen);
+        if (this.first || (!m.listening && this.offscreen(m, focus, camera, seen))) this.replace(m, focus, camera, seen);
         this.walk(m, dt);
       }
       this.pose(m, dt, player, camera);
     }
     for (const { frozen, x, z } of this.frozen) {
       const d = Math.hypot(x - camera.x, z - camera.z);
-      frozen.mesh.visible = d < 130;
+      frozen.mesh.visible = d < this.gone;
       frozen.far(d > 15);
     }
     this.first = false;
@@ -157,6 +176,7 @@ export class Crowd {
       heading: 0,
       pause: 0,
       stuck: 0,
+      leap: { x: 0, z: 0, t: 0 },
       listening: false,
       follow: inPair ? neighbor : null,
       tick: i,
@@ -216,11 +236,16 @@ export class Crowd {
 
   private offscreen(m: Walker, focus: V2, camera: THREE.Vector3, seen: Seen) {
     const p = position(m);
-    return d2(p, focus) > FAR && (!seen(...p) || d2(p, [camera.x, camera.z]) > 105);
+    return d2(p, focus) > this.far && this.hidden(p, camera, seen);
+  }
+
+  /** Nobody would see someone appear or disappear there. */
+  private hidden(p: V2, camera: THREE.Vector3, seen: Seen) {
+    return !seen(...p) || d2(p, [camera.x, camera.z]) > this.gone;
   }
 
   /** Puts a pedestrian back on a sidewalk near the player: less than 40 m away if possible, never in plain sight. */
-  private replace(m: Walker, focus: V2, seen: Seen) {
+  private replace(m: Walker, focus: V2, camera: THREE.Vector3, seen: Seen) {
     const { random } = this;
     let best: { line: Line; s: number; note: number } | null = null;
     for (let attempt = 0; attempt < 24; attempt++) {
@@ -228,8 +253,8 @@ export class Crowd {
       const s = 1 + random() * (line.L - 2);
       const q = line.en(s);
       const d = d2([q.x, q.z], focus);
-      if (d > FAR || d < (this.first ? 5 : 16)) continue;
-      if (!this.first && d < INVISIBLE && seen(q.x, q.z)) continue;
+      if (d > this.far || d < (this.first ? 5 : 16)) continue;
+      if (!this.first && !this.hidden([q.x, q.z], camera, seen)) continue;
       if (this.walkers.some((o) => o !== m && o.follow !== m && d2(position(o), [q.x, q.z]) < 3.2)) continue;
       const note = Math.max(0, d - 40) + random() * 12;
       if (!best || note < best.note) best = { line, s, note };
@@ -256,7 +281,49 @@ export class Crowd {
     return a.L > b.L ? a : b;
   }
 
+  /** Those in the path of the player leap aside, to the nearest side that is free. */
+  private flee({ x, z, heading, half, wide, v }: Rush) {
+    const way = Math.sign(v) || 1;
+    const [c, s] = [Math.cos(heading) * way, Math.sin(heading) * way];
+    for (const m of this.walkers) {
+      const [px, pz] = position(m);
+      const [dx, dz] = [px - x, pz - z];
+      const ahead = dx * c + dz * s;
+      const across = dz * c - dx * s;
+      if (ahead < -half || ahead > half + 0.6 + Math.abs(v) * REFLEX || Math.abs(across) > wide + 0.55) continue;
+      const one = m.follow ?? m;
+      if (one.leap.t > 0) continue;
+      const { walls } = this.place;
+      const side = [Math.sign(across) || 1, -(Math.sign(across) || 1)].find(
+        (k) => !walls.pushOut({ x: px - s * k * 1.3, z: pz + c * k * 1.3 }, 0.25).hit && walls.isFree([px, pz], [px - s * k * 1.3, pz + c * k * 1.3]),
+      );
+      // Against a wall on both sides, only the driver can still do something.
+      if (!side) continue;
+      one.leap = { x: -s * side, z: c * side, t: LEAP.t };
+      one.pause = 0;
+      this.around.scared(one);
+    }
+  }
+
+  /** The player honks or flashes: those on the way step aside before being nearly hit. */
+  warn({ x, z, heading }: { x: number; z: number; heading: number }) {
+    this.flee({ x, z, heading, half: 1, wide: 1.1, v: 9 });
+  }
+
+  /** Follows the leap, whatever the path was, then walks on from there. */
+  private jump(m: Walker, dt: number) {
+    const q = m.line.en(m.s);
+    const [c, s] = [Math.cos(q.heading), Math.sin(q.heading)];
+    const step = LEAP.v * Math.min(dt, m.leap.t);
+    m.leap.t -= dt;
+    m.s = clamp(m.s + (m.leap.x * c + m.leap.z * s) * step, 0.25, m.line.L - 0.25);
+    m.side = clamp(m.side + (m.leap.z * c - m.leap.x * s) * step, -4, 4);
+    m.aim = m.side;
+    m.pace = 1;
+  }
+
   private walk(m: Walker, dt: number) {
+    if (m.leap.t > 0) return this.jump(m, dt);
     if (m.pause > 0 || m.listening) {
       m.pace = 0;
       if (m.listening) return;
@@ -405,7 +472,7 @@ export class Crowd {
     let z = q.z + Math.cos(q.heading) * m.side;
     // Around a corner, people walk to their new path instead of jumping onto it.
     const jump = d2([x, z], [px, pz]);
-    const stride = (Math.abs(m.v) * m.pace + SIDEWAYS) * dt;
+    const stride = ((m.follow ?? m).leap.t > 0 ? LEAP.v * 1.3 : Math.abs(m.v) * m.pace + SIDEWAYS) * dt;
     if (jump > stride && jump < 3) [x, z] = [px + ((x - px) * stride) / jump, pz + ((z - pz) * stride) / jump];
     const y = this.place.ground(x, z);
     group.position.set(x, y, z);
@@ -416,12 +483,12 @@ export class Crowd {
     m.shadow.position.set(group.position.x, y + 0.03, group.position.z);
 
     const distance = Math.hypot(x - camera.x, y + 1 - camera.y, z - camera.z);
-    group.visible = m.shadow.visible = distance < 170;
+    group.visible = m.shadow.visible = distance < this.gone;
     m.tick++;
     // The farther away, the fewer drawings per second: nobody sees the difference, and the processor rests.
     const every = distance < 30 ? 1 : distance < 55 ? 2 : 4;
     if (distance >= 90 || m.tick % every) return;
     m.human.far(distance > 17);
-    m.human.walk(Math.abs(m.v) * m.pace, dt * every);
+    m.human.walk((m.follow ?? m).leap.t > 0 ? LEAP.v : Math.abs(m.v) * m.pace, dt * every);
   }
 }

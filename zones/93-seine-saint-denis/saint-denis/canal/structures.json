@@ -1602,7 +1602,7 @@
     "scale": 1.55
   },
   "tram": {
-    "destSigns": ["T8  PORTE DE PARIS", "T8  VILLETANEUSE"],
+    "destSigns": ["T8  VILLETANEUSE", "T8  PORTE DE PARIS"],
     "palings": "south"
   }
 }

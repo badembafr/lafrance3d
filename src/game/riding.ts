@@ -32,7 +32,7 @@ export interface Terrain {
 
 /** Pushes a disc out of walls and vehicles. */
 export function push({ walls, movers }: Terrain, p: { x: number; z: number }, radius: number) {
-  const wall = walls.pushOut(p, radius);
+  const wall = walls.pushOut(p, radius, true);
   let { x, z, hit } = wall;
   for (const [cx, cz, r] of movers()) {
     const nx = p.x + x - cx;
@@ -143,7 +143,7 @@ export function followCircuit(c: Cyclist, circuit: Itinerary, dt: number, time: 
   const p = circuit.en(c.chainage);
   p.x -= Math.sin(p.heading) * c.gap;
   p.z += Math.cos(p.heading) * c.gap;
-  const wall = terrain.walls.pushOut(p, 0.5);
+  const wall = terrain.walls.pushOut(p, 0.5, true);
   p.x += wall.x;
   p.z += wall.z;
   const k = Math.min(1, dt * 3.5);

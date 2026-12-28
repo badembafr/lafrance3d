@@ -18,6 +18,8 @@ export interface Tramset {
   halts: number[];
   waiting: number;
   done: number;
+  /** Time spent held up by the player, in seconds. */
+  held: number;
 }
 
 export interface Tram {
@@ -204,7 +206,7 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
       .map((o) => line.chainage(o.pts[0]))
       .filter((a) => a.d < 1.6) // the stop of the other direction is on the other track
       .map((a) => Math.min(line.L - 2, a.s + 16));
-    return { modules, l: line, s: k ? 40 : line.L * 0.45, v: 8, halts, waiting: 0, done: -1 };
+    return { modules, l: line, s: k ? 40 : line.L * 0.45, v: 8, halts, waiting: 0, done: -1, held: 0 };
   });
   const place = (r: Tramset) => {
     let d = 0;
@@ -245,7 +247,9 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
       const a = r.halts.find((x) => x > r.s - 0.3 && r.done !== x);
       if (a !== undefined) aim = Math.min(aim, Math.sqrt(Math.max(0, 2 * 1.0 * (a - r.s))) + 0.15);
       const j = r.l.chainage(player);
-      if (j.d < 2.2 && j.s > r.s - 1 && j.s < r.s + 22) aim = Math.min(aim, Math.sqrt(Math.max(0, 2 * 2.2 * (j.s - r.s - 4))));
+      const blocked = j.d < 2.2 && j.s > r.s - 1 && j.s < r.s + 22;
+      r.held = blocked ? r.held + dt : 0;
+      if (blocked) aim = Math.min(aim, Math.sqrt(Math.max(0, 2 * 2.2 * (j.s - r.s - 4))));
       r.v += Math.max(-2.6 * dt, Math.min(1.1 * dt, aim - r.v));
       r.s += r.v * dt;
       if (a !== undefined && a - r.s < 0.35) {

@@ -90,6 +90,7 @@ export function paint(design: CarDesign, o: PaintOptions) {
     ? new THREE.MeshStandardMaterial({ metalness: 0.3, roughness: 0.36 })
     : new THREE.MeshPhysicalMaterial({ metalness: 0.3, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.03 });
   m.userData.key = `car-${design.id}-${o.simple ? "simple" : "fine"}-${o.moving}-${o.dirt ?? 0}`;
+  m.userData.vanishes = o.moving;
   const axle = (x: number) => `distance(q.xy, vec2(${x.toFixed(3)}, ${d.radius.toFixed(3)})) < ${d.arch.toFixed(3)}`;
   const arches = `az > .45 && (${axle(d.front)} || ${axle(d.rear)})`;
   m.onBeforeCompile = (s) => {
@@ -175,4 +176,4 @@ export function paint(design: CarDesign, o: PaintOptions) {
 
 /** Tires, rims, brakes and the seats: each vertex has its color. */
 export const colored = (moving: boolean, roughness = 0.45, metalness = 0.35) =>
-  applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness }), { mobile: moving });
+  applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, userData: { vanishes: moving } }), { mobile: moving });

@@ -1,0 +1,44 @@
+/** Two metal discs a third apart, tuned by the size of the vehicle. */
+const HORNS = {
+  small: { notes: [420, 512], tone: 2600 },
+  big: { notes: [334, 421], tone: 2100 },
+  truck: { notes: [208, 262, 311], tone: 1500 },
+};
+export type HornKind = keyof typeof HORNS;
+/** Shortest press that still sounds like a horn, in seconds. */
+const TAP = 0.16;
+
+/** A disc hits its stop at each swing: the wave is clipped flat, which gives the horn its bark. */
+const clipped = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 5));
+
+/** Starts a horn and returns what stops it. `loudness`: 1 from the driver's seat. */
+export function soundHorn(audio: AudioContext, toward: AudioNode, kind: HornKind, loudness = 1, side = 0) {
+  const { notes, tone } = HORNS[kind];
+  const start = audio.currentTime;
+  const gain = new GainNode(audio, { gain: 0 });
+  gain.gain.setTargetAtTime(0.3 * loudness, start, 0.008);
+  const mouth = new BiquadFilterNode(audio, { type: "peaking", frequency: tone, Q: 0.9, gain: 9 });
+  // Far away, only the low notes are left.
+  const air = new BiquadFilterNode(audio, { type: "lowpass", frequency: 1400 + 5200 * loudness, Q: 0.3 });
+  mouth
+    .connect(air)
+    .connect(gain)
+    .connect(new StereoPannerNode(audio, { pan: side }))
+    .connect(toward);
+  const voices = notes.map((frequency) => {
+    const disc = new OscillatorNode(audio, { type: "sawtooth", frequency: frequency * 0.97 });
+    disc.frequency.setTargetAtTime(frequency, start, 0.02);
+    const clip = new WaveShaperNode(audio, { curve: clipped });
+    disc
+      .connect(clip)
+      .connect(new GainNode(audio, { gain: 1 / notes.length }))
+      .connect(mouth);
+    disc.start(start);
+    return disc;
+  });
+  return () => {
+    const end = Math.max(audio.currentTime, start + TAP);
+    gain.gain.setTargetAtTime(0, end, 0.018);
+    for (const v of voices) v.stop(end + 0.2);
+  };
+}

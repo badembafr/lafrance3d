@@ -285,6 +285,9 @@ export class PlayerCar {
     this.seated.value = inside ? ambient : 0;
   }
 
+  /** Full beam asked for by the driver. */
+  flashing = false;
+
   /** `d`: meters covered; `roll` and `pitch`: the body leans on its springs, not the wheels. */
   animate(d: number, steering: number, roll: number, pitch: number, brake: number) {
     this.angle += d / this.dimensions.radius;
@@ -295,6 +298,6 @@ export class PlayerCar {
     this.wheel.quaternion.setFromAxisAngle(this.column, -steering * STEERING_RATIO);
     this.body.rotation.set(roll, 0, pitch);
     const night = shared.night.value > 0.1;
-    this.intensity.value.set(night ? 9 : 2.6, (night ? 3.4 : 0.9) + brake * 7, (night ? 1.6 : 0.2) + brake * 5);
+    this.intensity.value.set(this.flashing ? 26 : night ? 9 : 2.6, (night ? 3.4 : 0.9) + brake * 7, (night ? 1.6 : 0.2) + brake * 5);
   }
 }

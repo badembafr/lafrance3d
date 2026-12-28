@@ -4,8 +4,6 @@ export interface MotorState {
   speed: number;
   throttle: number;
   brake: number;
-  /** Tire slip, from 0 to 1. */
-  slide: number;
   /** Engine speed, from 0 (idle) to 1 (redline), and current gear. */
   rpm: number;
   gear: number;
@@ -27,14 +25,13 @@ const PITCH = { rest: 46, perSpeed: 27 };
 /** Quiet chord that warns pedestrians at low speed, as the law requires of electric cars. */
 const WARNING = { notes: [147, 220.5, 293], until: 7.5 };
 
-/** Electric motor, made in the browser: a thin whine that rises with speed, the hiss of the inverter under load, and the tires. */
+/** Electric motor, made in the browser: a thin whine that rises with speed, the hiss of the inverter under load, and the road under the wheels. */
 export class ElectricMotor implements CarSound {
   private readonly output: GainNode;
   private readonly voices: { source: OscillatorNode; gain: GainNode }[];
   private readonly inverter: { source: OscillatorNode; wobble: OscillatorNode; gain: GainNode };
   private readonly warning: { sources: OscillatorNode[]; gain: GainNode };
   private readonly road: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode };
-  private readonly tires: { source: AudioBufferSourceNode; gain: GainNode };
   private effort = 0;
 
   constructor(
@@ -83,10 +80,9 @@ export class ElectricMotor implements CarSound {
       return { source, filter, gain };
     };
     this.road = noise(new BiquadFilterNode(audio, { type: "lowpass", frequency: 240, Q: 0.5 }));
-    this.tires = noise(new BiquadFilterNode(audio, { type: "bandpass", frequency: 1150, Q: 5 }));
   }
 
-  follow({ speed, throttle, brake, slide }: MotorState) {
+  follow({ speed, throttle, brake }: MotorState) {
     const t = this.audio.currentTime;
     const v = Math.abs(speed);
     // The motor sings when it pulls, and also when it brakes: it gives the energy back.
@@ -106,20 +102,12 @@ export class ElectricMotor implements CarSound {
     this.warning.gain.gain.setTargetAtTime(0.022 * Math.max(0, 1 - v / WARNING.until) * (0.35 + Math.min(1, v / 2)), t, 0.12);
     this.road.filter.frequency.setTargetAtTime(180 + v * 21, t, 0.1);
     this.road.gain.gain.setTargetAtTime(Math.min(0.24, v * 0.0085), t, 0.1);
-    this.tires.gain.gain.setTargetAtTime(Math.min(0.13, slide * 0.13), t, 0.05);
   }
 
   stop() {
     const t = this.audio.currentTime;
     this.output.gain.setTargetAtTime(0, t, 0.1);
-    const sources = [
-      ...this.voices.map((v) => v.source),
-      this.inverter.source,
-      this.inverter.wobble,
-      ...this.warning.sources,
-      this.road.source,
-      this.tires.source,
-    ];
+    const sources = [...this.voices.map((v) => v.source), this.inverter.source, this.inverter.wobble, ...this.warning.sources, this.road.source];
     for (const s of sources) s.stop(t + 0.6);
   }
 }

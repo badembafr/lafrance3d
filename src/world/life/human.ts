@@ -60,7 +60,7 @@ function material(name: string) {
     alphaTest: 0.42,
   });
   const u = { value: 0 };
-  material2.userData = { key: "people", wind: u };
+  material2.userData = { key: "people", wind: u, vanishes: true };
   material2.onBeforeCompile = (s) => {
     s.uniforms.relG = { value: rel };
     s.uniforms.wind = u;

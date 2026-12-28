@@ -112,7 +112,6 @@ export class CombustionEngine implements CarSound {
   private readonly tone: BiquadFilterNode;
   private readonly turbo: { whistle: OscillatorNode; gain: GainNode };
   private readonly intake: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode };
-  private readonly tires: { source: AudioBufferSourceNode; gain: GainNode };
   private readonly redline: number;
   private boost = 0;
   private before = { throttle: 0, gear: 0 };
@@ -142,7 +141,6 @@ export class CombustionEngine implements CarSound {
       return { source, filter, gain };
     };
     this.intake = noise("bandpass", 900, 0.9);
-    this.tires = noise("bandpass", 1250, 3.5);
     const whistle = new OscillatorNode(audio, { type: "sine", frequency: 3000 });
     const gain = volume(0);
     whistle.connect(gain).connect(this.output);
@@ -169,7 +167,7 @@ export class CombustionEngine implements CarSound {
       }
   }
 
-  follow({ rpm, gear, throttle, brake, slide }: MotorState) {
+  follow({ rpm, gear, throttle, brake }: MotorState) {
     const { audio, before } = this;
     const t = audio.currentTime;
     const turns = IDLE + rpm * (this.redline - IDLE);
@@ -194,7 +192,6 @@ export class CombustionEngine implements CarSound {
     this.turbo.gain.gain.setTargetAtTime(this.boost * 0.011, t, 0.08);
     this.intake.gain.gain.setTargetAtTime(this.boost * 0.07 + throttle * rpm * 0.05, t, 0.06);
     this.intake.filter.frequency.setTargetAtTime(600 + rpm * 2200, t, 0.06);
-    this.tires.gain.gain.setTargetAtTime(Math.min(0.2, slide * 0.2), t, 0.05);
 
     if (before.throttle > 0.6 && throttle < 0.25) {
       if (this.boost > 0.35) this.burst(2600, 0.5, 0.16 * this.boost, 0.28);
@@ -225,6 +222,6 @@ export class CombustionEngine implements CarSound {
     this.stopped = true;
     const t = this.audio.currentTime;
     this.output.gain.setTargetAtTime(0, t, 0.14);
-    for (const s of [...this.takes.map((k) => k.source), this.turbo.whistle, this.intake.source, this.tires.source]) s.stop(t + 0.9);
+    for (const s of [...this.takes.map((k) => k.source), this.turbo.whistle, this.intake.source]) s.stop(t + 0.9);
   }
 }
