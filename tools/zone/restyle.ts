@@ -1,7 +1,7 @@
 /**
  * npm run restyle -- --zone <id>
  * Applies the hand surveys (`facades.json`, `structures.json`) to a district that is already built, in one second and without downloading anything:
- * colors, materials, balconies, compositions, fences, walls and signs. Terrain, trees and light need `npm run district:build`.
+ * colors, materials, balconies, compositions, fences, walls, signs, and the chambers of a lock. Terrain, trees and light need `npm run district:build`.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -12,7 +12,9 @@ import { evidence } from "./evidence.ts";
 import { withRecipes } from "./recipes.ts";
 import { regionOf } from "./regions.ts";
 import type { Panel } from "./roofs.ts";
+import { reaches } from "./structures.ts";
 import { balconies, type Style, type Survey, styleOf } from "./style.ts";
+import { waterOf } from "./water.ts";
 import { findZone } from "./zone-index.ts";
 
 const { values } = parseArgs({ options: { zone: { type: "string" } } });
@@ -65,6 +67,8 @@ buildings.forEach((b, i) => {
       for (const q of balconies(p, { style, storey, baySpan, seed, wall, accent, shop: false }, survey, { x: 0, y: 0 }, i))
         balcony.push(q.map((v, k) => (k < 6 ? +v.toFixed(2) : v)));
 });
+// The lock: its chambers are cut out of the canal again, from the gates of the survey.
+if (structures?.lock) Object.assign(city, waterOf(reaches(zone.water.flat(), structures, zone.origin), structures, zone.origin, zone.bounds));
 const before = city.balconies.length;
 city.balconies = balcony;
 if (structures || enclosures.doors.length || enclosures.walls.length) {

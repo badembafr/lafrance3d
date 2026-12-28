@@ -13,15 +13,26 @@ export interface RetainingWall {
   top?: number[];
   bottom?: number[];
 }
+/** One leaf that turns: its hinge, and where its other end is when it is closed, then open. */
+export interface LockGate {
+  hinge: V;
+  closed: V;
+  open: V;
+}
+/** Chamber of a lock between its lower and upper gates, and the level of its water when the district opens. */
+export interface Chamber {
+  name: string;
+  level: number;
+  down: LockGate;
+  up: LockGate;
+}
 export interface Structures {
   lock?: {
     trim: number;
     aval: number;
     upstream: number;
     pier: V[];
-    axis: V[];
-    largeLock: { aval: V[]; upstream: V[]; level: number };
-    smallLock: { upstream: V[] };
+    chambers: Chamber[];
     cabin: { building: string };
   };
   earthworks?: { poly: V[] }[];
@@ -32,6 +43,8 @@ export interface Structures {
 export interface Reach {
   poly: P[][];
   z: number;
+  /** Rank of the lock chamber, whose level changes. */
+  chamber?: number;
 }
 type O2 = { x: number; y: number };
 const unit = (a: V, b: V): V => {
@@ -40,29 +53,46 @@ const unit = (a: V, b: V): V => {
 };
 export const toMap = (l: V[], o: O2): P[] => l.map(([x, z]) => [x + o.x, o.y - z]);
 
-/** Water surfaces by level: lower reach, chamber, upper reach. The central lock wall is cut out of them. */
+/** How far the ends of a gate are pushed out to cut the water from bank to bank: into the bank, then into the lock wall. */
+const CUT = { bank: 5, pier: 2 };
+/** Ends of a gate line that surely reach the land on both sides. */
+const across = ({ hinge, closed }: LockGate): [V, V] => {
+  const u = unit(hinge, closed);
+  return [
+    [closed[0] + u[0] * CUT.bank, closed[1] + u[1] * CUT.bank],
+    [hinge[0] - u[0] * CUT.pier, hinge[1] - u[1] * CUT.pier],
+  ];
+};
+
+/** Water surfaces by level: lower reach first, then upper reach, then each chamber between its gates. The central lock wall is cut out of them. */
 export function reaches(water: P[][][], structures: Structures, o: O2): Reach[] {
   const e = structures.lock!;
   const u = clip.union(water[0] as any, ...(water.slice(1) as any));
   const close = (l: V[]) => [[...toMap(l, o), toMap(l.slice(0, 1), o)[0]]] as any;
   const without = clip.difference(u, close(e.pier));
-  const [g0, g1, g2] = [e.largeLock.aval, e.largeLock.upstream, e.smallLock.upstream];
-  const d1 = unit(g1[1], g1[0]);
-  const d2 = unit(g2[0], g2[1]);
-  const O0: V = [g1[0][0] + d1[0] * 40, g1[0][1] + d1[1] * 40];
-  const E0: V = [g2[1][0] + d2[0] * 40, g2[1][1] + d2[1] * 40];
-  const upstream = close([O0, ...g1, ...g2, E0, [E0[0] + 900, E0[1] + 1500], [O0[0] - 200, O0[1] + 1500]]);
-  const sas = close([[g0[0][0] - 5, g0[0][1] + 2], ...g0, ...e.axis, g1[1], g1[0], [g1[0][0] - 5, g1[0][1] + 2]]);
-  const A = clip.intersection(without, upstream);
-  const S = clip.intersection(clip.difference(without, upstream), sas);
-  const B = clip.difference(without, upstream, sas);
-  return (
-    [
-      [B, e.aval],
-      [S, e.largeLock.level],
-      [A, e.upstream],
-    ] as const
-  ).flatMap(([m, z]) => (m as any).filter((p: P[][]) => area(p[0]) > 4).map((poly: P[][]) => ({ poly, z })));
+  const between = e.chambers.map(({ down, up }) => close([...across(down), ...across(up).reverse()]));
+  const outside = clip.difference(without, ...between) as unknown as P[][][];
+  // Upstream or downstream: the side of the lock on which the closest bank of this piece lies.
+  const middle = (g: (c: Chamber) => LockGate): V => {
+    const l = e.chambers.map((c) => g(c).hinge);
+    return [l.reduce((s, p) => s + p[0], 0) / l.length, l.reduce((s, p) => s + p[1], 0) / l.length];
+  };
+  const [low, high] = [middle((c) => c.down), middle((c) => c.up)];
+  const flow = unit(low, high);
+  const center: V = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2];
+  const level = (poly: P[][]) => {
+    const near = poly[0].map(([x, y]): V => [x - o.x - center[0], o.y - y - center[1]]).sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
+    return near[0] * flow[0] + near[1] * flow[1] > 0 ? e.upstream : e.aval;
+  };
+  const large = (m: P[][][]) => m.filter((p) => area(p[0]) > 4);
+  return [
+    ...large(outside)
+      .map((poly): Reach => ({ poly, z: level(poly) }))
+      .sort((p, q) => p.z - q.z),
+    ...between.flatMap((quad, chamber) =>
+      large(clip.intersection(without, quad) as unknown as P[][][]).map((poly): Reach => ({ poly, z: e.chambers[chamber].level, chamber })),
+    ),
+  ];
 }
 const area = (a: P[]) =>
   Math.abs(
@@ -72,21 +102,11 @@ const area = (a: P[]) =>
     }, 0) / 2,
   );
 
-/** Basin edges: [ax, az, bx, bz, water level, top of the lock wall or 0], land on the left going from a to b (top view, z down). The gates have no quay. */
+/** Basin edges: [ax, az, bx, bz, water level, top of the lock wall or 0, lowest level], land on the left going from a to b (top view, z down). The gates have no quay. */
 export function quays(B: Reach[], structures: Structures | null, o: O2): number[][] {
   const e = structures?.lock;
   const pier = e ? toMap([...e.pier, e.pier[0]], o) : null;
-  const doors: [P, P][] = e
-    ? [e.largeLock.aval, e.largeLock.upstream, e.smallLock.upstream].map((g) => {
-        const [a, b] = toMap(g, o);
-        const l = dist(a, b);
-        const d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-        return [
-          [a[0] - d[0] * 2, a[1] - d[1] * 2],
-          [b[0] + d[0] * 2, b[1] + d[1] * 2],
-        ];
-      })
-    : [];
+  const doors: [P, P][] = e ? e.chambers.flatMap(({ down, up }) => [down, up].map((g) => toMap(across(g), o) as [P, P])) : [];
   const r: number[][] = [];
   const inWater = (p: P) => B.some((b) => inPolygon(p, b.poly));
   for (const b of B)
@@ -104,7 +124,8 @@ export function quays(B: Reach[], structures: Structures | null, o: O2): number[
         if (g && d) continue;
         if (g) [a, c] = [c, a];
         const onPier = pier?.some((p, k) => k > 0 && distSegment(m, pier[k - 1], p) < 0.12);
-        r.push([a[0] - o.x, o.y - a[1], c[0] - o.x, o.y - c[1], b.z, onPier ? e!.trim : 0].map((v) => Math.round(v * 100) / 100));
+        const lowest = b.chamber === undefined ? [] : [e!.aval];
+        r.push([a[0] - o.x, o.y - a[1], c[0] - o.x, o.y - c[1], b.z, onPier ? e!.trim : 0, ...lowest].map((v) => Math.round(v * 100) / 100));
       }
   return r;
 }

@@ -39,9 +39,42 @@
       [-892.5, 85.2],
       [-894, 83.5]
     ],
-    "largeLock": { "aval": [[-901.8, 86.6], [-893.2, 83.4]], "upstream": [[-867.5, 154.3], [-859.4, 147.6]], "level": 32.35 },
-    "smallLock": { "upstream": [[-853.6, 151.7], [-847.2, 148.4]] },
-    "cabin": { "building": "BATIMENT0000000243400783", "p": [-874.1, 115.6], "heading": 2.05, "note": "cap : axe long de la salle de commande" },
+    "chambers": [
+      {
+        "name": "grand sas",
+        "level": 32.35,
+        "down": {
+          "hinge": [-894.1, 83.2],
+          "closed": [-902.0, 86.8],
+          "open": [-890.0, 91.9]
+        },
+        "up": {
+          "hinge": [-860.1, 149.3],
+          "closed": [-868.5, 153.1],
+          "open": [-856.3, 157.7]
+        }
+      },
+      {
+        "name": "petit sas",
+        "level": 28.1,
+        "down": {
+          "hinge": [-880.3, 96.9],
+          "closed": [-874.4, 94.1],
+          "open": [-877.0, 103.0]
+        },
+        "up": {
+          "hinge": [-852.7, 151.6],
+          "closed": [-846.8, 148.8],
+          "open": [-850.1, 157.3]
+        }
+      }
+    ],
+    "cabin": {
+      "building": "BATIMENT0000000243400783",
+      "p": [-874.1, 115.6],
+      "heading": 2.05,
+      "note": "cap : axe long de la salle de commande"
+    },
     "hatches": [
       [-881.4, 103.9],
       [-880.1, 106.3],
@@ -62,20 +95,34 @@
       [[-873.4, 120.2], [-869.2, 129.6], [-865.4, 131.4], [-858.4, 143.8], [-852.6, 154.2]]
     ],
     "guide": [[-896.5, 71.2], [-894.4, 75.6], [-892.8, 78]],
-    "axis": [[-891.5, 83], [-885, 96], [-879.5, 107], [-874.5, 117], [-866, 131], [-860, 143], [-858, 147.2]],
-    "markers": { "de": [-893.4, 84.4], "a": [-853.4, 160.4], "num": 9 }
+    "markers": {
+      "de": [-893.4, 84.4],
+      "a": [-853.4, 160.4],
+      "num": 9
+    }
   },
-  "barge": { "stern": [-893.6, 89.6], "bow": [-871.7, 139.4], "l": 7.1, "water": 32.35 },
+  "barge": {
+    "stern": [-894.0, 93.5],
+    "bow": [-868.8, 141.7],
+    "l": 7.1,
+    "water": 32.35
+  },
   "footbridge": {
     "level": 34.05,
     "north": [[-937, 28], [-909.2, 15]],
     "south": [[-934.2, 32.6], [-907.2, 18.2]],
-    "mat": { "foot": [-930.8, 27.9, 30.8], "head": [-929.6, 24.9, 48.1] },
+    "mat": {
+      "foot": [-930.8, 27.9, 30.8],
+      "head": [-929.6, 24.9, 48.1]
+    },
     "anchors": 5,
     "returns": [[-939.6, 30.2], [-937.6, 35.6]]
   },
   "earthworks": [
-    { "poly": [[-937.4, 26.2], [-910.2, 13.2], [-906.4, 19.4], [-934.0, 34.4]], "note": "tablier de la passerelle, resté dans le modèle de terrain" }
+    {
+      "poly": [[-937.4, 26.2], [-910.2, 13.2], [-906.4, 19.4], [-934.0, 34.4]],
+      "note": "tablier de la passerelle, resté dans le modèle de terrain"
+    }
   ],
   "retainingWalls": [
     {
@@ -96,7 +143,14 @@
       "tint": "#8a8276",
       "keep": "rails"
     },
-    { "name": "culée est", "pts": [[-909.4, 14.6], [-907, 18]], "mat": "stone", "tint": "#8a8276", "top": [33.85, 33.85], "bottom": [29.75, 29.95] },
+    {
+      "name": "culée est",
+      "pts": [[-909.4, 14.6], [-907, 18]],
+      "mat": "stone",
+      "tint": "#8a8276",
+      "top": [33.85, 33.85],
+      "bottom": [29.75, 29.95]
+    },
     {
       "name": "quai bas, au sud de la passerelle",
       "pts": [[-907, 18], [-901.2, 27.2], [-895, 39.8], [-885.4, 59.4], [-884.6, 61.2]],
@@ -113,7 +167,14 @@
       "top": [34.4, 34.2, 34.0, 34.0],
       "bottom": [32.43, 31.2, 30.35, 30.3]
     },
-    { "name": "culée ouest", "pts": [[-934.4, 32.7], [-937, 28]], "mat": "stone", "tint": "#b3a68c", "top": [34.0, 34.0], "bottom": [30.3, 30.3] },
+    {
+      "name": "culée ouest",
+      "pts": [[-934.4, 32.7], [-937, 28]],
+      "mat": "stone",
+      "tint": "#b3a68c",
+      "top": [34.0, 34.0],
+      "bottom": [30.3, 30.3]
+    },
     {
       "name": "esplanade de la gare, bord nord",
       "pts": [[-937, 28], [-948, 30], [-957, 32.6]],
@@ -137,7 +198,14 @@
       "tint": "#b1aca1",
       "keep": "parapet"
     },
-    { "name": "tête de trémie", "pts": [[-928.2, 79], [-935.8, 81.4]], "mat": "concrete", "tint": "#b1aca1", "keep": "parapet", "gate": true }
+    {
+      "name": "tête de trémie",
+      "pts": [[-928.2, 79], [-935.8, 81.4]],
+      "mat": "concrete",
+      "tint": "#b1aca1",
+      "keep": "parapet",
+      "gate": true
+    }
   ],
   "surfaces": [
     {
@@ -205,7 +273,10 @@
         [-848, 146.4]
       ]
     },
-    { "s": "cobbles", "poly": [[-832.2, 167.2], [-825.4, 163.6], [-821.4, 167.6], [-814.8, 172.8], [-817.4, 176.4], [-826, 179.8], [-830, 171.4]] },
+    {
+      "s": "cobbles",
+      "poly": [[-832.2, 167.2], [-825.4, 163.6], [-821.4, 167.6], [-814.8, 172.8], [-817.4, 176.4], [-826, 179.8], [-830, 171.4]]
+    },
     {
       "s": "plates",
       "poly": [
@@ -317,11 +388,31 @@
         [-810.63, 192.18]
       ]
     },
-    { "s": "soil", "name": "massif 2", "poly": [[-791.11, 227.69], [-788.65, 232.94], [-789.94, 233.6], [-792.63, 228.46]] },
-    { "s": "soil", "name": "massif 3", "poly": [[-780.18, 248.83], [-776.99, 255.06], [-778.5, 256.06], [-781.87, 249.47]] },
-    { "s": "soil", "name": "massif 4", "poly": [[-774.44, 260.27], [-767.97, 272.46], [-769.57, 273.5], [-776.04, 260.86]] },
-    { "s": "soil", "name": "massif 5", "poly": [[-765.96, 276.6], [-760.04, 287.95], [-761.64, 288.99], [-767.66, 277.24]] },
-    { "s": "soil", "name": "massif 6", "poly": [[-758.49, 291.2], [-753.75, 300.46], [-755.31, 301.37], [-760.14, 291.93]] },
+    {
+      "s": "soil",
+      "name": "massif 2",
+      "poly": [[-791.11, 227.69], [-788.65, 232.94], [-789.94, 233.6], [-792.63, 228.46]]
+    },
+    {
+      "s": "soil",
+      "name": "massif 3",
+      "poly": [[-780.18, 248.83], [-776.99, 255.06], [-778.5, 256.06], [-781.87, 249.47]]
+    },
+    {
+      "s": "soil",
+      "name": "massif 4",
+      "poly": [[-774.44, 260.27], [-767.97, 272.46], [-769.57, 273.5], [-776.04, 260.86]]
+    },
+    {
+      "s": "soil",
+      "name": "massif 5",
+      "poly": [[-765.96, 276.6], [-760.04, 287.95], [-761.64, 288.99], [-767.66, 277.24]]
+    },
+    {
+      "s": "soil",
+      "name": "massif 6",
+      "poly": [[-758.49, 291.2], [-753.75, 300.46], [-755.31, 301.37], [-760.14, 291.93]]
+    },
     {
       "s": "soil",
       "name": "massif sud",
@@ -375,7 +466,11 @@
         [-820.63, 289.86]
       ]
     },
-    { "s": "friche", "name": "friche du quai de déchargement", "poly": [[-882.54, 150.24], [-864.77, 184.95], [-867.27, 186.23], [-885.03, 151.51]] },
+    {
+      "s": "friche",
+      "name": "friche du quai de déchargement",
+      "poly": [[-882.54, 150.24], [-864.77, 184.95], [-867.27, 186.23], [-885.03, 151.51]]
+    },
     {
       "s": "friche",
       "name": "friche au pied des platanes",
@@ -471,7 +566,14 @@
       "tint": "#c2ae8c",
       "coping": "#7f7a72"
     },
-    { "name": "soubassement du muret", "pts": [[-756.58, 281.63], [-747.13, 300.1]], "h": 0.5, "ep": 0.3, "mat": "plaster", "tint": "#a8a49b" },
+    {
+      "name": "soubassement du muret",
+      "pts": [[-756.58, 281.63], [-747.13, 300.1]],
+      "h": 0.5,
+      "ep": 0.3,
+      "mat": "plaster",
+      "tint": "#a8a49b"
+    },
     {
       "name": "pilier du portillon",
       "pts": [[-759.67, 275.56], [-759.34, 276.2]],
@@ -516,7 +618,14 @@
       "mat": "plaster",
       "tint": "#b8ad9c"
     },
-    { "name": "muret de la clôture noire", "pts": [[-852.0, 97.31], [-849.0, 102.29]], "h": 1.0, "ep": 0.2, "mat": "concrete", "tint": "#a7a39a" },
+    {
+      "name": "muret de la clôture noire",
+      "pts": [[-852.0, 97.31], [-849.0, 102.29]],
+      "h": 1.0,
+      "ep": 0.2,
+      "mat": "concrete",
+      "tint": "#a7a39a"
+    },
     {
       "name": "mur de pierre du jardin, piliers tous les 5 m, photo aérienne de l'IGN à 5 cm par pixel ; hauteur supposée",
       "pts": [[-842.43, 70.67], [-827.0, 86.64]],
@@ -663,18 +772,51 @@
     }
   ],
   "grilles": [
-    { "name": "grille des éclusiers", "pts": [[-871.6, 99.4], [-859.9, 93.6], [-855.6, 102]], "h": 1.75, "type": "palissade" },
-    { "name": "grille des éclusiers", "pts": [[-849.4, 115], [-846.6, 118.6]], "h": 1.75, "type": "palissade" },
-    { "name": "portillon de l'immeuble", "pts": [[-759.32, 276.23], [-756.98, 280.82]], "h": 1.18, "type": "barreaux", "tint": "#b4b8b6" },
-    { "name": "portillon de l'immeuble", "pts": [[-784.15, 227.72], [-780.24, 235.37]], "h": 1.18, "type": "barreaux", "tint": "#b4b8b6" },
+    {
+      "name": "grille des éclusiers",
+      "pts": [[-871.6, 99.4], [-859.9, 93.6], [-855.6, 102]],
+      "h": 1.75,
+      "type": "palissade"
+    },
+    {
+      "name": "grille des éclusiers",
+      "pts": [[-849.4, 115], [-846.6, 118.6]],
+      "h": 1.75,
+      "type": "palissade"
+    },
+    {
+      "name": "portillon de l'immeuble",
+      "pts": [[-759.32, 276.23], [-756.98, 280.82]],
+      "h": 1.18,
+      "type": "barreaux",
+      "tint": "#b4b8b6"
+    },
+    {
+      "name": "portillon de l'immeuble",
+      "pts": [[-784.15, 227.72], [-780.24, 235.37]],
+      "h": 1.18,
+      "type": "barreaux",
+      "tint": "#b4b8b6"
+    },
     {
       "name": "grille des éclusiers, devant la remise",
       "pts": [[-840.2, 132.6], [-838.4, 136.6], [-834.4, 142.9], [-831.9, 147.4], [-829.2, 153.4], [-825.6, 163.6], [-828.6, 165.3]],
       "h": 1.75,
       "type": "palissade"
     },
-    { "name": "portail des éclusiers", "pts": [[-832.4, 167.4], [-828.6, 165.3]], "h": 1.72, "type": "sheaf" },
-    { "name": "clôture noire", "pts": [[-852.0, 97.31], [-849.0, 102.29]], "h": 2.3, "type": "barreaux", "tint": "#1d2022" },
+    {
+      "name": "portail des éclusiers",
+      "pts": [[-832.4, 167.4], [-828.6, 165.3]],
+      "h": 1.72,
+      "type": "sheaf"
+    },
+    {
+      "name": "clôture noire",
+      "pts": [[-852.0, 97.31], [-849.0, 102.29]],
+      "h": 2.3,
+      "type": "barreaux",
+      "tint": "#1d2022"
+    },
     {
       "name": "garde-corps au bout de la passerelle d'écluse",
       "pts": [[-879.79, 69.78], [-880.32, 69.32], [-881.05, 67.98], [-881.78, 66.64], [-882.51, 65.3], [-883.25, 63.96], [-884.45, 61.7]],
@@ -686,24 +828,77 @@
     }
   ],
   "blocs": [
-    { "de": [-883.5, 75.2], "a": [-871.5, 98.8], "stride": 2.42, "dim": [1.24, 0.36, 0.6] },
-    { "de": [-868.2, 106], "a": [-846.4, 148.6], "stride": 2.42 },
-    { "de": [-844.4, 152.6], "a": [-840, 160.6], "stride": 2.42 },
-    { "de": [-838.4, 162], "a": [-833.6, 165], "stride": 2.42 }
+    {
+      "de": [-883.5, 75.2],
+      "a": [-871.5, 98.8],
+      "stride": 2.42,
+      "dim": [1.24, 0.36, 0.6]
+    },
+    {
+      "de": [-868.2, 106],
+      "a": [-846.4, 148.6],
+      "stride": 2.42
+    },
+    {
+      "de": [-844.4, 152.6],
+      "a": [-840, 160.6],
+      "stride": 2.42
+    },
+    {
+      "de": [-838.4, 162],
+      "a": [-833.6, 165],
+      "stride": 2.42
+    }
   ],
   "posts": [
-    { "type": "green", "p": [-805.23, 190.88] },
-    { "type": "green", "p": [-793.01, 225.74] },
-    { "type": "green", "p": [-780.16, 251.17] },
-    { "type": "green", "p": [-771.77, 267.89] },
-    { "type": "green", "p": [-761.48, 287.67] },
-    { "type": "green", "p": [-753.14, 303.96] },
-    { "type": "green", "p": [-725.05, 347.1] },
-    { "type": "concrete", "p": [-821.1, 173.2] },
-    { "type": "concrete", "p": [-831.9, 146.5] },
-    { "type": "colonne", "p": [-878.21, 69.2] },
-    { "type": "colonne", "p": [-867.3, 67.8] },
-    { "type": "colonne", "p": [-864.74, 78.63] }
+    {
+      "type": "green",
+      "p": [-805.23, 190.88]
+    },
+    {
+      "type": "green",
+      "p": [-793.01, 225.74]
+    },
+    {
+      "type": "green",
+      "p": [-780.16, 251.17]
+    },
+    {
+      "type": "green",
+      "p": [-771.77, 267.89]
+    },
+    {
+      "type": "green",
+      "p": [-761.48, 287.67]
+    },
+    {
+      "type": "green",
+      "p": [-753.14, 303.96]
+    },
+    {
+      "type": "green",
+      "p": [-725.05, 347.1]
+    },
+    {
+      "type": "concrete",
+      "p": [-821.1, 173.2]
+    },
+    {
+      "type": "concrete",
+      "p": [-831.9, 146.5]
+    },
+    {
+      "type": "colonne",
+      "p": [-878.21, 69.2]
+    },
+    {
+      "type": "colonne",
+      "p": [-867.3, 67.8]
+    },
+    {
+      "type": "colonne",
+      "p": [-864.74, 78.63]
+    }
   ],
   "joints": [
     {
@@ -729,7 +924,12 @@
       "stride": 3.7,
       "grass": [[1.37, 0.19]]
     },
-    { "pts": [[-822.96, 179.28], [-815.45, 193.97]], "l": 3.5, "e": [], "stride": 5.4 },
+    {
+      "pts": [[-822.96, 179.28], [-815.45, 193.97]],
+      "l": 3.5,
+      "e": [],
+      "stride": 5.4
+    },
     {
       "pts": [[-792.56, 227.98], [-773.97, 264.3], [-754.56, 302.22]],
       "l": 0.7,
@@ -746,9 +946,25 @@
         [0.37, 0.1, 68.4, 71.7]
       ]
     },
-    { "pts": [[-789.16, 226.24], [-770.57, 262.55], [-751.25, 300.3]], "l": 6.9, "e": [], "stride": 5.2, "grass": [[0.2, 0.075], [-2.1, 0.06]] },
-    { "pts": [[-840.05, 68.09], [-704.51, 208.43]], "l": 6.9, "e": [-1.42, -1.72], "stride": 6 },
-    { "pts": [[-747.4, 168.6], [-746.3, 171.5]], "l": 1.85, "e": [], "stride": 1 }
+    {
+      "pts": [[-789.16, 226.24], [-770.57, 262.55], [-751.25, 300.3]],
+      "l": 6.9,
+      "e": [],
+      "stride": 5.2,
+      "grass": [[0.2, 0.075], [-2.1, 0.06]]
+    },
+    {
+      "pts": [[-840.05, 68.09], [-704.51, 208.43]],
+      "l": 6.9,
+      "e": [-1.42, -1.72],
+      "stride": 6
+    },
+    {
+      "pts": [[-747.4, 168.6], [-746.3, 171.5]],
+      "l": 1.85,
+      "e": [],
+      "stride": 1
+    }
   ],
   "carriageways": [
     {
@@ -820,7 +1036,10 @@
     }
   ],
   "islands": [
-    { "s": "slabs", "poly": [[-701.3, 163.6], [-698, 163.6], [-697.6, 182.4], [-698.4, 183.3], [-700.1, 183.3], [-700.9, 182.3]] },
+    {
+      "s": "slabs",
+      "poly": [[-701.3, 163.6], [-698, 163.6], [-697.6, 182.4], [-698.4, 183.3], [-700.1, 183.3], [-700.9, 182.3]]
+    },
     {
       "s": "grass",
       "poly": [
@@ -837,7 +1056,12 @@
       ]
     }
   ],
-  "pits": { "name": "Boulevard Marcel Sembat", "side": 1.9, "x": [-717.6, -690.5], "z": [-44, 109] },
+  "pits": {
+    "name": "Boulevard Marcel Sembat",
+    "side": 1.9,
+    "x": [-717.6, -690.5],
+    "z": [-44, 109]
+  },
   "axes": [
     {
       "name": "Boulevard Marcel Sembat",
@@ -855,31 +1079,116 @@
     }
   ],
   "passages": [
-    { "de": [-710.2, 126.4], "a": [-693.1, 125], "l": 4 },
-    { "de": [-709.6, 161.8], "a": [-690.5, 161.5], "l": 3.1 },
-    { "de": [-714.6, 36], "a": [-695.6, 37.2], "l": 3 },
-    { "de": [-688, 134.9], "a": [-688, 141.2], "l": 3 },
-    { "de": [-721.7, 165.3], "a": [-730.7, 175], "l": 3.4 },
-    { "de": [-682.1, 180.7], "a": [-680.9, 188], "l": 2.8 }
+    {
+      "de": [-710.2, 126.4],
+      "a": [-693.1, 125],
+      "l": 4
+    },
+    {
+      "de": [-709.6, 161.8],
+      "a": [-690.5, 161.5],
+      "l": 3.1
+    },
+    {
+      "de": [-714.6, 36],
+      "a": [-695.6, 37.2],
+      "l": 3
+    },
+    {
+      "de": [-688, 134.9],
+      "a": [-688, 141.2],
+      "l": 3
+    },
+    {
+      "de": [-721.7, 165.3],
+      "a": [-730.7, 175],
+      "l": 3.4
+    },
+    {
+      "de": [-682.1, 180.7],
+      "a": [-680.9, 188],
+      "l": 2.8
+    }
   ],
   "hatching": [
-    { "poly": [[-700.3, 142.6], [-701.8, 159.6], [-698.6, 159.5]], "stride": 1.7, "heading": -0.72 },
-    { "poly": [[-700.5, 105.4], [-701.2, 123.4], [-699.3, 123.2]], "stride": 1.5, "heading": -0.72 },
-    { "poly": [[-701.1, 128.6], [-699.3, 128.4], [-699.8, 134.6]], "stride": 1.5, "heading": -0.72 },
-    { "poly": [[-706.7, 39.8], [-703.9, 39.8], [-702.5, 64.6]], "stride": 2.2, "heading": -0.78 },
-    { "poly": [[-708.5, -34], [-709.3, -20.8], [-707.4, -20.8]], "stride": 1.9, "heading": -0.78 }
+    {
+      "poly": [[-700.3, 142.6], [-701.8, 159.6], [-698.6, 159.5]],
+      "stride": 1.7,
+      "heading": -0.72
+    },
+    {
+      "poly": [[-700.5, 105.4], [-701.2, 123.4], [-699.3, 123.2]],
+      "stride": 1.5,
+      "heading": -0.72
+    },
+    {
+      "poly": [[-701.1, 128.6], [-699.3, 128.4], [-699.8, 134.6]],
+      "stride": 1.5,
+      "heading": -0.72
+    },
+    {
+      "poly": [[-706.7, 39.8], [-703.9, 39.8], [-702.5, 64.6]],
+      "stride": 2.2,
+      "heading": -0.78
+    },
+    {
+      "poly": [[-708.5, -34], [-709.3, -20.8], [-707.4, -20.8]],
+      "stride": 1.9,
+      "heading": -0.78
+    }
   ],
   "lines": [
-    { "pts": [[-702.5, 64.6], [-701.4, 85], [-700.5, 105.4]], "w": 0.15 },
-    { "pts": [[-705.6, 163.6], [-705.1, 172], [-704.8, 180]], "w": 0.12, "dashes": [1.5, 1.8] },
-    { "pts": [[-694.5, 163.8], [-693.9, 175], [-693.3, 183]], "w": 0.12, "dashes": [3, 1.33] }
+    {
+      "pts": [[-702.5, 64.6], [-701.4, 85], [-700.5, 105.4]],
+      "w": 0.15
+    },
+    {
+      "pts": [[-705.6, 163.6], [-705.1, 172], [-704.8, 180]],
+      "w": 0.12,
+      "dashes": [1.5, 1.8]
+    },
+    {
+      "pts": [[-694.5, 163.8], [-693.9, 175], [-693.3, 183]],
+      "w": 0.12,
+      "dashes": [3, 1.33]
+    }
   ],
-  "checkers": [{ "de": [-693.9, 132.1], "a": [-693.9, 142.6], "l": 2 }],
+  "checkers": [
+    {
+      "de": [-693.9, 132.1],
+      "a": [-693.9, 142.6],
+      "l": 2
+    }
+  ],
   "texts": [
-    { "t": "BUS", "p": [-694.6, 118.3], "heading": -1.571, "l": 2.3, "h": 3 },
-    { "t": "BUS", "p": [-708.8, 132.7], "heading": 1.571, "l": 2.2, "h": 3 },
-    { "t": "BUS", "p": [-691.7, 174.1], "heading": -1.571, "l": 2.3, "h": 3 },
-    { "t": "BUS", "p": [-702, -24.6], "heading": -1.571, "l": 2.2, "h": 3 }
+    {
+      "t": "BUS",
+      "p": [-694.6, 118.3],
+      "heading": -1.571,
+      "l": 2.3,
+      "h": 3
+    },
+    {
+      "t": "BUS",
+      "p": [-708.8, 132.7],
+      "heading": 1.571,
+      "l": 2.2,
+      "h": 3
+    },
+    {
+      "t": "BUS",
+      "p": [-691.7, 174.1],
+      "heading": -1.571,
+      "l": 2.3,
+      "h": 3
+    },
+    {
+      "t": "BUS",
+      "p": [-702, -24.6],
+      "heading": -1.571,
+      "l": 2.2,
+      "h": 3
+    }
   ],
   "cars": [
     [-864.6, 93.5, -0.14, 1.84, 1],
@@ -1202,10 +1511,22 @@
     }
   ],
   "missing": [
-    { "p": [-872.24, 71.96], "note": "rien à cet endroit sur la photo du 15/04/2025 : pavés" },
-    { "p": [-879.85, 65.89], "note": "tronc replacé d'après la photo du 15/04/2025" },
-    { "p": [-856.71, 96.82], "note": "absent des photos du 15/04/2025 (haie basse à cet endroit)" },
-    { "p": [-831.5, 148.5], "note": "buisson du LiDAR absent des photos du 15/04/2025 (pied du mât rayé)" }
+    {
+      "p": [-872.24, 71.96],
+      "note": "rien à cet endroit sur la photo du 15/04/2025 : pavés"
+    },
+    {
+      "p": [-879.85, 65.89],
+      "note": "tronc replacé d'après la photo du 15/04/2025"
+    },
+    {
+      "p": [-856.71, 96.82],
+      "note": "absent des photos du 15/04/2025 (haie basse à cet endroit)"
+    },
+    {
+      "p": [-831.5, 148.5],
+      "note": "buisson du LiDAR absent des photos du 15/04/2025 (pied du mât rayé)"
+    }
   ],
   "aplats": [
     {
@@ -1318,9 +1639,21 @@
         [-820.94, 180.94]
       ]
     },
-    { "name": "grand motif blanc peint", "c": 5, "poly": [[-819.88, 178.72], [-819.47, 179.52], [-820.32, 179.95], [-820.73, 179.15]] },
-    { "name": "grand motif blanc peint", "c": 5, "poly": [[-807.08, 185.08], [-805.23, 188.69], [-811.06, 191.67], [-812.95, 188.09]] },
-    { "name": "trappe", "c": 4, "poly": [[-820.91, 181.61], [-820.94, 183.51], [-821.78, 183.5], [-821.75, 181.6]] },
+    {
+      "name": "grand motif blanc peint",
+      "c": 5,
+      "poly": [[-819.88, 178.72], [-819.47, 179.52], [-820.32, 179.95], [-820.73, 179.15]]
+    },
+    {
+      "name": "grand motif blanc peint",
+      "c": 5,
+      "poly": [[-807.08, 185.08], [-805.23, 188.69], [-811.06, 191.67], [-812.95, 188.09]]
+    },
+    {
+      "name": "trappe",
+      "c": 4,
+      "poly": [[-820.91, 181.61], [-820.94, 183.51], [-821.78, 183.5], [-821.75, 181.6]]
+    },
     {
       "name": "rigole de pierre claire au milieu de la voie, photo aérienne de l'IGN à 5 cm par pixel ; pierre blanche vue sur la photo du 16/12/2014",
       "c": 6,
@@ -1341,37 +1674,101 @@
       "c": 7,
       "poly": [[-796.18, 111.43], [-794.95, 110.25], [-793.35, 111.9], [-794.58, 113.09]]
     },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-796.1, 111.4], [-795.7, 111.02], [-795.56, 111.57]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-795.38, 110.71], [-794.98, 110.32], [-794.84, 110.87]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-794.55, 113.02], [-794.15, 112.63], [-794.69, 112.46]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-793.83, 112.32], [-793.43, 111.93], [-793.97, 111.77]] },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-796.1, 111.4], [-795.7, 111.02], [-795.56, 111.57]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-795.38, 110.71], [-794.98, 110.32], [-794.84, 110.87]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-794.55, 113.02], [-794.15, 112.63], [-794.69, 112.46]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-793.83, 112.32], [-793.43, 111.93], [-793.97, 111.77]]
+    },
     {
       "name": "coussin berlinois, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 7,
       "poly": [[-797.69, 112.89], [-796.46, 111.71], [-794.87, 113.36], [-796.09, 114.54]]
     },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-797.61, 112.86], [-797.21, 112.47], [-797.07, 113.03]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-796.9, 112.17], [-796.49, 111.78], [-796.35, 112.33]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-796.06, 114.47], [-795.66, 114.09], [-796.2, 113.92]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-795.34, 113.78], [-794.94, 113.39], [-795.49, 113.23]] },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-797.61, 112.86], [-797.21, 112.47], [-797.07, 113.03]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-796.9, 112.17], [-796.49, 111.78], [-796.35, 112.33]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-796.06, 114.47], [-795.66, 114.09], [-796.2, 113.92]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-795.34, 113.78], [-794.94, 113.39], [-795.49, 113.23]]
+    },
     {
       "name": "coussin berlinois, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 7,
       "poly": [[-757.83, 151.14], [-756.61, 149.96], [-755.01, 151.61], [-756.23, 152.79]]
     },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-757.76, 151.11], [-757.35, 150.72], [-757.21, 151.27]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-757.04, 150.42], [-756.63, 150.03], [-756.49, 150.58]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-756.2, 152.72], [-755.8, 152.33], [-756.35, 152.17]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-755.48, 152.03], [-755.08, 151.64], [-755.63, 151.47]] },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-757.76, 151.11], [-757.35, 150.72], [-757.21, 151.27]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-757.04, 150.42], [-756.63, 150.03], [-756.49, 150.58]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-756.2, 152.72], [-755.8, 152.33], [-756.35, 152.17]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-755.48, 152.03], [-755.08, 151.64], [-755.63, 151.47]]
+    },
     {
       "name": "coussin berlinois, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 7,
       "poly": [[-759.34, 152.6], [-758.12, 151.41], [-756.52, 153.07], [-757.74, 154.25]]
     },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-759.27, 152.57], [-758.86, 152.18], [-758.72, 152.73]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-758.55, 151.87], [-758.15, 151.48], [-758.0, 152.04]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-757.71, 154.18], [-757.31, 153.79], [-757.86, 153.63]] },
-    { "name": "dent blanche du coussin", "c": 0, "poly": [[-756.99, 153.49], [-756.59, 153.1], [-757.14, 152.93]] },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-759.27, 152.57], [-758.86, 152.18], [-758.72, 152.73]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-758.55, 151.87], [-758.15, 151.48], [-758.0, 152.04]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-757.71, 154.18], [-757.31, 153.79], [-757.86, 153.63]]
+    },
+    {
+      "name": "dent blanche du coussin",
+      "c": 0,
+      "poly": [[-756.99, 153.49], [-756.59, 153.1], [-757.14, 152.93]]
+    },
     {
       "name": "bande d'éveil sombre avant les rails, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 8,
@@ -1385,11 +1782,39 @@
   ],
   "moorings": [[-820.54, 189.39], [-804.96, 219.83], [-766.69, 294.61]],
   "people": [
-    { "x": -871.75, "z": 95.75, "heading": 2.71, "a": "seated", "seat": 0.32 },
-    { "x": -872.3, "z": 94.55, "heading": 2.62, "a": "seatedPhone", "seat": 0.32 },
-    { "x": -881.5, "z": 67.15, "heading": -0.55, "a": "seated", "seat": 1.25 },
-    { "x": -880.55, "z": 66.55, "heading": 2.7, "a": "parle" },
-    { "x": -880.55, "z": 67.75, "heading": -2.0, "a": "poches" }
+    {
+      "x": -871.75,
+      "z": 95.75,
+      "heading": 2.71,
+      "a": "seated",
+      "seat": 0.32
+    },
+    {
+      "x": -872.3,
+      "z": 94.55,
+      "heading": 2.62,
+      "a": "seatedPhone",
+      "seat": 0.32
+    },
+    {
+      "x": -881.5,
+      "z": 67.15,
+      "heading": -0.55,
+      "a": "seated",
+      "seat": 1.25
+    },
+    {
+      "x": -880.55,
+      "z": 66.55,
+      "heading": 2.7,
+      "a": "parle"
+    },
+    {
+      "x": -880.55,
+      "z": 67.75,
+      "heading": -2.0,
+      "a": "poches"
+    }
   ],
   "chimneys": [
     {
@@ -1428,7 +1853,14 @@
     }
   ],
   "trees": [
-    { "p": [-880.3, 64.6], "h": 9.3, "r": 3.4, "base": 2.7, "species": 0, "note": "larges feuilles vert moyen, tronc droit, photo du 15/04/2025" },
+    {
+      "p": [-880.3, 64.6],
+      "h": 9.3,
+      "r": 3.4,
+      "base": 2.7,
+      "species": 0,
+      "note": "larges feuilles vert moyen, tronc droit, photo du 15/04/2025"
+    },
     {
       "p": [-823.4, 165.9],
       "h": 6.9,
@@ -1439,11 +1871,30 @@
     }
   ],
   "speciesList": [
-    { "p": [-868.28, 73.36], "species": 5, "note": "jeune feuillage clair, branches dressées, photo du 15/04/2025" },
-    { "p": [-836.06, 139.44], "species": 1, "note": "platane, tronc à plaques, photo du 15/04/2025" },
-    { "p": [-832.91, 145.02], "species": 1, "note": "plane" },
-    { "p": [-809.88, 191.76], "species": 0, "note": "petites feuilles ovales, photo du 15/04/2025" },
-    { "p": [-805.27, 203.58], "species": 0 }
+    {
+      "p": [-868.28, 73.36],
+      "species": 5,
+      "note": "jeune feuillage clair, branches dressées, photo du 15/04/2025"
+    },
+    {
+      "p": [-836.06, 139.44],
+      "species": 1,
+      "note": "platane, tronc à plaques, photo du 15/04/2025"
+    },
+    {
+      "p": [-832.91, 145.02],
+      "species": 1,
+      "note": "plane"
+    },
+    {
+      "p": [-809.88, 191.76],
+      "species": 0,
+      "note": "petites feuilles ovales, photo du 15/04/2025"
+    },
+    {
+      "p": [-805.27, 203.58],
+      "species": 0
+    }
   ],
   "fountains": [
     {
@@ -1455,8 +1906,15 @@
     }
   ],
   "markers": [
-    { "p": [-825.1, 165.4], "note": "borne grise à chapeau clair, photo du 15/04/2025" },
-    { "p": [-881.9, 68.0], "yellow": true, "note": "balise jaune de canalisation au pied du mur, photo du 15/04/2025" }
+    {
+      "p": [-825.1, 165.4],
+      "note": "borne grise à chapeau clair, photo du 15/04/2025"
+    },
+    {
+      "p": [-881.9, 68.0],
+      "yellow": true,
+      "note": "balise jaune de canalisation au pied du mur, photo du 15/04/2025"
+    }
   ],
   "nivelle": [
     {
@@ -1465,7 +1923,11 @@
       "z": 33.2
     }
   ],
-  "cobbleBond": { "west": -858.6, "south": -100.6, "scale": 1.55 },
+  "cobbleBond": {
+    "west": -858.6,
+    "south": -100.6,
+    "scale": 1.55
+  },
   "tram": {
     "destSigns": ["T8  VILLETANEUSE", "T8  PORTE DE PARIS"],
     "masts": [[-823.82, 68.27], [-809.92, 82.51], [-789.27, 102.46], [-765.49, 126.36], [-731.45, 161.6], [-702.46, 202.42]]
@@ -1478,10 +1940,30 @@
       "ink": "#ffb48c",
       "note": "supérette d'une chaîne connue, enseigne orange : supposé, aucune photo libre de la devanture"
     },
-    { "at": [-801, 77], "name": "LE GRILL DU BOULEVARD", "board": "#a33a14", "note": "restauration rapide ; nom inventé" },
-    { "at": [-814, 64], "name": "SAVEURS LOINTAINES", "board": "#2f7a35", "note": "épicerie africaine ; nom inventé, couleurs supposées" },
-    { "at": [-681, 127], "name": "L'ÉPI DU BOULEVARD", "board": "#7a3b1c", "note": "boulangerie d'angle ; nom inventé" },
-    { "at": [-816, 352], "name": "LA TABLE DES QUAIS", "board": "#1f4f63", "note": "restaurant au bord du canal ; nom inventé" },
+    {
+      "at": [-801, 77],
+      "name": "LE GRILL DU BOULEVARD",
+      "board": "#a33a14",
+      "note": "restauration rapide ; nom inventé"
+    },
+    {
+      "at": [-814, 64],
+      "name": "SAVEURS LOINTAINES",
+      "board": "#2f7a35",
+      "note": "épicerie africaine ; nom inventé, couleurs supposées"
+    },
+    {
+      "at": [-681, 127],
+      "name": "L'ÉPI DU BOULEVARD",
+      "board": "#7a3b1c",
+      "note": "boulangerie d'angle ; nom inventé"
+    },
+    {
+      "at": [-816, 352],
+      "name": "LA TABLE DES QUAIS",
+      "board": "#1f4f63",
+      "note": "restaurant au bord du canal ; nom inventé"
+    },
     {
       "at": [-689, 9],
       "name": "BANQUE DU CANAL",
@@ -1489,7 +1971,12 @@
       "ink": "#ff5a52",
       "note": "agence bancaire, enseigne noire et rouge : supposé"
     },
-    { "at": [-718, 128], "name": "LE CAGEOT", "board": "#2c7a3f", "note": "primeur ; nom inventé" },
+    {
+      "at": [-718, 128],
+      "name": "LE CAGEOT",
+      "board": "#2c7a3f",
+      "note": "primeur ; nom inventé"
+    },
     {
       "at": [-686, 102],
       "name": "AUTO GUESDE",
@@ -1505,8 +1992,18 @@
       "h": 0.55,
       "pts": [[-835.17, 68.39], [-802.1, 102.63]]
     },
-    { "name": "suite du grillage", "type": "pales", "h": 0.55, "pts": [[-799.33, 105.51], [-733.05, 174.13]] },
-    { "name": "suite du grillage", "type": "pales", "h": 0.55, "pts": [[-729.99, 177.29], [-706.65, 201.46]] },
+    {
+      "name": "suite du grillage",
+      "type": "pales",
+      "h": 0.55,
+      "pts": [[-799.33, 105.51], [-733.05, 174.13]]
+    },
+    {
+      "name": "suite du grillage",
+      "type": "pales",
+      "h": 0.55,
+      "pts": [[-729.99, 177.29], [-706.65, 201.46]]
+    },
     {
       "name": "enclos des poubelles jaunes : tracé d'après la photo aérienne de l'IGN à 5 cm par pixel, lattes de bois supposées",
       "type": "pales",
@@ -1516,10 +2013,28 @@
   ],
   "open": [[-758.4, 158.0, -752.8, 163.5], [-752.8, 163.5, -750.4, 165.7], [-748.4, 168.9, -746.9, 170.2]],
   "streetLamps": [
-    { "p": [-781, 123.3], "heading": 2.374, "h": 5 },
-    { "p": [-747.1, 157.6], "heading": 2.374, "h": 5 },
-    { "p": [-720.1, 187], "heading": 2.374, "h": 5 },
-    { "p": [-809, 102.5], "heading": -0.768, "h": 5 }
+    {
+      "p": [-781, 123.3],
+      "heading": 2.374,
+      "h": 5
+    },
+    {
+      "p": [-747.1, 157.6],
+      "heading": 2.374,
+      "h": 5
+    },
+    {
+      "p": [-720.1, 187],
+      "heading": 2.374,
+      "h": 5
+    },
+    {
+      "p": [-809, 102.5],
+      "heading": -0.768,
+      "h": 5
+    }
   ],
-  "widths": { "Villa Danré": 3.3 }
+  "widths": {
+    "Villa Danré": 3.3
+  }
 }

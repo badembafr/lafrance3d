@@ -1,15 +1,36 @@
 import type { CarSound, MotorState } from "./electric-motor.ts";
 
-export type Layout = "inline6" | "v8";
+export type Layout = "inline6" | "v8" | "outboard" | "diesel";
 /** When each cylinder fires within two turns of the crankshaft, and the exhaust pipe it blows into. */
 const FIRING: Record<Layout, { at: number; pipe: 0 | 1 }[]> = {
   // Evenly spaced: a clean howl.
   inline6: [0, 1, 2, 3, 4, 5].map((k) => ({ at: k / 6, pipe: k % 2 ? 1 : 0 })),
   // Evenly spaced too, but each pipe gets its pulses by pairs: the rumble of a V8.
   v8: [0, 1, 0, 0, 1, 0, 1, 1].map((pipe, k) => ({ at: k / 8, pipe: pipe as 0 | 1 })),
+  // Three small cylinders that breathe out under the water.
+  outboard: [0, 1, 2].map((k) => ({ at: k / 3, pipe: 0 })),
+  // Six big slow ones: each of them is heard.
+  diesel: [0, 1, 2, 3, 4, 5].map((k) => ({ at: k / 6 + (k % 2 ? 0.012 : 0), pipe: k % 2 ? 1 : 0 })),
 };
-/** Character of each engine: length of both pipes in meters, resonances of the exhaust [Hz, width, strength], rasp, loudness of the bottom end. */
-const VOICE: Record<Layout, { pipes: [number, number]; tones: [number, number, number][]; rasp: number; body: number; redline: number }> = {
+interface Voice {
+  /** Length of both pipes in meters, and resonances of the exhaust [Hz, width, strength]. */
+  pipes: [number, number];
+  tones: [number, number, number][];
+  /** Hiss of the gas, and loudness of the bottom end. */
+  rasp: number;
+  body: number;
+  idle: number;
+  redline: number;
+  /** Engine speeds at which the engine is "recorded"; between two of them, both recordings are mixed. */
+  takes: number[];
+  /** Cycles in one recording: fewer for a slow engine, so that it stays short. */
+  cycles: number;
+  /** Whistle, sigh and cracks of a sports car. */
+  sporty: boolean;
+}
+const SPORTY = { idle: 780, takes: [800, 1500, 2500, 3700, 5100, 6600], cycles: 24, sporty: true };
+/** Character of each engine. */
+const VOICE: Record<Layout, Voice> = {
   inline6: {
     pipes: [1.55, 1.6],
     tones: [
@@ -21,6 +42,7 @@ const VOICE: Record<Layout, { pipes: [number, number]; tones: [number, number, n
     rasp: 0.62,
     body: 0.8,
     redline: 7200,
+    ...SPORTY,
   },
   v8: {
     pipes: [2.3, 2.62],
@@ -33,18 +55,46 @@ const VOICE: Record<Layout, { pipes: [number, number]; tones: [number, number, n
     rasp: 0.5,
     body: 1.15,
     redline: 6800,
+    ...SPORTY,
+  },
+  outboard: {
+    pipes: [0.9, 0.9],
+    tones: [
+      [130, 60, 0.9],
+      [340, 150, 0.8],
+      [880, 320, 0.4],
+    ],
+    rasp: 0.3,
+    body: 0.9,
+    idle: 900,
+    redline: 5400,
+    takes: [900, 1700, 2800, 4000, 5300],
+    cycles: 20,
+    sporty: false,
+  },
+  diesel: {
+    pipes: [3.4, 3.7],
+    tones: [
+      [58, 32, 1],
+      [135, 60, 0.9],
+      [410, 170, 0.55],
+      [1500, 600, 0.3],
+    ],
+    rasp: 0.42,
+    body: 1.4,
+    idle: 390,
+    redline: 1300,
+    takes: [390, 620, 900, 1250],
+    cycles: 9,
+    sporty: false,
   },
 };
-const IDLE = 780;
-/** Engine speeds at which the engine is "recorded"; between two of them, both recordings are mixed. */
-const TAKES = [800, 1500, 2500, 3700, 5100, 6600];
-const TURNS = 24;
 
 /** Computes one steady recording: explosions, echoes in the pipes, resonances. It loops without a click. */
 export function record(rate: number, layout: Layout, rpm: number, load: number): Float32Array<ArrayBuffer> {
-  const { pipes, tones, rasp, body } = VOICE[layout];
+  const { pipes, tones, rasp, body, cycles } = VOICE[layout];
   const cycle = 120 / rpm;
-  const n = Math.round(rate * cycle * TURNS);
+  const n = Math.round(rate * cycle * cycles);
   const blow = [new Float32Array(n), new Float32Array(n)];
   let seed = rpm * 7 + (load ? 1 : 0);
   const random = () => {
@@ -53,9 +103,9 @@ export function record(rate: number, layout: Layout, rpm: number, load: number):
   };
   // Each explosion is a short pressure wave, never twice the same, with the hiss of the gas inside it.
   const short = 0.00042 + 0.95 / rpm;
-  for (let c = 0; c < TURNS; c++)
+  for (let c = 0; c < cycles; c++)
     for (const { at, pipe } of FIRING[layout]) {
-      const start = Math.floor(((c + at + (random() - 0.5) * 0.006) / TURNS) * n);
+      const start = Math.floor(((c + at + (random() - 0.5) * 0.006) / cycles) * n);
       const force = (load ? 1 : 0.42) * (0.86 + random() * 0.28);
       const width = short * (load ? 1 : 1.5);
       const long = Math.floor(rate * width * 7);
@@ -105,14 +155,14 @@ export function record(rate: number, layout: Layout, rpm: number, load: number):
   return out;
 }
 
-/** Turbocharged engine: recordings mixed by engine speed and by throttle, the whistle and the sigh of the turbos, cracks when the throttle closes. */
+/** Engine of a car or of a boat: recordings mixed by engine speed and by throttle; in a sports car, the whistle and the sigh of the turbos, cracks when the throttle closes. */
 export class CombustionEngine implements CarSound {
   private readonly output: GainNode;
   private readonly takes: { source: AudioBufferSourceNode; gain: GainNode; rpm: number; load: boolean }[] = [];
   private readonly tone: BiquadFilterNode;
   private readonly turbo: { whistle: OscillatorNode; gain: GainNode };
   private readonly intake: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode };
-  private readonly redline: number;
+  private readonly voice: Voice;
   private boost = 0;
   private before = { throttle: 0, gear: 0 };
   private cracks = 0;
@@ -124,7 +174,7 @@ export class CombustionEngine implements CarSound {
     toward: AudioNode,
     layout: Layout,
   ) {
-    this.redline = VOICE[layout].redline;
+    this.voice = VOICE[layout];
     const volume = (gain: number) => new GainNode(audio, { gain });
     this.output = volume(0);
     this.output.connect(toward);
@@ -151,7 +201,9 @@ export class CombustionEngine implements CarSound {
 
   /** One recording at a time, so that the image never stops; the most useful ones first. */
   private async prepare(layout: Layout) {
-    for (const rpm of [...TAKES].sort((a, b) => Math.abs(a - 1500) - Math.abs(b - 1500)))
+    const { takes, sporty } = this.voice;
+    const first = sporty ? 1500 : takes[0];
+    for (const rpm of [...takes].sort((a, b) => Math.abs(a - first) - Math.abs(b - first)))
       for (const load of [true, false]) {
         await new Promise((r) => setTimeout(r, 0));
         if (this.stopped) return;
@@ -170,7 +222,8 @@ export class CombustionEngine implements CarSound {
   follow({ rpm, gear, throttle, brake }: MotorState) {
     const { audio, before } = this;
     const t = audio.currentTime;
-    const turns = IDLE + rpm * (this.redline - IDLE);
+    const { idle, redline, sporty } = this.voice;
+    const turns = idle + rpm * (redline - idle);
     const ready = [...new Set(this.takes.map((k) => k.rpm))].sort((a, b) => a - b);
     const above = ready.findIndex((r) => r >= turns);
     const high = above < 0 ? ready.length - 1 : above;
@@ -183,8 +236,10 @@ export class CombustionEngine implements CarSound {
       gain.gain.setTargetAtTime(share * (load ? pushing : Math.sqrt(1 - pushing * pushing) * 0.9), t, 0.03);
       source.playbackRate.setTargetAtTime(turns / r, t, 0.025);
     }
-    this.tone.frequency.setTargetAtTime(700 + rpm * 2600 + throttle * (1600 + rpm * 5200), t, 0.05);
-    this.output.gain.setTargetAtTime(0.42 + rpm * 0.28 + throttle * 0.3, t, 0.05);
+    // Under the water or deep in a hull, the high notes stay inside.
+    this.tone.frequency.setTargetAtTime(sporty ? 700 + rpm * 2600 + throttle * (1600 + rpm * 5200) : 420 + rpm * 1100 + throttle * 700, t, 0.05);
+    this.output.gain.setTargetAtTime(sporty ? 0.42 + rpm * 0.28 + throttle * 0.3 : 0.34 + rpm * 0.2 + throttle * 0.16, t, 0.05);
+    if (!sporty) return;
 
     // Turbos: they need a moment to spin up, and sigh when the throttle closes.
     this.boost += (throttle * Math.min(1, rpm * 2.2) - this.boost) * 0.08;

@@ -464,6 +464,7 @@ export async function loadSurroundings(
 
   // Canal: water surface at the level surveyed in the zone, and its quay walls
   {
+    const beside = (u: number, w: number) => u > z[0] - 3 && u < z[2] + 3 && w > z[1] - 3 && w < z[3] + 3;
     const p: number[] = [];
     const id: number[] = [];
     const pm: number[] = [];
@@ -482,6 +483,8 @@ export async function loadSurroundings(
       const r = area > 0 ? c : [...c].reverse();
       r.forEach(([x, zz], i) => {
         const [a, b] = r[(i + 1) % r.length];
+        // Where the canal enters the detailed district, there is no quay across it.
+        if (beside(x, zz) && beside(a, b)) return;
         const d = Math.hypot(a - x, b - zz) || 1;
         const nx = -(b - zz) / d;
         const nz = (a - x) / d;

@@ -1,4 +1,4 @@
-import { CombustionEngine } from "./combustion-engine.ts";
+import { CombustionEngine, type Layout } from "./combustion-engine.ts";
 import { type CarSound, ElectricMotor, type MotorState } from "./electric-motor.ts";
 import { type HornKind, soundHorn } from "./horn.ts";
 import { Screech } from "./screech.ts";
@@ -125,7 +125,7 @@ export class Sounds {
       }, 1200);
   }
   /** Getting into a car turns the sound on, unless the visitor muted it. Returns true if the sound is on. */
-  startMotor(kind: Exclude<Motor, "own">) {
+  startMotor(kind: Exclude<Motor, "own"> | Layout) {
     if (!this.active && !this.cut) this.toggle();
     this.stopMotor();
     if (this.c && this.white) {
@@ -165,6 +165,51 @@ export class Sounds {
     volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.09 + 0.05 * (1 - hard));
     hit.connect(filter).connect(volume).connect(this.output);
     hit.start(now, Math.random() * 3, 0.2);
+  }
+  /** A body meets the water, or a hand pulls on it: `strength` from 0 to 1. */
+  splash(strength: number) {
+    if (!this.active || !this.c || !this.white) return;
+    const { c: audio } = this;
+    const now = audio.currentTime;
+    // The slap, then the drops that fall back.
+    for (const [frequency, Q, delay, length, loud] of [
+      [420, 0.6, 0, 0.3, 0.55],
+      [1700, 0.7, 0.05, 0.75, 0.32],
+      [3400, 0.9, 0.16, 0.9, 0.14],
+    ]) {
+      const hit = new AudioBufferSourceNode(audio, { buffer: this.white });
+      const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency: frequency * (0.85 + Math.random() * 0.3), Q });
+      const volume = new GainNode(audio, { gain: 0.0001 });
+      const at = now + delay;
+      const last = length * (0.35 + 0.65 * strength);
+      volume.gain.setValueAtTime(0.0001, at);
+      volume.gain.exponentialRampToValueAtTime(Math.max(0.0002, loud * (0.12 + 0.88 * strength)), at + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, at + last);
+      hit.connect(filter).connect(volume).connect(this.output);
+      hit.start(at, Math.random() * 3, last + 0.03);
+    }
+  }
+  private falls: { gain: GainNode; source: AudioBufferSourceNode } | null = null;
+  private lastFalls = 0;
+  /** Water that rushes, `d` meters away: called as long as it flows, it dies by itself. */
+  rush(d: number, amount: number) {
+    if (!this.active || !this.c || !this.white) return;
+    const { c: audio } = this;
+    const now = audio.currentTime;
+    if (!this.falls) {
+      const source = new AudioBufferSourceNode(audio, { buffer: this.white, loop: true, loopStart: 0.05 });
+      const filter = new BiquadFilterNode(audio, { type: "lowpass", frequency: 950, Q: 0.3 });
+      const gain = new GainNode(audio, { gain: 0 });
+      source.connect(filter).connect(gain).connect(this.output);
+      source.start();
+      this.falls = { gain, source };
+    }
+    if (now - this.lastFalls < 0.08) return;
+    this.lastFalls = now;
+    const { gain } = this.falls.gain;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime((amount * 0.42) / (1 + (d / 14) ** 2), now, 0.25);
+    gain.setTargetAtTime(0, now + 0.4, 0.5);
   }
   /** Tires against a curb: `strength` from 0 to 1. */
   thud(strength: number) {

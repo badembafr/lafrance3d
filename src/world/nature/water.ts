@@ -12,7 +12,7 @@ export function waterMaterial() {
     s.uniforms.skyF = shared.skyStrength;
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWorld;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\n vWorld = position;");
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n vWorld = (modelMatrix * vec4(position, 1.)).xyz;");
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",

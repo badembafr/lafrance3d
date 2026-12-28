@@ -502,6 +502,94 @@ export class Human {
     }
     this.applied();
   }
+  /** Seated at the stern of a boat, one hand on the tiller, given in the frame of the person; the other on the knee. */
+  atTiller(seat: number, hand: THREE.Vector3, dt: number) {
+    this.t += dt;
+    this.hold("seated", seat, 3);
+    this.q[TORSO].copy(this.rot(0, 0.22, -0.06));
+    this.q[NECK].copy(this.rot(0, -this.turned * 0.4, -0.02));
+    this.q[HEAD].copy(this.rot(0, Math.sin(this.t * 0.31) * 0.12 - this.turned, -0.02 + Math.sin(this.t * 0.9) * 0.012));
+    this.follow(BACK);
+    this.follow(TORSO);
+    this.arm(0, hand, V(-0.5, -0.6, -1), V(-0.75, -0.35, -0.3), V(0, -1, 0));
+    this.arm(1, V(this.thigh * 0.74, seat + 0.2, 0.13), V(-0.4, -0.5, 1), V(1, -0.22, -0.18), V(0, -1, 0));
+    this.applied();
+  }
+  /** Standing at a ship's wheel, both hands on its rim; `turn` in radians. */
+  atWheel(center: THREE.Vector3, radius: number, turn: number, dt: number) {
+    this.t += dt;
+    this.hold("wait", 0, 5);
+    this.q[HEAD].copy(this.rot(0, Math.sin(this.t * 0.27) * 0.16, -0.02));
+    this.follow(BACK);
+    this.follow(TORSO);
+    for (const k of [0, 1] as const) {
+      const s = k ? 1 : -1;
+      // The hands follow the rim, then catch it again further back.
+      const a = clamp(turn % 0.9, -0.45, 0.45) + 0.12;
+      const at = V(center.x - 0.03, center.y + Math.sin(a * s) * radius, center.z + s * Math.cos(a) * radius);
+      this.arm(k, at, V(-0.2, -1, s * 0.6), V(0.7, 0.7, -s * 0.2), V(0.2, 0, -s));
+    }
+    this.applied();
+  }
+  /** Breaststroke, or treading water: `phase` in strokes, `goes` from 0 on the spot to 1 at full speed. Lying down is up to whoever places the person. */
+  swim(phase: number, goes: number, dt: number) {
+    this.t += dt;
+    const f = ((phase % 1) + 1) % 1;
+    const L = this.L;
+    const smooth = (a: number, b: number, x: number) => {
+      const u = clamp((x - a) / (b - a), 0, 1);
+      return u * u * (3 - 2 * u);
+    };
+    /** Arms: stretched ahead, swept aside, brought back under the chest. */
+    const sweep = smooth(0.32, 0.62, f) - smooth(0.62, 0.95, f);
+    const tuck = smooth(0.5, 0.7, f) - smooth(0.78, 1, f);
+    this.p[BASIN].set(0, L[0].y, 0);
+    this.q[BASIN].copy(this.rot(0, 0, 0.06 * goes));
+    this.q[BACK].copy(this.rot(0, 0, 0.1 * goes + 0.06 * tuck));
+    this.q[TORSO].copy(this.rot(0, 0, (0.16 + 0.14 * tuck) * goes));
+    // The face stays out of the water: the neck bends back as much as the body lies down.
+    this.q[NECK].copy(this.rot(0, -this.turned * 0.3, 0.16 + 0.44 * goes));
+    this.q[HEAD].copy(this.rot(0, -this.turned * 0.6, 0.3 + 0.82 * goes));
+    this.follow(BACK);
+    this.follow(TORSO);
+    const shoulder = L[6].y;
+    const legs = this.thigh + this.shinBone;
+    for (const k of [0, 1] as const) {
+      const s = k ? 1 : -1;
+      const lying = V(0.12 + 0.2 * sweep + 0.12 * tuck, shoulder + 0.56 - 0.52 * Math.max(sweep, tuck), s * (0.07 + 0.52 * sweep * (1 - tuck * 0.6)));
+      const upright = V(0.34, shoulder - 0.12 + 0.07 * Math.sin(this.t * 3 + k), s * (0.42 + 0.14 * Math.sin(this.t * 3 + k * 0.6)));
+      this.arm(k, upright.lerp(lying, goes), V(0.2, -0.6, s), V(0.1, 0.9 * goes + 0.05, s * (1 - goes * 0.8)), V(0.9, -0.2, 0));
+      const flutter = Math.sin(this.t * 4.2 + k * Math.PI) * 0.1;
+      const kick = V(-0.02 - 0.18 * tuck, L[13].y - legs * (0.97 - 0.34 * tuck), s * (0.08 + 0.2 * tuck));
+      const tread = V(0.1 + flutter, L[13].y - legs * (0.88 + flutter * 0.5), s * 0.14);
+      this.leg(k, tread.lerp(kick, goes), V(1, 0.1, s * 0.5), -s * 0.2, -0.7 * goes);
+    }
+    this.applied();
+  }
+  /** On a ladder: hands and feet go up by turns. `phase` in rungs. */
+  climb(phase: number) {
+    const L = this.L;
+    const f = ((phase % 2) + 2) % 2;
+    this.p[BASIN].set(-0.02, L[0].y - 0.05, 0.02 * Math.sin(phase * Math.PI));
+    this.q[BASIN].copy(this.rot(0.05 * Math.sin(phase * Math.PI), 0, 0));
+    this.q[BACK].copy(this.rot(0, 0, 0.03));
+    this.q[TORSO].copy(this.rot(-0.05 * Math.sin(phase * Math.PI), 0, 0.03));
+    this.q[NECK].copy(this.rot(0, 0, 0.16));
+    this.q[HEAD].copy(this.rot(0, 0, 0.28));
+    this.follow(BACK);
+    this.follow(TORSO);
+    /** One limb holds while the body rises, then reaches the next rung. */
+    const rung = (late: number) => {
+      const u = (f + late) % 2;
+      return u < 1 ? 0.3 * (1 - u) : 0.3 * (u - 1);
+    };
+    for (const k of [0, 1] as const) {
+      const s = k ? 1 : -1;
+      this.arm(k, V(0.32, L[6].y + 0.02 + rung(k), s * 0.17), V(-0.3, -1, s * 0.6), V(0.25, 0.95, 0), V(1, 0, 0));
+      this.leg(k, V(0.2, 0.02 + rung(1 - k), s * 0.11), V(1, 0.2, s * 0.35), -s * 0.1, 0);
+    }
+    this.applied();
+  }
   /** Freezes the mesh in its current pose, without a skeleton. */
   baked(far: boolean) {
     const geometry = far ? this.geo.far : this.geo.near;

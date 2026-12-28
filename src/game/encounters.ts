@@ -2,7 +2,6 @@ import type { V2 } from "../shared/coordinates.ts";
 import { d2 } from "../shared/geometry.ts";
 import type { Crowd, Someone } from "../world/life/crowd.ts";
 import type { Tram, Tramset } from "../world/life/tram.ts";
-import type { Boat } from "./boat.ts";
 import type { Mobile } from "./state.ts";
 
 /** Something the player can do right here, on foot. */
@@ -22,34 +21,25 @@ const TALK = { start: 2.6, end: 4.8 };
 const DOOR = 3.4;
 const FLOOR = 0.34;
 
-/** What the player does with others on foot: talk to people, get on the tram and off it, take the boat. Missions will start from here. */
+/** What the player does with others on foot: talk to people, get on the tram and off it. Missions will start from here. */
 export class Encounters {
   private talk: { with: Someone; lines: string[]; said: number } | null = null;
   private ride: { tramset: Tramset; car: number } | null = null;
-  /** The player holds the tiller. */
-  sailing = false;
   private count = 0;
 
   constructor(
     private readonly crowd: Crowd,
     private readonly tram: Tram,
-    private readonly boat: Boat | null,
-    /** Closest point of the bank, if there is one. */
-    private readonly bank: () => V2 | null,
     private readonly screen: Screen,
     private readonly conversation: (seed: number) => string[],
   ) {}
 
   get aboard() {
-    return this.ride !== null || this.sailing;
+    return this.ride !== null;
   }
 
-  /** The most useful thing to do from where the player stands. */
-  offer(p: Mobile, leave: (at: V2) => void): Offer | null {
-    if (this.sailing) {
-      const bank = this.boat!.speed < 1.6 ? this.bank() : null;
-      return bank && { text: "Accoster", act: () => this.land(bank, leave) };
-    }
+  /** The most useful thing to do from where the player stands. `nearby`: something else to take right here. */
+  offer(p: Mobile, leave: (at: V2) => void, nearby: () => Offer | null): Offer | null {
     if (this.ride) {
       const { tramset, car } = this.ride;
       if (tramset.waiting <= 0 || !tramset.modules[car].visible) return null;
@@ -58,7 +48,8 @@ export class Encounters {
     if (this.talk) return { text: this.talk.said < this.talk.lines.length ? "Écouter la suite" : "Au revoir", act: () => this.say() };
     const door = this.door([p.x, p.z]);
     if (door) return { text: "Monter dans le tram", act: () => this.getOn(door) };
-    if (this.boat?.inReach([p.x, p.z])) return { text: "Prendre le bateau", act: () => this.sail() };
+    const boat = nearby();
+    if (boat) return boat;
     const someone = this.crowd.within([p.x, p.z], TALK.start);
     return someone && { text: "Parler", act: () => this.greet(someone) };
   }
@@ -66,10 +57,6 @@ export class Encounters {
   /** Keeps the passenger in the tram, and ends a conversation when the player walks away. */
   advance(p: Mobile) {
     if (this.talk && d2([p.x, p.z], this.talk.with.at()) > TALK.end) this.hush();
-    if (this.sailing) {
-      const { x, y, z } = this.boat!.deck;
-      Object.assign(p, { x, y, z, heading: this.boat!.heading, v: 0, h: 0, vh: 0 });
-    }
     if (!this.ride) return;
     const { position, rotation } = this.ride.tramset.modules[this.ride.car];
     Object.assign(p, { x: position.x, y: position.y + FLOOR, z: position.z, heading: -rotation.y, v: 0, h: 0, vh: 0 });
@@ -79,18 +66,6 @@ export class Encounters {
   stop() {
     this.hush();
     this.ride = null;
-    this.sailing = false;
-  }
-
-  private sail() {
-    this.hush();
-    this.sailing = true;
-    this.screen.announce("À toi la barre");
-  }
-
-  private land(at: V2, leave: (at: V2) => void) {
-    this.sailing = false;
-    leave(at);
   }
 
   private greet(someone: Someone) {

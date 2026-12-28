@@ -283,6 +283,11 @@ export class Dashboard {
     this.street.textContent = street;
   }
 
+  /** At the helm of a boat, the speed shows on foot too. */
+  sailing(yes: boolean) {
+    if (this.scene.dataset.mode === "foot") this.gauge.element.hidden = !yes;
+  }
+
   /** Context button, with the key that does the same thing, or nothing. */
   spot(text: string | null, key: string) {
     this.contextButton.hidden = !text;

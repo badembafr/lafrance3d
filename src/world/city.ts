@@ -11,7 +11,8 @@ import { type Chimney, roofEdges } from "./buildings/roof-edges.ts";
 import { bayMaterial, dirtMaterial, grilleMaterial, roofMaterial, SLATE, wallMaterial } from "./buildings/walls.ts";
 import type { Attitude } from "./life/human.ts";
 import { WALL } from "./material-maps.ts";
-import { waterMaterial } from "./nature/water.ts";
+import type { LockSurvey } from "./nature/lock.ts";
+import { Waterway } from "./nature/waterway.ts";
 import type { FenceSurvey } from "./street/fences.ts";
 import type { LampSurvey } from "./street/furniture.ts";
 import { buildGround } from "./street/ground.ts";
@@ -31,6 +32,8 @@ interface Data {
   terrain: { l: number; h: number; cm: number[] };
   lighting?: LightingInfo;
   water: number[];
+  /** Water of each lock chamber, whose level moves. */
+  chambers?: number[][];
   roofs: number[];
   setbacks: number[];
   batches: [number, number][];
@@ -40,7 +43,7 @@ interface Data {
   /** LiDAR surveys: parked cars [x, z, heading, height], walls and fences [ax, az, bx, bz, height]. */
   cars?: number[][];
   lowWalls?: number[][];
-  /** Basin edges [ax, az, bx, bz, water, trim], retaining walls, hand-surveyed structures, roads that became paths. */
+  /** Basin edges [ax, az, bx, bz, water, trim, lowest water if it moves], retaining walls, hand-surveyed structures, roads that became paths. */
   quays?: number[][];
   supports?: Support[];
   structures?: Structures &
@@ -95,6 +98,12 @@ export interface City {
   fences: FenceSurvey[];
   masts: V2[];
   streetLamps: LampSurvey[];
+  waterway: Waterway;
+  /** What carries walkers over the water, added by whoever builds it: a height, or not a number elsewhere. */
+  decks: ((x: number, z: number) => number)[];
+  lock: LockSurvey | null;
+  /** Barge waiting in the lock, from its stern to its bow. */
+  barge: Structures["barge"] | null;
   grassed: Stroke[] /** Tram lines and destinations, surveyed by hand. */;
   destSigns: string[];
   /** Real shops surveyed by hand, under an invented name. */
@@ -248,8 +257,11 @@ export async function loadCity(
   const group = new THREE.Group();
   grounds.group.name = "ground";
   group.add(grounds.group);
-  const mWater = waterMaterial();
-  group.add(meshData(geo(meters(v.water)), mWater, false, "water"), meshData(gRoofs, roofMaterial(photo), true, "roofs"));
+  const waterway = new Waterway(
+    meters(v.water),
+    (v.chambers ?? []).map((c) => meters(c)),
+  );
+  group.add(waterway.group, meshData(gRoofs, roofMaterial(photo), true, "roofs"));
   if (overhang.parts)
     group.add(
       meshData(overhang.parts, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }), true, "roofEdges"),
@@ -319,15 +331,19 @@ export async function loadCity(
   );
   const opening = O ? buildStructures(O, v.supports ?? [], grounds.ground) : null;
   const deck = opening?.deck;
+  /** What carries walkers over the water; each one says its height, or not a number elsewhere. */
+  const decks: ((x: number, z: number) => number)[] = [];
   const localFrame = { y: 99, threshold: (O?.footbridge?.level ?? 0) - 2 };
   const raised = steps(opening?.steps ?? []);
   const low = (x: number, y: number) => grounds.ground(x, y) + raised(x, y);
-  const groundHeight = deck
-    ? (x: number, y: number) => {
-        const t = deck(x, y);
-        return Number.isNaN(t) || localFrame.y < localFrame.threshold ? low(x, y) : t;
-      }
-    : low;
+  const groundHeight = (x: number, y: number) => {
+    for (const d of decks) {
+      const t = d(x, y);
+      if (!Number.isNaN(t)) return t;
+    }
+    const t = deck ? deck(x, y) : Number.NaN;
+    return Number.isNaN(t) || localFrame.y < localFrame.threshold ? low(x, y) : t;
+  };
   for (const l of buildLowWalls(lowWalls, groundHeight)) {
     if (l.walls.nb) group.add(meshData(l.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "lowWalls"));
     if (l.grilles.nb) group.add(meshData(l.grilles.geo([["what", 4]], [["tint", 4]]), mGrille, true, "lowWalls"));
@@ -352,7 +368,7 @@ export async function loadCity(
         return pts.slice(1).map((b, i) => (s ? [...pts[i], ...b, lvl0, 0] : [...b, ...pts[i], lvl0, 0]));
       }),
     );
-  for (const [ax, az, bx, bz, level, trim] of edges) {
+  for (const [ax, az, bx, bz, level, trim, lowest = level] of edges) {
     const L0 = Math.hypot(bx - ax, bz - az);
     const m = Math.max(1, Math.ceil(L0 / 1.5));
     if (L0 < 0.05) continue;
@@ -360,7 +376,7 @@ export async function loadCity(
     const uz = (bz - az) / L0;
     const nx = uz;
     const nz = -ux;
-    const bottom = Math.abs(level - aval) < 0.01;
+    const bottom = lowest === level && Math.abs(level - aval) < 0.01;
     const roofEdge = bottom && !trim && nx < 0; // toward the land; left bank of the lower reach: rubble wall with low arches
     const stone =
       trim && nx < 0
@@ -383,8 +399,8 @@ export async function loadCity(
       const q4 = (p: number[][], N: number[], g: number[][], o: number[]) => quay.quad([p[1], p[0], p[3], p[2]], N, [g[1], g[0], g[3], g[2]], o);
       q4(
         [
-          [B[0], level - 1, B[1]],
-          [A[0], level - 1, A[1]],
+          [B[0], lowest - 1, B[1]],
+          [A[0], lowest - 1, A[1]],
           [A[0], y1 - 0.22, A[1]],
           [B[0], y2 - 0.22, B[1]],
         ],
@@ -392,8 +408,8 @@ export async function loadCity(
         [
           [l1, 0.6],
           [l0, 0.6],
-          [l0, y1 - level + 1.4],
-          [l1, y2 - level + 1.4],
+          [l0, y1 - lowest + 1.4],
+          [l1, y2 - lowest + 1.4],
         ],
         stone,
       );
@@ -510,6 +526,10 @@ export async function loadCity(
     fences: v.structures?.fences ?? [],
     masts: v.structures?.tram?.masts ?? [],
     streetLamps: v.structures?.streetLamps ?? [],
+    waterway,
+    decks,
+    lock: O?.lock ?? null,
+    barge: O?.barge ?? null,
     people: v.structures?.people ?? [],
     group,
     ground: groundHeight,

@@ -7,11 +7,12 @@ import { Heap } from "./buildings/buildings.ts";
 import { box, cylinder, drawing, type Pose, parts, repeat } from "./helpers3d.ts";
 import { materialMaps, WALL } from "./material-maps.ts";
 import { hedgeMaterial } from "./nature/hedges.ts";
+import type { LockSurvey } from "./nature/lock.ts";
 import type { Door } from "./street/gates.ts";
 import { erect, type Signal } from "./street/signs.ts";
 import type { ShopSurvey } from "./street/trades.ts";
 
-/** Hand-surveyed structures (zones/<zone>/structures.json): lock, barge, cable-stayed footbridge, walls, trimmed hedges, railings, posts. */
+/** Hand-surveyed structures (zones/<zone>/structures.json): lock walls, cable-stayed footbridge, walls, trimmed hedges, railings, posts. */
 export interface Support {
   p: number[][];
   side: number;
@@ -26,13 +27,8 @@ interface Line2 {
   pts: V2[];
 }
 export interface Structures {
-  lock?: {
-    trim: number;
-    aval: number;
-    upstream: number;
+  lock?: LockSurvey & {
     pier: V2[];
-    largeLock: { aval: V2[]; upstream: V2[]; level: number };
-    smallLock: { upstream: V2[] };
     cabin: { p: V2; heading: number };
     hatches: V2[] /** Mooring bollards, spread between two points of the quay. */;
     markers?: { de: V2; a: V2; num: number };
@@ -513,7 +509,6 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   }
 
   if (structures.lock) lock(structures.lock);
-  if (structures.barge) barge(structures.barge);
   if (structures.footbridge) footbridge(structures.footbridge);
 
   // Low walls, fences, hedges
@@ -917,7 +912,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
     face(T, P, N, uv, [f * 255, Math.min(255, H * 60), 40 + ((u0 * 37) % 200), 255]);
   }
 
-  /** Central lock wall, mitre gates, control room, railings, masts and gantry of the upper basin. */
+  /** Central lock wall, control room, railings, masts and gantry of the upper basin. */
   function lock(e: NonNullable<Structures["lock"]>) {
     const y = e.trim;
     const shape = e.pier.map((p) => new THREE.Vector2(p[0], p[1]));
@@ -996,41 +991,6 @@ export function buildStructures(structures: Structures, supports: Support[], raw
         const z = A[1] + (B[1] - A[1]) * k;
         metal.push([cylinder(0.12, 0.1, 0.34, x, y, z, 12), 0x2f3331], [cylinder(0.17, 0.17, 0.07, x, y + 0.32, z, 12), 0x2f3331]);
       }
-    // Gates: two leaves pointing upstream (south), edged with steel, with a service walkway
-    const door = (g: V2[], bottom: number, isOpen = false) => {
-      const [a, b] = g;
-      const dx = b[0] - a[0];
-      const dz = b[1] - a[1];
-      const L = Math.hypot(dx, dz);
-      const n = [dz / L, -dx / L];
-      const s = n[1] > 0 ? 1 : -1;
-      const m: V2 = [(a[0] + b[0]) / 2 + n[0] * s * L * 0.16, (a[1] + b[1]) / 2 + n[1] * s * L * 0.16];
-      void isOpen;
-      for (const [p, q] of [
-        [a, m],
-        [b, m],
-      ]) {
-        const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        const heading = Math.atan2(q[1] - p[1], q[0] - p[0]);
-        const H = y + 0.12 - bottom;
-        const v: Part[] = [
-          [box(l, H, 0.16, l / 2, H / 2, 0), 0x5d4a3d],
-          [box(0.3, H + 0.05, 0.42, 0.12, H / 2, 0), 0x3f3a35],
-          [box(0.26, H + 0.05, 0.38, l - 0.1, H / 2, 0), 0x3f3a35],
-        ];
-        for (let k = 0; k <= 5; k++) v.push([box(l, 0.16, 0.36, l / 2, 0.1 + ((H - 0.2) * k) / 5, 0), 0x4a4039]);
-        for (let k = 1; k < 4; k++) v.push([box(0.1, H, 0.3, (l * k) / 4, H / 2, 0), 0x4a4039]);
-        v.push([box(l, 0.06, 0.85, l / 2, H + 0.03, 0), 0x8f938f]);
-        for (const w of [-0.4, 0.4]) {
-          for (let k = 0; k <= 3; k++) v.push([cylinder(0.02, 0.02, 1.02, 0.15 + ((l - 0.3) * k) / 3, H + 0.05, w, 6), 0xc9ccca]);
-          for (const h of [1.05, 0.55]) v.push([box(l, 0.035, 0.035, l / 2, H + h, w), 0xc9ccca]);
-        }
-        metal.push(...place(v, p[0], bottom, p[1], heading));
-      }
-    };
-    door(e.largeLock.aval, e.aval - 0.6);
-    door(e.largeLock.upstream, e.upstream - 1.4);
-    door(e.smallLock.upstream, e.upstream - 1.4);
     cabin(e.cabin.p[0], y, e.cabin.p[1], e.cabin.heading);
     discs.push([e.cabin.p[0], e.cabin.p[1], 2.4]);
     // Green gantry and caged ladder at the nose of the lock wall
@@ -1150,152 +1110,6 @@ export function buildStructures(structures: Structures, supports: Support[], raw
         heading,
       ),
     );
-  }
-
-  /** Motor barge loaded with sand, stern to the north, heading up to Paris. Length, width, holds and colors read on the aerial photo; the rest is assumed, without a name or registration. */
-  function barge(p: NonNullable<Structures["barge"]>) {
-    const L = Math.hypot(p.bow[0] - p.stern[0], p.bow[1] - p.stern[1]);
-    const heading = Math.atan2(p.bow[1] - p.stern[1], p.bow[0] - p.stern[0]);
-    const W = p.l / 2;
-    const water = p.water;
-    const half = (t: number) =>
-      t < 0.06 ? W * Math.sqrt(1 - ((0.06 - t) / 0.06) ** 2 * 0.72) : t > 0.915 ? W * Math.sqrt(Math.max(0.0004, 1 - ((t - 0.915) / 0.085) ** 2)) : W;
-    const bridge = (t: number) => 1.02 + 0.55 * Math.max(0, (t - 0.86) / 0.14) ** 2 + 0.28 * Math.max(0, (0.09 - t) / 0.09) ** 2;
-    const N = 44;
-    const hull: number[] = [];
-    const cc: number[] = [];
-    const C = (h: number) => {
-      const color = new THREE.Color(h);
-      return [color.r, color.g, color.b];
-    };
-    const tri = (a: number[], b: number[], c: number[], k: number[]) => {
-      hull.push(...a, ...b, ...c);
-      for (let i = 0; i < 3; i++) cc.push(...k);
-    };
-    const quad = (a: number[], b: number[], c: number[], d: number[], k: number[]) => {
-      tri(a, b, c, k);
-      tri(a, c, d, k);
-    };
-    const stride = (i: number) => (i < 34 ? (i / 34) * 0.915 : 0.915 + 0.085 * Math.sin(((i - 34) / 10) * Math.PI * 0.5));
-    for (let i = 0; i < N; i++) {
-      const t0 = stride(i);
-      const t1 = stride(i + 1);
-      const x0 = t0 * L;
-      const x1 = t1 * L;
-      const a = half(t0);
-      const b = half(t1);
-      const h0 = bridge(t0);
-      const h1 = bridge(t1);
-      for (const s of [1, -1]) {
-        const f = (x: number, y: number, w: number) => [x, y, w * s];
-        const q = (A: number[], B: number[], D: number[], E: number[], k: number[]) => (s > 0 ? quad(A, B, D, E, k) : quad(B, A, E, D, k));
-        q(f(x0, -0.7, a * 0.94), f(x1, -0.7, b * 0.94), f(x1, 0.28, b), f(x0, 0.28, a), C(0x2b2522));
-        q(f(x0, 0.28, a), f(x1, 0.28, b), f(x1, h1 - 0.12, b), f(x0, h0 - 0.12, a), C(0x6e302a));
-        q(
-          f(x0, h0 - 0.12, a + 0.05),
-          f(x1, h1 - 0.12, b + 0.05),
-          f(x1, h1 + 0.1, b + 0.05),
-          f(x0, h0 + 0.1, a + 0.05),
-          C(t0 > 0.88 ? 0xd9d5cb : 0x3a3532),
-        );
-        q(f(x0, h0 + 0.1, a + 0.05), f(x1, h1 + 0.1, b + 0.05), f(x1, h1, b - 0.16), f(x0, h0, a - 0.16), C(0x5e2a25));
-      }
-      const k = C(t0 > 0.87 ? 0x8d3f36 : t0 < 0.05 ? 0x7a3a33 : 0x7d4038);
-      quad([x0, h0, -a + 0.1], [x0, h0, a - 0.1], [x1, h1, b - 0.1], [x1, h1, -b + 0.1], k);
-    }
-    {
-      const h0 = bridge(0);
-      const a = half(0);
-      quad([0, -0.7, -a], [0, -0.7, a], [0, h0, a], [0, h0, -a], C(0x5a2620));
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(hull, 3));
-    geometry.setAttribute("color", new THREE.Float32BufferAttribute(cc, 3));
-    geometry.computeVertexNormals();
-    geometry.rotateY(-heading).translate(p.stern[0], water, p.stern[1]);
-    pose(
-      geometry,
-      applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide })),
-      "barge",
-    );
-    // Coamings of the two holds and piles of sand
-    const v: Part[] = [];
-    const sand: number[] = [];
-    const cs: number[] = [];
-    const random2 = random(5);
-    const holds = [
-      [12.8, 26.4],
-      [32.2, 46.6],
-    ];
-    for (const [a, b] of holds) {
-      const w = W - 0.75;
-      const y = 1.02;
-      for (const s of [-1, 1]) v.push([box(b - a, 0.72, 0.09, (a + b) / 2, y + 0.36, s * w), 0xb9b2a4]);
-      for (const x of [a, b]) v.push([box(0.09, 0.72, 2 * w, x, y + 0.36, 0), 0xb9b2a4]);
-      for (let x = a + 1.2; x < b; x += 1.9) for (const s of [-1, 1]) v.push([box(0.08, 0.6, 0.16, x, y + 0.32, s * (w + 0.08)), 0x98917f]);
-      const nx = 26;
-      const nz = 12;
-      const H = (i: number, j: number) => {
-        const u = i / nx;
-        const q = j / nz;
-        const e = Math.sin(Math.PI * Math.min(1, Math.max(0, u))) ** 0.5 * Math.sin(Math.PI * q) ** 0.75;
-        return y + 0.34 + e * (1.05 + 0.22 * Math.sin(u * 17 + q * 3) + 0.12 * Math.sin(u * 41 + q * 9));
-      };
-      const S = (i: number, j: number) => [a + 0.06 + ((b - a - 0.12) * i) / nx, H(i, j), -w + 0.05 + ((2 * w - 0.1) * j) / nz];
-      for (let i = 0; i < nx; i++)
-        for (let j = 0; j < nz; j++) {
-          const A = S(i, j);
-          const B = S(i + 1, j);
-          const D = S(i + 1, j + 1);
-          const E = S(i, j + 1);
-          sand.push(...A, ...E, ...D, ...A, ...D, ...B);
-          const color = new THREE.Color(0xcdbb98).multiplyScalar(0.86 + 0.2 * random2());
-          for (let q = 0; q < 6; q++) cs.push(color.r, color.g, color.b);
-        }
-    }
-    const geometry2 = new THREE.BufferGeometry();
-    geometry2.setAttribute("position", new THREE.Float32BufferAttribute(sand, 3));
-    geometry2.setAttribute("color", new THREE.Float32BufferAttribute(cs, 3));
-    geometry2.computeVertexNormals();
-    geometry2.rotateY(-heading).translate(p.stern[0], water, p.stern[1]);
-    pose(geometry2, applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })), "sand", false);
-    // Quarters, wheelhouse, winch, bollards
-    const white = 0xe6e3da;
-    const d = 1.05;
-    v.push(
-      [box(8.6, 1.15, 4.9, 6.6, d + 0.57, 0), white],
-      [box(8.9, 0.07, 5.2, 6.6, d + 1.18, 0), 0xcfccc2],
-      [box(3, 2.05, 3.5, 8.6, d + 2.15, 0), white],
-      [box(3.5, 0.08, 4.0, 8.6, d + 3.22, 0), 0xd8d4c9],
-      [box(8.7, 0.14, 4.96, 6.6, d + 0.12, 0), 0x274a63],
-      [cylinder(0.04, 0.02, 3.2, 7.4, d + 3.2, 0, 6), 0xd5d5d0],
-      [box(1.1, 0.09, 0.16, 8.2, d + 3.55, 0), 0xd5d5d0],
-      [box(1.5, 0.75, 1.4, 1.9, d + 0.4, 0.4), 0x4b5a55],
-    );
-    for (const [x, s] of [
-      [1.4, 1],
-      [1.4, -1],
-      [28.6, 1],
-      [28.6, -1],
-      [48.6, 1],
-      [48.6, -1],
-    ])
-      for (const e of [-0.2, 0.2]) v.push([cylinder(0.1, 0.09, 0.55, x + e, bridge(x / L) - 0.02, s * (half(x / L) - 0.6), 8), 0x23211f]);
-    v.push(
-      [box(1.1, 0.7, 1.6, 50.4, bridge(0.95) + 0.3, 0), 0x3f4b48],
-      [new THREE.CylinderGeometry(0.34, 0.34, 1.2, 14).rotateX(Math.PI / 2).translate(50.4, bridge(0.95) + 0.75, 0), 0x2c2f2d],
-      [new THREE.TorusGeometry(0.62, 0.13, 8, 20).rotateX(Math.PI / 2).translate(29.6, 1.2, 0.8), 0x2a2d30],
-      [new THREE.TorusGeometry(0.42, 0.12, 8, 18).rotateX(Math.PI / 2).translate(29.6, 1.36, 0.8), 0x31353a],
-      [box(0.8, 0.35, 2.2, 30.6, 1.2, -1), 0x8d8879],
-    );
-    metal.push(...place(v, p.stern[0], water, p.stern[1], heading));
-    const vi: Part[] = [];
-    for (const s of [-1, 1]) {
-      vi.push([box(2.6, 0.95, 0.03, 8.6, d + 2.45, s * 1.76), 0x1a2528]);
-      for (let k = 0; k < 4; k++) vi.push([box(0.8, 0.42, 0.03, 3.4 + k * 1.6, d + 0.72, s * 2.46), 0x1a2528]);
-    }
-    for (const x of [10.12, 7.08]) vi.push([box(0.03, 0.95, 3.0, x, d + 2.45, 0), 0x1a2528]);
-    glass.push(...place(vi, p.stern[0], water, p.stern[1], heading));
   }
 
   /** Cable-stayed footbridge: wooden deck, white steel edges, tilted mast, cables. Plan and heights surveyed, underside assumed. */

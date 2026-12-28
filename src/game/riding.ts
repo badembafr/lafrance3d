@@ -28,6 +28,8 @@ export interface Terrain {
   movers: () => Iterable<Circle>;
   /** The player does not leave this rectangle. */
   limits: Frame;
+  /** Water at this point: one falls into it instead of landing. */
+  wet?: (p: V2) => boolean;
   /** Breaks what a disc hits at this velocity, if it is weak enough. Returns the speed that it costs, in m/s, or 0. */
   knock?: (at: { x: number; z: number }, radius: number, vx: number, vz: number) => number;
 }
@@ -102,7 +104,7 @@ const PACE = { walk: 2, run: 6.6 };
 const CLIMB = { top: 1.55, reach: 1.3, beyond: [0.5, 0.8, 1.1], drop: 1.4 };
 
 /** Climbs over the low wall or the fence right ahead, if there is room behind it. */
-export function climb(p: Mobile, { walls, ground }: Terrain) {
+export function climb(p: Mobile, { walls, ground, wet }: Terrain) {
   if (p.over || p.h > 0) return false;
   const at = (d: number): V2 => [p.x + Math.cos(p.heading) * d, p.z + Math.sin(p.heading) * d];
   const { share, height } = walls.first([p.x, p.z], at(CLIMB.reach));
@@ -111,7 +113,7 @@ export function climb(p: Mobile, { walls, ground }: Terrain) {
   const landing = CLIMB.beyond
     .map((d) => at(wall + d))
     .find((q) => !walls.pushOut({ x: q[0], z: q[1] }, 0.28, true).hit && walls.isFree(at(wall + 0.02), q));
-  if (!landing || Math.abs(ground(...landing) - ground(p.x, p.z)) > CLIMB.drop) return false;
+  if (!landing || (!wet?.(landing) && Math.abs(ground(...landing) - ground(p.x, p.z)) > CLIMB.drop)) return false;
   p.over = { from: [p.x, p.z], to: landing, top: height, done: 0, lasts: 0.4 + height * 0.25 };
   return true;
 }

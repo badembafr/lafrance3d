@@ -2,9 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import clip from "polygon-clipping";
 import sharp from "sharp";
-import { ShapeUtils, Vector2 } from "three";
 import { HOURS } from "../../src/rendering/times-of-day.ts";
 import { FOLDERS } from "./config.ts";
 import { evidence, proofShares } from "./evidence.ts";
@@ -19,9 +17,10 @@ import { regionOf } from "./regions.ts";
 import { type Building3D, hollowOut, modelRoof, type Panel } from "./roofs.ts";
 import { download, throughProxy } from "./sources/cache.ts";
 import { altitudes, read } from "./sources/ign.ts";
-import { erase, nearWall, quays, reaches, type Structures, supports, toMap } from "./structures.ts";
+import { erase, nearWall, type Reach, reaches, type Structures, supports, toMap } from "./structures.ts";
 import { balconies, near, type Style, sharedWall, styleOf } from "./style.ts";
 import { band, canopies, detectBushes, detectTrees, type FlowerBed, plant, type Tree } from "./trees.ts";
+import { centimeters, waterOf } from "./water.ts";
 import { findZone } from "./zone-index.ts";
 
 throughProxy();
@@ -42,18 +41,13 @@ for (const d of z.lidar) slabs.push((await download(d.pointCloud, { source: "poi
 const pointCloud = await readPointCloud(slabs, e, new Set([4, 5, 6]));
 dit(`${pointCloud.x.length} building and vegetation points`);
 
-/** Whole centimeters, each value stored as the difference with the previous one on the same axis: compact JSON that any host can serve. */
-const cm = (v: number[], n = 3) => {
-  const r = v.map((x) => Math.round(x * 100));
-  return r.map((x, i) => (i < n ? x : x - r[i - n]));
-};
 const output: Record<string, unknown> = { origin: ORIGIN, bounds: e };
 
 // Hand-surveyed structures: lock, footbridge, retaining walls, surfaces.
 const structures: Structures | null = JSON.parse(await readFile(path.join(FOLDERS.surveys, id, "structures.json"), "utf8").catch(() => "null"));
 
 // Terrain at a 1 m step; hollowed out under water.
-const basins: { poly: P[][]; z: number }[] = structures?.lock
+const basins: Reach[] = structures?.lock
   ? reaches((z.water ?? []).flat(), structures, ORIGIN)
   : (z.water ?? [])
       .flat()
@@ -177,26 +171,9 @@ const basins: { poly: P[][]; z: number }[] = structures?.lock
     output.supports = support;
     dit(`${support.length} retaining walls, ${support.map((m) => `${m.name} ${Math.max(...m.p.map((p) => p[2] - p[3])).toFixed(1)} m`).join(", ")}`);
   }
-  output.terrain = { l, h, cm: cm([...A], 1) };
+  output.terrain = { l, h, cm: centimeters([...A], 1) };
 }
-{
-  const pos: number[] = [];
-  for (const b of basins) {
-    const an = crop(b.poly).map((r) => r.slice(0, -1).map((p) => new Vector2(p[0] - ORIGIN.x, p[1] - ORIGIN.y)));
-    const all = an.flat();
-    for (const t of ShapeUtils.triangulateShape(an[0], an.slice(1))) {
-      const [p, q, r] = t.map((k) => all[k]);
-      const direction = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) > 0 ? [p, q, r] : [p, r, q];
-      for (const s of direction) pos.push(s.x, b.z, -s.y);
-    }
-  }
-  output.water = cm(pos);
-  output.quays = quays(
-    basins.map((b) => ({ poly: crop(b.poly), z: b.z })),
-    structures,
-    ORIGIN,
-  );
-}
+Object.assign(output, waterOf(basins, structures, ORIGIN, e));
 if (structures) {
   const { _note, earthworks, retainingWalls, ...rest } = structures;
   void _note;
@@ -212,18 +189,6 @@ if (structures) {
   });
 }
 
-function crop(poly: P[][]): P[][] {
-  const c = [
-    [
-      [e.xmin, e.ymin],
-      [e.xmax, e.ymin],
-      [e.xmax, e.ymax],
-      [e.xmin, e.ymax],
-      [e.xmin, e.ymin],
-    ],
-  ];
-  return (clip.intersection([poly as any], [c as any]) as any)[0] ?? poly;
-}
 const roofBatches: { b: number; n: number }[] = [];
 const roofings: number[][] = [];
 const slates: number[][] = [];
@@ -358,8 +323,8 @@ output.photoFacades = z.buildings.flatMap((b: any) =>
   })),
 );
 Object.assign(output, {
-  roofs: cm(roofs),
-  setbacks: cm(setbacks),
+  roofs: centimeters(roofs),
+  setbacks: centimeters(setbacks),
   batches,
   panels,
   balconies: balcony,

@@ -27,13 +27,14 @@ import { Crowd, type Walker } from "../world/life/crowd.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
 import { MODULES } from "../world/life/tramset.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "../world/material-maps.ts";
+import { Spray } from "../world/nature/spray.ts";
 import { sunDir } from "../world/nature/trees.ts";
 import { buildScenery, type Scenery } from "../world/scenery.ts";
 import { Breakables } from "../world/street/breakables.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { Bike, shadow } from "./bike.ts";
-import { Boat } from "./boat.ts";
 import { GameCamera } from "./camera.ts";
+import { Canal } from "./canal.ts";
 import { bump, driver, newDriver } from "./car-driving.ts";
 import { Controls } from "./controls.ts";
 import { conversation } from "./dialogue.ts";
@@ -161,6 +162,13 @@ const HEARD = 18;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
 const GONG = 9;
 const TOWED = 22;
+/** How the camera shows someone who does not walk: seen from the tram, from the tiller, from the wheelhouse of a barge, or at the surface. */
+const SHOTS = {
+  tram: { standoff: 11, height: 4.6, aimH: 1.7, advance: 0 },
+  skiff: { standoff: 6.4, height: 2.7, aimH: 1.05, advance: 3 },
+  barge: { standoff: 22, height: 9.5, aimH: 2.4, advance: 18 },
+  water: { standoff: 4.2, height: 1.5, aimH: 0.35, advance: 1.2 },
+};
 /** How much a bush slows down who goes through, per second. */
 const HELD_BACK: Record<Mode, number> = { flyover: 0, tour: 0, car: 0.9, bike: 2, foot: 2.6 };
 
@@ -176,8 +184,8 @@ export class Session {
   readonly traffic: Traffic;
   readonly crowd: Crowd;
   readonly encounters: Encounters;
-  /** Waits on the canal, if the district has one. */
-  readonly boat: Boat | null;
+  /** Boats, lock and swimming, if the district has a canal. */
+  readonly canal: Canal | null;
   readonly image: ImagePipeline;
   readonly probe: Probe | null;
   readonly studio: PhotoMode;
@@ -205,6 +213,7 @@ export class Session {
   private readonly marks: TireMarks;
   private readonly breakables: Breakables;
   private readonly torn = new LeafBurst();
+  private readonly spray = new Spray();
   private readonly bikeShadow = shadow(2.1, 0.75, 0.55);
   private readonly carShadow = shadow(5.2, 2.7, 0.9);
   private readonly pedestrianShadow = shadow(0.9, 0.9, 0.5);
@@ -268,20 +277,12 @@ export class Session {
       rush: () => this.rush(),
       says: (m, why) => this.answer(m, why),
     });
-    this.boat = Boat.moored(zone, city.quays);
-    if (this.boat) scene.add(this.boat.group);
-    this.encounters = new Encounters(
-      this.crowd,
-      tram,
-      this.boat,
-      () => this.boat!.ashore(scenery.ground),
-      dashboard,
-      (seed) =>
-        conversation(seed, {
-          street: this.places.street([this.walker.x, this.walker.z]),
-          time: atmosphere.timeOfDay,
-          tram: tram.tramsets.length > 0,
-        }),
+    this.encounters = new Encounters(this.crowd, tram, dashboard, (seed) =>
+      conversation(seed, {
+        street: this.places.street([this.walker.x, this.walker.z]),
+        time: atmosphere.timeOfDay,
+        tram: tram.tramsets.length > 0,
+      }),
     );
     this.image = new ImagePipeline(renderer, scene, this.camera);
     this.probe = mobile ? null : new Probe(256);
@@ -307,13 +308,16 @@ export class Session {
       walls,
       movers: () => this.movers(),
       limits: scenery.limits,
+      wet: (p) => scenery.water?.way.levelAt(p) != null,
       knock: (at, radius, vx, vz) => this.breakables.knock(at, radius, vx, vz),
     };
 
+    this.canal = this.openCanal();
     this.view = new GameCamera(
       this.camera,
       dashboard.canvas,
-      this.terrain,
+      // Over the canal, the camera may come down to the water.
+      { ...this.terrain, ground: (x, z) => scenery.water?.way.levelAt([x, z]) ?? scenery.ground(x, z) },
       () => this.controls,
       (x, y, z) => this.obstructed(x, y, z),
     );
@@ -383,7 +387,7 @@ export class Session {
       mobile,
     );
     this.marks = new TireMarks(() => car.dimensions, scenery.ground);
-    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh);
+    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group);
     this.studio = this.preparePhoto();
     this.outOfReflections = this.objectsOutOfReflections();
     this.image.sun = atmosphere.sun;
@@ -392,6 +396,34 @@ export class Session {
     this.placeAtStart();
     this.showCar(false);
     document.addEventListener("visibilitychange", () => this.sounds.hush(document.hidden), { signal: this.end.signal });
+  }
+
+  private openCanal() {
+    const { water, city } = this.scenery;
+    if (!water) return null;
+    const near = (at: V2) => this.hear({ x: at[0], z: at[1] });
+    const canal = new Canal(water.way, water.lock, water.ladders, city, this.terrain, {
+      announce: (text) => this.dashboard.announce(text),
+      helm: (boat) => {
+        if (boat) {
+          this.view.yaw = boat.heading;
+          this.dashboard.sound(this.sounds.startMotor(boat.kind.motor));
+        } else this.sounds.stopMotor();
+        this.dashboard.sailing(boat !== null);
+        this.image.cut();
+      },
+      splash: ({ x, y, z, v, heading }, strength) => {
+        this.spray.burst(x + Math.cos(heading) * 0.5, y, z + Math.sin(heading) * 0.5, strength, Math.cos(heading) * v, Math.sin(heading) * v);
+        this.sounds.splash(strength);
+      },
+      bump: (at, hard) => {
+        if (near(at).d < 60) this.sounds.thud(Math.min(1, hard / 3));
+      },
+      rush: (at, amount) => this.sounds.rush(near(at).d, amount),
+      gate: (at) => this.sounds.gate(near(at).d),
+    });
+    this.scene.add(canal.group);
+    return canal;
   }
 
   /** Sets up the image and prepares every graphics program. */
@@ -468,9 +500,17 @@ export class Session {
   // What the player can ask for
 
   pass(mode: Mode, animate = true) {
-    const { cyclist: c, walker: p } = this;
+    const { cyclist: c, walker: p, canal } = this;
     const { ground } = this.scenery;
     const front = this.mode;
+    if (mode !== "foot" && canal) {
+      if (canal.wet) {
+        // Nobody rides out of the water: first back to the bank.
+        const [x, z] = canal.shore([p.x, p.z]);
+        Object.assign(p, { x, z, y: ground(x, z), h: 0, vh: 0 });
+      }
+      canal.stop();
+    }
     if (mode === "bike" && front === "tour") c.v = 5;
     if (this.bikeReturned) {
       this.bikeReturned = mode === "foot" || mode === "flyover";
@@ -555,8 +595,9 @@ export class Session {
   private getOnOrOff() {
     const offer = this.offer();
     if (offer) return offer.act();
-    if (this.encounters.aboard)
-      return this.dashboard.announce(this.encounters.sailing ? "Approche-toi du bord et ralentis" : "Attends l'arrêt pour descendre");
+    if (this.encounters.aboard) return this.dashboard.announce("Attends l'arrêt pour descendre");
+    if (this.canal?.boat) return this.dashboard.announce("Ralentis près d'un quai bas ou d'une échelle, ou plonge avec Espace");
+    if (this.canal?.wet) return this.dashboard.announce("Nage jusqu'à un bord bas ou une échelle");
     if (this.station()) return this.useStation();
     const { driver: at, walker: p } = this;
     const near = this.car.group.visible && Math.hypot(at.x - p.x, at.z - p.z) < 3.2;
@@ -641,6 +682,10 @@ export class Session {
 
   hop() {
     const m = this.player;
+    if (this.mode === "foot" && this.canal?.wet) {
+      if (!this.canal.dive(this.walker)) this.canal.offer(this.walker)?.act();
+      return;
+    }
     if (this.mode === "foot" && climb(this.walker, this.terrain)) return;
     if (m.h <= 0.001 && this.mode !== "car") m.vh = this.mode === "foot" ? 3.6 : 3.1;
   }
@@ -656,11 +701,14 @@ export class Session {
   /** What there is to do with the people or the tram next to the player. */
   private offer() {
     if (this.mode !== "foot") return null;
-    return this.encounters.offer(this.walker, (at) => {
+    const onWater = () => this.canal?.offer(this.walker) ?? null;
+    if (this.canal?.wet) return onWater();
+    const leave = (at: V2) => {
       const [x, z] = this.clear(...at);
       Object.assign(this.walker, { x, z, y: this.scenery.ground(x, z) });
       this.image.cut();
-    });
+    };
+    return this.encounters.offer(this.walker, leave, onWater);
   }
 
   /** Returns the bike to the station, or takes another one. */
@@ -835,7 +883,7 @@ export class Session {
     const { city, tram, street, walls } = this.scenery;
     this.lastStep = dt;
     this.time += dt;
-    walls.y = city.localFrame.y = this.player.y || 99;
+    walls.y = city.localFrame.y = this.canal?.level ?? (this.player.y || 99);
     let pedal = c.v > 0.5;
     if (mode === "bike") pedal = ride(c, this.controls.read(), dt, this.terrain);
     else if (mode === "tour") followCircuit(c, this.circuit, dt, this.time, this.terrain);
@@ -843,24 +891,26 @@ export class Session {
     if (mode === "car") this.rollOn(dt);
     this.marks.animate(mode === "car" ? this.driver : null, dt);
     const { aboard } = this.encounters;
-    if (mode === "foot" && !aboard) walk(p, this.controls.read(), dt, this.terrain, this.view.yaw);
+    const steps = mode === "foot" ? this.controls.read() : null;
+    this.canal?.flow(dt, this.time, steps);
+    const carried = steps && !aboard && this.canal?.carry(p, steps, dt, this.view.yaw);
+    if (steps && !aboard && !carried) walk(p, steps, dt, this.terrain, this.view.yaw);
     fall(c, dt);
     fall(p, dt);
     this.placeBike(dt, pedal);
     if (mode === "foot") this.placePedestrian(dt);
 
     this.crossLeaves(dt);
+    this.spray.animate(dt);
     this.breakables.animate(dt, this.player);
     const opening = this.scenery.gates.animate(dt, this.player, this.mode === "car" || this.mode === "bike");
     if (opening) this.sounds.gate(Math.hypot(opening[0] - this.player.x, opening[1] - this.player.z));
 
     const { x, z } = this.player;
-    if (this.encounters.sailing) this.boat!.steer(this.controls.read(), dt, this.terrain);
-    this.boat?.place(this.time, dt);
     tram.advance(dt, this.onTracks());
     if (tram.tramsets.some((t) => t.held > TOWED)) this.freeTrack();
     if (mode === "foot") this.encounters.advance(p);
-    this.view.riding = aboard;
+    this.view.shot = aboard ? SHOTS.tram : mode === "foot" ? this.onWater(dt) : null;
     this.scenery.railway.advance(dt);
     const { target } = this.view.orbit;
     const focus: V2 = mode === "flyover" ? [target.x, target.z] : [x, z];
@@ -871,10 +921,30 @@ export class Session {
     this.atmosphere.animate(this.time, this.camera.position);
   }
 
+  /** The engine under the hand, the view that turns with the hull. Returns how the camera shows it. */
+  private onWater(dt: number) {
+    const { canal } = this;
+    const boat = canal?.boat;
+    if (!canal || !boat) return canal?.wet && !canal.swimmer.climbs ? SHOTS.water : null;
+    this.view.yaw += boat.spin * dt;
+    const effort = Math.abs(boat.throttle);
+    this.sounds.updateMotor(
+      { speed: boat.along, throttle: effort, brake: 0, gear: 1, rpm: clamp(effort * 0.8 + Math.abs(boat.along) * 0.02, 0, 1) },
+      0,
+      0,
+    );
+    return SHOTS[boat.kind.id];
+  }
+
+  /** Nobody meets the player on the pavement: they fly, ride the tram, sail or swim. */
+  private get elsewhere() {
+    return this.mode === "flyover" || this.encounters.aboard || (this.mode === "foot" && !!this.canal?.wet);
+  }
+
   /** Bushes let the player through: they bend, rustle, lose leaves, and hold back. */
   private crossLeaves(dt: number) {
     const { mode, player } = this;
-    const free = mode === "flyover" || this.encounters.aboard;
+    const free = this.elsewhere;
     const deep = this.scenery.wood.part(free ? { x: NOWHERE[0], z: NOWHERE[1] } : player, mode === "car" ? 1.5 : 0.45, dt);
     player.v *= Math.exp(-dt * deep * HELD_BACK[mode]);
     this.torn.animate(dt, player.h > 1 ? 0 : deep, player.v, player);
@@ -884,7 +954,7 @@ export class Session {
   /** Space taken by the player: a car, a bike or someone on foot; nothing from the sky. */
   private footprint(): Box {
     const { x, z, heading } = this.player;
-    if (this.mode === "flyover" || this.encounters.aboard) return { x: NOWHERE[0], z: NOWHERE[1], heading, half: 0, wide: 0 };
+    if (this.elsewhere) return { x: NOWHERE[0], z: NOWHERE[1], heading, half: 0, wide: 0 };
     if (this.mode === "car") return { x, z, heading, half: this.car.dimensions.length / 2, wide: 0.95 };
     return { x, z, heading, half: this.mode === "foot" ? 0.3 : 0.95, wide: 0.35 };
   }
@@ -934,7 +1004,7 @@ export class Session {
     const { mode, car, driver: d, cyclist: c, walker: p } = this;
     if (car.group.visible) for (const k of [-1.4, 0, 1.4]) yield [d.x + Math.cos(d.heading) * k, d.z + Math.sin(d.heading) * k, 0.95];
     if (this.bike.group.visible) yield [c.x, c.z, 0.6];
-    if (mode === "foot" && !this.encounters.aboard) yield [p.x, p.z, 0.3];
+    if (mode === "foot" && !this.elsewhere) yield [p.x, p.z, 0.3];
   }
 
   /** What the player cannot go through. In a car, people have leapt aside already, and the car brakes for them. */
@@ -1055,7 +1125,7 @@ export class Session {
     const { x, z, heading } = this.player;
     const { dashboard } = this;
     const street = this.places.street([x, z]);
-    dashboard.rollOn(this.mode === "car" ? this.driver.v : this.cyclist.v, this.mode === "car", street);
+    dashboard.rollOn(this.canal?.boat?.along ?? (this.mode === "car" ? this.driver.v : this.cyclist.v), this.mode === "car", street);
     if (this.guide.advance([x, z], this.mode === "car")) dashboard.announce("Tu es arrivé");
     dashboard.guide(this.guide.left);
     const station = this.station();
@@ -1145,9 +1215,11 @@ export class Session {
 
   private placePedestrian(dt: number) {
     const p = this.walker;
-    if (!this.encounters.aboard) p.y += (this.scenery.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
-    this.pedestrian.place(p, dt);
-    if (this.pedestrian.stepped() && p.h <= 0 && p.v > 0.4) this.sounds.step(p.v);
+    const wet = this.canal?.wet ?? false;
+    if (!this.encounters.aboard && !wet) p.y += (this.scenery.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
+    this.pedestrian.place(p, dt, this.canal?.posture(p));
+    if (this.pedestrian.stepped() && p.h <= 0 && p.v > 0.4 && !wet) this.sounds.step(p.v);
+    this.pedestrianShadow.visible = !wet;
     this.pedestrianShadow.position.set(p.x, p.y + 0.03, p.z);
   }
 
@@ -1258,6 +1330,7 @@ export class Session {
       this.lights.glints.mesh,
       this.marks.group,
       this.torn.mesh,
+      this.spray.group,
       skyDome,
       rain,
       horizon,
@@ -1293,6 +1366,7 @@ export class Session {
       ...this.traffic.cyclists.map((c) => box(c.bike.group, 2, 2, 0.8)),
       ...this.scenery.tram.tramsets.flatMap((r) => r.modules.map((m, i) => box(m, MODULES[i] + 0.5, 4.2, 2.7))),
       ...this.crowd.walkers.map((m) => box(m.human.group, 1.2, 2, 1.2)),
+      ...(this.canal?.boats ?? []).map(({ model, kind }) => box(model.group, kind.length, kind.id === "barge" ? 4.6 : 1.3, kind.half * 2)),
     ];
   }
 

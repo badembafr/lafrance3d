@@ -16,7 +16,10 @@ import { buildRailway, type Railway, RailwayLand } from "./life/railway.ts";
 import { buildTram, RAILING, type Tram } from "./life/tram.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "./material-maps.ts";
 import { buildGrass, type Carpet } from "./nature/grass.ts";
+import { drawLadders, type Ladder, placeLadders } from "./nature/ladders.ts";
+import { Lock } from "./nature/lock.ts";
 import { type Plantation, plantTrees } from "./nature/trees.ts";
+import type { Waterway } from "./nature/waterway.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
 import { buildFences, type Panel } from "./street/fences.ts";
 import { loadFurniture } from "./street/furniture.ts";
@@ -35,6 +38,8 @@ export interface Scenery {
   /** Low fences that a fast car flattens. */
   panels: Panel[];
   gates: Gates;
+  /** The canal, if the district has one. */
+  water: Water | null;
   tram: Tram;
   railway: Railway;
   wood: Plantation;
@@ -144,6 +149,8 @@ export async function buildScenery(
   const fences = buildFences(city.fences, city.ground);
   const gates = new Gates(city.structures?.doors ?? [], walls, city.ground);
   scene.add(gates.group);
+  const water = buildWater(city, walls);
+  if (water) scene.add(water.group);
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
   city.cars = city.cars.filter(([x, z]) => offRails(x, z));
@@ -201,6 +208,7 @@ export async function buildScenery(
     street,
     panels: fences.panels,
     gates,
+    water,
     tram,
     railway,
     wood,
@@ -212,6 +220,33 @@ export async function buildScenery(
     leafy,
     spots: spotsOf(street, tram, city),
   };
+}
+
+/** The water of the district, the lock that works on it, and the ladders of its walls. */
+interface Water {
+  group: THREE.Group;
+  way: Waterway;
+  lock: Lock | null;
+  ladders: Ladder[];
+}
+function buildWater(city: City, walls: Obstacles): Water | null {
+  if (city.waterway.empty) return null;
+  const group = new THREE.Group();
+  const lock = city.lock ? new Lock(city.lock, city.waterway, walls) : null;
+  if (lock) {
+    group.add(lock.group);
+    city.decks.push(lock.deck);
+  }
+  const gates = (city.lock?.chambers ?? []).flatMap(({ down, up }) =>
+    [down, up].flatMap(({ hinge, closed, open }): [V2, V2][] => [
+      [hinge, closed],
+      [hinge, open],
+    ]),
+  );
+  const clear = ([x, z]: V2) => !walls.pushOut({ x, z }, 0.35).hit;
+  const ladders = placeLadders(city.quays ?? [], city.ground, clear, gates);
+  if (ladders.length) group.add(drawLadders(ladders));
+  return { group, way: city.waterway, lock, ladders };
 }
 
 /** Ground of the detailed district, then of its surroundings; bridges carry whoever is already at their height. */

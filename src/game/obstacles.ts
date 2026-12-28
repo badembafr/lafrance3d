@@ -4,39 +4,44 @@ import type { V2 } from "../shared/coordinates.ts";
 /** Round obstacle: x, z, radius, and the speed at which it gives way when a car hits it, in m/s; without it, it holds. */
 export type Disc = [number, number, number, number?];
 
-/** Level of a panel that has been knocked down: nobody meets it any more. */
+/** Whom a wall stops: everybody, only those who pass above its bar, only those below, or nobody once it has been knocked down. */
+const EVERYBODY = 0;
+const ABOVE = 1;
+const BELOW = -1;
 const LYING = 9;
+/** Nobody falls into the canal by accident; whoever jumps clears its edge. */
+const QUAY = 0.4;
+/** One wall: both ends, whom it stops, its height, its bar, and whom it stops when it stands. */
+type Segment = [number, number, number, number, number, number, number, number];
 
 /** Walls and banks as segments, stored in 8 m cells. */
 export class Obstacles {
   private cells = new Map<string, number[]>();
-  private s: number[][] =
-    []; /** Altitude of whoever moves: above `threshold`, the deck carries and its guard rails stop; below, one passes underneath. */
+  private s: Segment[] = [];
+  /** Altitude of whoever moves: on a bridge, its guard rails stop them; below, they pass underneath. */
   y = 99;
-  private threshold = -99;
   constructor(panels: number[][], zone: Zone, quays: number[][] | null = null) {
-    for (const p of panels) this.add(p[1] / 100, p[2] / 100, p[3] / 100, p[4] / 100);
-    if (quays) for (const q of quays) this.add(q[0], q[1], q[2], q[3]);
-    else for (const poly of zone.water.flat()) for (const an of poly) for (let i = 1; i < an.length; i++) this.add(...an[i - 1], ...an[i]);
+    for (const p of panels) this.add([p[1] / 100, p[2] / 100], [p[3] / 100, p[4] / 100]);
+    if (quays) for (const q of quays) this.add([q[0], q[1]], [q[2], q[3]], EVERYBODY, QUAY);
+    else for (const poly of zone.water.flat()) for (const an of poly) for (let i = 1; i < an.length; i++) this.add(an[i - 1], an[i], EVERYBODY, QUAY);
   }
   /** Walls and fences added afterwards, in scene coordinates. `top`: height of each one, in meters; without it, nobody gets over. */
   addWalls(l: [V2, V2][], top: (i: number) => number = () => Infinity) {
     l.forEach(([a, b], i) => {
-      this.add(a[0], a[1], b[0], b[1], 0, top(i));
+      this.add(a, b, EVERYBODY, top(i));
     });
   }
-  /** One fence panel that can fall. Returns its number, for `lift`. */
-  addPanel(a: V2, b: V2, top: number) {
-    this.add(a[0], a[1], b[0], b[1], 0, top);
+  /** One fence panel that can fall, or one gate; with a `bar`, it only stops those below. Returns its number, for `lift`. */
+  addPanel(a: V2, b: V2, top: number, bar?: number) {
+    this.add(a, b, bar === undefined ? EVERYBODY : BELOW, top, bar);
     return this.s.length - 1;
   }
   /** Lays a panel on the ground, or stands it up again. */
   lift(panel: number, standing: boolean) {
-    this.s[panel][4] = standing ? 0 : LYING;
+    this.s[panel][4] = standing ? this.s[panel][7] : LYING;
   }
-  /** Opens a passage: every wall is cut inside a convex quad (deck of a footbridge). */
-  open(poly: V2[], threshold: number, roofEdges: [V2, V2][]) {
-    this.threshold = threshold;
+  /** Opens a passage for those above the `bar`: every wall is cut inside a convex quad (deck of a footbridge), and rails hold them on it. */
+  open(poly: V2[], bar: number, rails: [V2, V2][]) {
     const direction =
       poly.reduce((t, p, i) => {
         const q = poly[(i + 1) % poly.length];
@@ -46,7 +51,8 @@ export class Obstacles {
         : -1;
     const n = this.s.length;
     for (let k = 0; k < n; k++) {
-      const [a, b, c, d, , top] = this.s[k];
+      const [a, b, c, d, whom, top] = this.s[k];
+      if (whom !== EVERYBODY) continue;
       let t0 = 0;
       let t1 = 1;
       for (let i = 0; i < poly.length && t0 < t1; i++) {
@@ -61,12 +67,12 @@ export class Obstacles {
       }
       if (t1 <= t0) continue;
       const P = (t: number): V2 => [a + (c - a) * t, b + (d - b) * t];
-      this.s[k] = [1e6, 1e6, 1e6, 1e6];
-      if (t0 > 0.001) this.add(a, b, ...P(t0), 0, top);
-      if (t1 < 0.999) this.add(...P(t1), c, d, 0, top);
-      this.add(...P(t0), ...P(t1), -1, top);
+      this.s[k][4] = this.s[k][7] = LYING;
+      if (t0 > 0.001) this.add([a, b], P(t0), EVERYBODY, top);
+      if (t1 < 0.999) this.add(P(t1), [c, d], EVERYBODY, top);
+      this.add(P(t0), P(t1), BELOW, top, bar);
     }
-    for (const [a, b] of roofEdges) this.add(a[0], a[1], b[0], b[1], 1);
+    for (const [a, b] of rails) this.add(a, b, ABOVE, Infinity, bar);
   }
   private discs = new Map<string, Disc[]>();
   /** What stops nobody, and that people still walk around: bushes. */
@@ -88,8 +94,8 @@ export class Obstacles {
       if (i >= 0) list.splice(i, 1);
     }
   }
-  private add(a: number, b: number, c: number, d: number, level = 0, top = Infinity) {
-    const k = this.s.push([a, b, c, d, level, top]) - 1;
+  private add([a, b]: V2 | number[], [c, d]: V2 | number[], whom = EVERYBODY, top = Infinity, bar = -99) {
+    const k = this.s.push([a, b, c, d, whom, top, bar, whom]) - 1;
     for (let x = Math.floor(Math.min(a, c) / 8); x <= Math.floor(Math.max(a, c) / 8); x++)
       for (let y = Math.floor(Math.min(b, d) / 8); y <= Math.floor(Math.max(b, d) / 8); y++) {
         const q = `${x},${y}`;
@@ -103,8 +109,8 @@ export class Obstacles {
         for (const k of this.cells.get(`${x},${y}`) ?? [])
           if (!seen.has(k)) {
             seen.add(k);
-            const n = this.s[k][4];
-            if (n === LYING || (n && n > 0 !== this.y > this.threshold)) continue;
+            const [, , , , whom, , bar] = this.s[k];
+            if (whom === LYING || (whom && whom > 0 !== this.y > bar)) continue;
             yield this.s[k];
           }
   }

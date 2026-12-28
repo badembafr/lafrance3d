@@ -37,8 +37,17 @@ export async function openGame(id: string, viewport: { width: number; height: nu
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
     const start = Date.now();
+    // A mistake in the code stops the loading for good: said at once, rather than after five minutes of waiting.
+    const broken = new Promise<never>((_, reject) => {
+      page.on("pageerror", reject);
+      page.on("console", (m) => {
+        if (m.type() === "error" && /\b(Reference|Type|Syntax|Range)Error\b/.test(m.text()))
+          reject(new Error(`The game does not start: ${m.text().slice(0, 600)}`));
+      });
+    });
+    broken.catch(() => {});
     await page.goto(`${server.resolvedUrls!.local[0]}#${id}`);
-    await page.waitForFunction(() => "lafrance3d" in window, null, { timeout: 300_000 });
+    await Promise.race([page.waitForFunction(() => "lafrance3d" in window, null, { timeout: 300_000 }), broken]);
     return { page, errors, close, loading: (Date.now() - start) / 1000 };
   } catch (e) {
     await close();
