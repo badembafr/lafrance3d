@@ -45,3 +45,38 @@ export async function photograph(page: Page, { at, to, eye = 1.7, aim = 6, angle
   );
   return { picture: await page.screenshot({ timeout: 120_000 }), ...cost };
 }
+
+/** Looks straight down on a square, north up, as an aerial photo does. What hides the ground is left out. */
+export async function lookDown(page: Page, at: P, side: number) {
+  await page.addStyleTag({ content: BARE });
+  await page.evaluate(
+    async ({ at, side }) => {
+      // biome-ignore lint/suspicious/noExplicitAny: the session is only exposed to tests
+      const game = (window as any).lafrance3d;
+      game.paused = true;
+      if (game.mode !== "flyover") game.pass("flyover", false);
+      if (game.atmosphere.timeOfDay !== "day") await game.setTimeOfDay("day");
+      const { camera, scenery, scene } = game;
+      // biome-ignore lint/suspicious/noExplicitAny: three.js objects seen from a test
+      const over = (o: any) => /^(trees|frozen|grass|fallen-leaves)/.test(o.name);
+      // biome-ignore lint/suspicious/noExplicitAny: three.js objects seen from a test
+      scene.traverse((o: any) => {
+        if (over(o)) o.visible = false;
+      });
+      for (const { human } of game.crowd.walkers) human.group.visible = false;
+      // From high up, with a narrow angle: walls hardly lean.
+      const height = 420;
+      camera.fov = (2 * Math.atan(side / 2 / height) * 180) / Math.PI;
+      camera.near = 200;
+      camera.far = 700;
+      camera.updateProjectionMatrix();
+      camera.position.set(at[0], scenery.ground(...at) + height, at[1]);
+      camera.rotation.set(-Math.PI / 2, 0, 0);
+      camera.updateMatrixWorld();
+      game.image.cut();
+      for (let i = 0; i < 5; i++) game.draw();
+    },
+    { at, side },
+  );
+  return page.screenshot({ timeout: 120_000 });
+}

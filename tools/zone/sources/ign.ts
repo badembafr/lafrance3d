@@ -55,7 +55,7 @@ export async function lidarTiles(bounds: Bounds) {
   }));
 }
 
-function mapUrl(layer: string, bounds: Bounds, l: number, h: number, format: string) {
+export function mapUrl(layer: string, bounds: Bounds, l: number, h: number, format: string) {
   return `${G}/wms-r?${new URLSearchParams({
     SERVICE: "WMS",
     VERSION: "1.3.0",
