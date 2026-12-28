@@ -8,6 +8,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { openGame } from "../game-page.ts";
+import { curbside } from "./curbside.ts";
 import { inGame, openDistrict } from "./district.ts";
 import { viewpoints } from "./landmarks.ts";
 import { nonsense } from "./nonsense.ts";
@@ -41,6 +42,8 @@ try {
       .map((m) => ({ ...m, more: "" })),
     ...found,
   ];
+  const { found: astray } = await curbside(page);
+  for (const { what, x, z } of astray) console.log(`curbside      ${what} at ${x},${z}`);
   for (const { what, x, z, more } of lost) console.log(`nonsense      ${what} at ${x},${z}${more ? ` (${more})` : ""}`);
   const life = await streetLife(page);
   console.log(
@@ -72,7 +75,7 @@ try {
   writeFileSync(output.replace(/jpg$/, "txt"), `${key.join("\n")}\n`);
   console.log(`${output}\nWithout names on purpose: the answers are in the .txt beside it.`);
   if (errors.length) console.error([...new Set(errors)].slice(0, 3).join("\n"));
-  process.exitCode = defects.length || sunk.length || lost.length || errors.length ? 1 : 0;
+  process.exitCode = defects.length || sunk.length || lost.length || astray.length || errors.length ? 1 : 0;
 } finally {
   await close();
 }

@@ -108,6 +108,19 @@ if (green && structures) {
   // A tree seen on a photo may stand where the laser saw another one.
   const seen = ((structures.trees ?? []) as { p: P }[]).map((t) => t.p);
   green.trees = green.trees.filter(([x, , z]) => near(x, z, seen, 0.1) || !near(x, z, gone, 1.5));
+  for (const { p, h, r, base, species } of (structures.trees ?? []) as { p: P; h: number; r: number; base: number; species?: number }[]) {
+    if (
+      near(
+        ...p,
+        green.trees.map((t): P => [t[0], t[2]]),
+        0.1,
+      )
+    )
+      continue;
+    green.trees = green.trees.filter(([x, , z]) => !near(x, z, [p], Math.max(1.5, r * 0.6)));
+    const foot = alt[Math.round(p[1] - Z0) * l + Math.round(p[0] - X0)];
+    green.trees.push([p[0], +foot.toFixed(2), p[1], h, r, base, species ?? -1, -1]);
+  }
   green.bushes = [...green.bushes.filter((b) => b.length === 4 && !near(b[0], b[2], gone, 1.1) && !near(b[0], b[2], planted, 1)), ...shrubs];
   await writeFile(path.join(FOLDERS.output, id, "trees.json"), JSON.stringify(green));
 }

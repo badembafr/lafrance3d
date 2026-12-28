@@ -40,7 +40,15 @@ export interface Survey {
   roof?: number /** Roof tint, where a tree hides it on the aerial photo. */;
   roofing?: string /** Lean-to with another covering: faces entirely below this altitude. */;
   lowRoofing?: { under: number; tint: string };
-  compositions?: { heading: number; length?: number; cols?: unknown[]; insets?: number[][]; assumed?: boolean }[];
+  compositions?: {
+    heading: number;
+    length?: number;
+    wall?: string;
+    materialMap?: string;
+    cols?: unknown[];
+    insets?: number[][];
+    assumed?: boolean;
+  }[];
   photos?: { a: [number, number]; b: [number, number]; h: number; f: string; hollow?: number[][] }[];
 }
 
