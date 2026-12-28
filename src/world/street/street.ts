@@ -13,7 +13,7 @@ import { GIVES_WAY } from "./breakables.ts";
 import { empties, lampPost, pose as placeFurniture, planMaterial } from "./furniture.ts";
 import { closest, type Line, streets } from "./network.ts";
 import { Placing } from "./placing.ts";
-import { type BadSign, buildRoadSigns, curbside, judge } from "./road-signs.ts";
+import { type BadSign, buildRoadSigns, judge } from "./road-signs.ts";
 import { placeShelters, type Shelter } from "./shelter.ts";
 import { erect, type Mat } from "./signs.ts";
 import { type ShopSurvey, signOf } from "./trades.ts";
@@ -224,6 +224,16 @@ export function buildStreet(
   const passages = nodeList.filter((o) => o.t.highway === "crossing" && o.t["crossing:markings"] !== "no").map((o) => o.p);
   const lights: Light[] = [];
   const pf: Pose[] = [];
+  /** A street can be wider than the map says: a light left on it moves to the right of its traffic, sideways or else to the closest curb. */
+  const besideRoad = (p: V2, heading: number): V2 => {
+    if (!onRoad(p)) return p;
+    // Past a wall it is no longer the sidewalk, but the inside of a building.
+    const stands = (q: V2) => !onRoad(q) && isFree(q, 0.2) && !onTram(q, 1.8) && walls.isFree(p, q);
+    const toward = (angle: number): V2 => [Math.cos(heading + angle), Math.sin(heading + angle)];
+    // From where the traffic comes to where it goes: of two curbs as close, the one before the crossing wins.
+    const around = Array.from({ length: 13 }, (_, i) => toward(Math.PI - (i * Math.PI) / 12));
+    return placing.behindCurb(p, [toward(Math.PI / 2)], 12, stands) ?? placing.behindCurb(p, around, 12, stands) ?? p;
+  };
   for (const o of nodeList)
     if (o.t.highway === "traffic_signals" || (o.t.highway === "crossing" && o.t.crossing === "traffic_signals")) {
       const k = closest(o.p, RC);
@@ -231,11 +241,11 @@ export function buildStreet(
       lights.push({ p: k.q, axis: k.heading });
       for (const s of k.r.doubled ? [1, -1] : [k.r.direction === "Sens inverse" ? -1 : 1]) {
         const c = k.heading + (s > 0 ? 0 : Math.PI);
-        // Before the crossing, on the right of the traffic; where there is no sidewalk, rather no light than one in the middle of the street.
-        const p = [2.5, 3.5, 1.5, 4.5, 5.5, 0.8]
-          .map((back) => curbside(placing, RC, [k.q[0] - Math.cos(c) * back, k.q[1] - Math.sin(c) * back], c, 1, 0.5))
-          .find((q): q is V2 => !!q && placing.fits(q, 0.2));
-        if (!p) continue;
+        const p = besideRoad(
+          [k.q[0] - Math.cos(c) * 2.5 - Math.sin(c) * (k.r.l / 2 + 0.65), k.q[1] - Math.sin(c) * 2.5 + Math.cos(c) * (k.r.l / 2 + 0.65)],
+          c,
+        );
+        if (!placing.fits(p, 0.2)) continue; // no sidewalk around: rather no light than one in the middle of the street
         pf.push({ ...pose(p, c + Math.PI), tint: lights.length - 1 });
         placing.take(p, 0.12, GIVES_WAY.light);
       }
