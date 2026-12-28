@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { readJSON } from "../data/reading.ts";
 import { type Zone, zoneFolder } from "../data/zone.ts";
 import { dots } from "../game/bike.ts";
+import { streetsOutside } from "../game/itinerary.ts";
 import { type Disc, Obstacles } from "../game/obstacles.ts";
 import { type Atmosphere, applyLighting, type TimeOfDay } from "../rendering/atmosphere.ts";
 import { LampMap } from "../rendering/lamps.ts";
@@ -133,11 +134,12 @@ export async function buildScenery(
 
   const outside = (x: number, z: number) => x < rect[0] + 0.6 || x > rect[2] - 0.6 || z < rect[1] + 0.6 || z > rect[3] - 0.6;
   const groundEverywhere = groundOf(city, surroundings, outside);
-  if (surroundings?.open) {
-    // Walls that belong to the detailed district are already there.
+  if (surroundings) {
+    // Those of the detailed district are already there.
     const out = ([x, z]: V2) => outside(x, z);
     walls.addWalls(surroundings.walls.filter(([a, b]) => out(a) || out(b)));
     walls.addDiscs(surroundings.discs.filter(([x, z]) => outside(x, z)));
+    surroundings.pave(streetsOutside(zone, walls));
   }
   const tramLimits = surroundings?.bounds.map((v, i) => v + (i < 2 ? 4 : -4));
   const tram = await step(buildTram(zone, groundEverywhere, city.road, mobile, tramLimits, city));

@@ -9,8 +9,10 @@ export interface StreetLife {
   strays: number;
   /** People seen on the tram tracks away from any crossing, in person-seconds. */
   onTracks: number;
-  /** Cars stopped for more than 10 s without a red light. */
+  /** Cars stopped for more than 20 s without a red light: a traffic jam that nothing ends, most of the time. */
   stopped: { x: number; z: number; seconds: number }[];
+  /** Cars that went somewhere else in one step while the player could see them. */
+  vanished: { x: number; z: number }[];
   /** Largest crowd within 2.5 m. */
   packed: number;
 }
@@ -43,16 +45,24 @@ export const streetLife = (page: Page, minutes = 3, keep = 0): Promise<StreetLif
       const dt = 1 / 20;
       const still = new Map<Any, number>();
       const stopped = new Map<Any, { x: number; z: number; seconds: number }>();
+      const vanished: { x: number; z: number }[] = [];
+      const was = new Map<Any, Any>();
       const seen = { farthest: 0, strays: 0, onTracks: 0, packed: 0 };
       let looks = 0;
       for (let i = 0; i < (minutes * 60) / dt; i++) {
         game.advance(dt);
         for (const v of traffic.cars) {
+          const { position } = v.object;
+          const before = was.get(v);
+          if (before && before.distanceTo(position) > 4 && !traffic.unseen(before, game.camera.position))
+            vanished.push({ x: Math.round(before.x), z: Math.round(before.z) });
+          was.set(v, position.clone());
           const s = v.v < 0.2 && traffic.redLight(v, game.time) > 20 ? (still.get(v) ?? 0) + dt : 0;
           still.set(v, s);
-          if (s > 10 && s > (stopped.get(v)?.seconds ?? 0))
+          if (s > 20 && s > (stopped.get(v)?.seconds ?? 0))
             stopped.set(v, { x: Math.round(v.object.position.x), z: Math.round(v.object.position.z), seconds: Math.round(s) });
         }
+        game.look();
         if (i % 20) continue;
         looks++;
         for (const m of crowd.walkers) {
@@ -71,6 +81,7 @@ export const streetLife = (page: Page, minutes = 3, keep = 0): Promise<StreetLif
         farthest: Math.round(seen.farthest * 10) / 10,
         strays: Math.round((seen.strays / looks) * 10) / 10,
         stopped: [...stopped.values()].sort((a, b) => b.seconds - a.seconds),
+        vanished,
       };
     },
     { minutes, keep },

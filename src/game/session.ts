@@ -274,7 +274,7 @@ export class Session {
       {
         zone,
         walls,
-        ground: city.ground,
+        ground: scenery.ground,
         lights: street.lights,
         lightColor: street.green,
         tramsets: () => tram.tramsets,
@@ -1232,8 +1232,7 @@ export class Session {
     atmosphere.shadows.pace = this.resolution.thrifty ? 6 : 3;
     atmosphere.shadows.prepare(camera);
     this.lights.animate(this.time, position);
-    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    street.watch(position, this.frustum.setFromProjectionMatrix(this.projection));
+    street.watch(position, this.look());
     rooms.watch(position, this.frustum);
     this.image.render(atmosphere.air, this.lastStep);
     this.shouts.place(camera, this.dashboard.canvas, this.time);
@@ -1244,6 +1243,13 @@ export class Session {
     if (this.turn % gap) return;
     const phase = this.studio.active ? 0 : Math.floor(this.turn / gap) & 1;
     this.probe.render(this.renderer, this.scene, position, this.outOfReflections, phase, this.scenery.ground(position.x, position.z));
+  }
+
+  /** What the camera sees, which tells the traffic where it can move a car out of sight. Tools that let time go by without drawing call it too. */
+  look() {
+    const { camera } = this;
+    camera.updateMatrixWorld();
+    return this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   }
 
   /** Updates the mini-map, the speed, the street and the places. */

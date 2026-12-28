@@ -47,6 +47,7 @@ try {
     `street life   farthest step aside ${life.farthest} m, ${life.strays} strays, ${life.onTracks} s on the tracks, up to ${life.packed} people packed together`,
   );
   for (const { x, z, seconds } of life.stopped) console.log(`street life   a car stopped ${seconds} s for no light at ${x},${z}`);
+  for (const { x, z } of life.vanished) console.log(`street life   a car vanished in plain sight at ${x},${z}`);
   await page.addStyleTag({ content: BARE });
   const stops = viewpoints(zone, 5);
   const pictures: Buffer[] = [];

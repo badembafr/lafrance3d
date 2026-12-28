@@ -200,6 +200,8 @@ export function buildStreet(
   /** Foot of a facade where one walks: on a slope, it is higher than the lowest corner of the building. `n`: where the facade looks. */
   const footAt = (f: { ground: number }, p: V2, n: number) =>
     Math.max(f.ground, Math.min(...[0.7, 1.5].map((d) => ground(p[0] + Math.cos(n) * d, p[1] + Math.sin(n) * d))));
+  /** Far enough from the wall to pass in front of its moldings. */
+  const PLATE = 0.08;
   const plates = new Map<string, Pose[]>();
   for (const o of nodes.values())
     if (o.n >= 3)
@@ -214,7 +216,7 @@ export function buildStreet(
           const p: V2 = [f.a[0] + ((f.b[0] - f.a[0]) * s) / L, f.a[1] + ((f.b[1] - f.a[1]) * s) / L];
           const d = d2(o.p, p);
           const n = c + Math.PI / 2;
-          if (d < 24 && (!m || d < m.d)) m = { d, p: [p[0] + Math.cos(n) * 0.05, p[1] + Math.sin(n) * 0.05], heading: n, y: footAt(f, p, n) };
+          if (d < 24 && (!m || d < m.d)) m = { d, p: [p[0] + Math.cos(n) * PLATE, p[1] + Math.sin(n) * PLATE], heading: n, y: footAt(f, p, n) };
         }
         if (m) {
           const l = plates.get(name) ?? plates.set(name, []).get(name)!;

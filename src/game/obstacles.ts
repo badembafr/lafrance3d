@@ -13,6 +13,19 @@ const LYING = 9;
 const QUAY = 0.4;
 /** One wall: both ends, whom it stops, its height, its bar, and whom it stops when it stands. */
 type Segment = [number, number, number, number, number, number, number, number];
+/** A building at least this high hides what is behind it from the street, in meters. */
+const TALL = 3.6;
+
+/** Share of the way from (x, z), along (dx, dz), before it meets a wall: Infinity if it does not. */
+function meeting(x: number, z: number, dx: number, dz: number, [a, b, c, d]: Segment) {
+  const ex = c - a;
+  const ez = d - b;
+  const k = dx * ez - dz * ex;
+  if (Math.abs(k) < 1e-9) return Infinity;
+  const t = ((a - x) * ez - (b - z) * ex) / k;
+  const u = ((a - x) * dz - (b - z) * dx) / k;
+  return t > 0 && u >= 0 && u <= 1 ? t : Infinity;
+}
 
 /** A room under the street: whoever is down there, below the `bar`, only meets its own walls. */
 export interface Cellar {
@@ -27,8 +40,11 @@ export class Obstacles {
   private s: Segment[] = [];
   /** Altitude of whoever moves: on a bridge, its guard rails stop them; below, they pass underneath. */
   y = 99;
+  /** The first walls are those of the buildings: here, whether each one hides the street behind it. */
+  private readonly tall: boolean[];
   constructor(panels: number[][], zone: Pick<Zone, "water">, quays: number[][] | null = null) {
     for (const p of panels) this.add([p[1] / 100, p[2] / 100], [p[3] / 100, p[4] / 100]);
+    this.tall = panels.map((p) => Math.min(p[6], p[7]) > TALL * 100);
     if (quays) for (const q of quays) this.add([q[0], q[1]], [q[2], q[3]], EVERYBODY, QUAY);
     else for (const poly of zone.water.flat()) for (const an of poly) for (let i = 1; i < an.length; i++) this.add(an[i - 1], an[i], EVERYBODY, QUAY);
   }
@@ -197,16 +213,24 @@ export class Obstacles {
     let height = 0;
     const rx = b[0] - a[0];
     const ry = b[1] - a[1];
-    for (const [x, y, c, d, , top] of this.near(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) {
-      const sx = c - x;
-      const sy = d - y;
-      const k = rx * sy - ry * sx;
-      if (Math.abs(k) < 1e-9) continue;
-      const t = ((x - a[0]) * sy - (y - a[1]) * sx) / k;
-      const u = ((x - a[0]) * ry - (y - a[1]) * rx) / k;
-      if (t > 0 && t < share && u >= 0 && u <= 1) [share, height] = [t, top];
+    for (const wall of this.near(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) {
+      const t = meeting(a[0], a[1], rx, ry, wall);
+      if (t < share) [share, height] = [t, wall[5]];
     }
     return { share, height };
+  }
+  /** A building stands between two points of the street. */
+  hides(a: V2, b: V2) {
+    const [rx, ry] = [b[0] - a[0], b[1] - a[1]];
+    const steps = Math.ceil(Math.hypot(rx, ry) / 4);
+    let cell = "";
+    for (let i = 0; i <= steps; i++) {
+      const next = `${Math.floor((a[0] + (rx * i) / steps) / 8)},${Math.floor((a[1] + (ry * i) / steps) / 8)}`;
+      if (next === cell) continue;
+      cell = next;
+      if (this.cells.get(cell)?.some((k) => this.tall[k] && meeting(a[0], a[1], rx, ry, this.s[k]) < 1)) return true;
+    }
+    return false;
   }
   /** Fraction of the path a -> b covered before the first wall (1 if none). */
   distance(a: V2, b: V2) {

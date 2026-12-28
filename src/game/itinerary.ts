@@ -1,5 +1,5 @@
 import type { Zone } from "../data/zone.ts";
-import { inFrame, type V2 } from "../shared/coordinates.ts";
+import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../shared/geometry.ts";
 import { rand } from "../shared/random.ts";
 import type { Obstacles } from "./obstacles.ts";
@@ -15,10 +15,14 @@ interface Stretch {
   /** Wide enough for two lanes. */
   wide: boolean;
   name: string | null;
+  /** How little one wants to drive there again. */
+  wear: number;
   /** Junction that cars leave from, in a one-way street. */
   departure: string | null;
   /** Offsets from the axis surveyed by hand: cars southbound and northbound, then bikes. */
   offsets?: number[][];
+  /** Of the carriageway, in meters. */
+  width: number;
 }
 interface RawPoint {
   p: V2;
@@ -33,6 +37,8 @@ export interface ItineraryOptions {
   /** Distance kept from the edges of the zone. */
   margin: number;
   departure?: V2;
+  /** Leaves the district by a street that goes on outside, then comes in by another one: one way after the other, with a gap between them. */
+  through?: boolean;
 }
 export interface Position {
   x: number;
@@ -42,35 +48,63 @@ export interface Position {
 }
 
 const key = (p: V2) => `${Math.round(p[0])},${Math.round(p[1])}`;
+/** With less than this inside the district, in meters, a way is not worth driving. */
+const SHORTEST = 40;
+/** Cars leave the district this far from its edge, in meters, by steps, and with this much room on each side. */
+const AWAY = { reach: 95, step: 5, room: 3 };
 const NOT_DRIVABLE = /Escalier/;
 const CAR_FREE = /Sentier|empierr|Chemin/;
+/** Most of the traffic goes there: cars take these streets more often than the others. */
+const BUSY = /^(boulevard|avenue)\b/i;
+const WEAR = { busy: 1.2, usual: 3 };
 
-/** Continuous circuit in the real streets (BD TOPO axes), one point per meter. */
+/** Streets that leave the district, as far as cars drive on them. */
+export function streetsOutside(zone: Zone, obstacles: Obstacles) {
+  const outer = new Set<string>();
+  const mapped = stretchesOf(zone, obstacles, { bike: false, margin: 0, through: true }, outer);
+  return mapped.concat(goingOn(mapped, outer, zone.frame, obstacles)).filter(({ pts }) => pts.some((p) => !inFrame(p, zone.frame)));
+}
+
+/** Continuous circuit in the real streets (BD TOPO axes), one point per meter; or several ways through the district, one after the other. */
 export class Itinerary {
   readonly pts: V2[] = [];
   readonly names: (string | null)[] = [];
+  /** For each point, the last one of its way. */
+  private readonly last: number[] = [];
 
   constructor(zone: Zone, obstacles: Obstacles, options: ItineraryOptions) {
-    const stretches = withoutDeadEnds(stretchesOf(zone, obstacles, options));
+    const outer = new Set<string>();
+    const mapped = stretchesOf(zone, obstacles, options, outer);
+    const stretches = withoutDeadEnds(mapped.concat(goingOn(mapped, outer, zone.frame, obstacles)), outer);
     if (!stretches.length) return;
-    const line = soften(sample(path(stretches, options)));
-    const offsets = discard(line, obstacles, options.bike ? 0.75 : 1.2);
-    line.forEach((q, i) => {
-      const d = Math.hypot(...offsets[i]);
-      const f = d > 1.8 ? 1.8 / d : 1;
-      this.pts.push([q.p[0] + offsets[i][0] * f, q.p[1] + offsets[i][1] * f]);
-      this.names.push(q.name);
-    });
+    for (const way of ways(stretches, outer, options)) {
+      const line = soften(sample(way));
+      if (line.filter(({ p }) => inFrame(p, zone.frame)).length < SHORTEST) continue;
+      const offsets = discard(line, obstacles, options.bike ? 0.75 : 1.2);
+      const last = this.pts.length + line.length - 1;
+      line.forEach((q, i) => {
+        const d = Math.hypot(...offsets[i]);
+        const f = d > 1.8 ? 1.8 / d : 1;
+        this.pts.push([q.p[0] + offsets[i][0] * f, q.p[1] + offsets[i][1] * f]);
+        this.names.push(q.name);
+        this.last.push(last);
+      });
+    }
   }
 
   get length() {
     return Math.max(0, this.pts.length - 3);
   }
 
+  /** Where the way that passes at distance `s` ends: the next one starts somewhere else. */
+  end(s: number) {
+    return this.last[clamp(Math.floor(s), 0, this.pts.length - 1)] - 2;
+  }
+
   /** Position and heading at distance `s`, in meters from the start. */
   en(s: number): Position {
     const n = this.pts.length - 2;
-    const i = clamp(Math.floor(s), 0, n - 1);
+    const i = Math.min(clamp(Math.floor(s), 0, n - 1), this.end(s));
     const f = Math.min(1, s - i);
     const a = this.pts[i];
     const b = this.pts[i + 1];
@@ -100,13 +134,23 @@ export class Itinerary {
   }
 }
 
-function stretchesOf(zone: Zone, obstacles: Obstacles, { bike, margin }: ItineraryOptions): Stretch[] {
+/** `outer` receives the junctions outside the district: a street that ends there goes on, further than what is drawn. */
+function stretchesOf(
+  zone: Zone,
+  obstacles: Obstacles,
+  { bike, margin, through }: Pick<ItineraryOptions, "bike" | "margin" | "through">,
+  outer: Set<string>,
+): Stretch[] {
   const res: Stretch[] = [];
   for (const road of zone.roads) {
-    if (road.level !== 0 || NOT_DRIVABLE.test(road.nature) || (!bike && CAR_FREE.test(road.nature))) continue;
+    if (road.level !== 0 || NOT_DRIVABLE.test(road.nature)) continue;
+    // The national map gives no width to cycle tracks.
+    if (!bike && (CAR_FREE.test(road.nature) || road.width == null)) continue;
     const { pts } = road;
-    if (pts.some((p) => !inFrame(p, zone.frame, margin))) continue;
+    const out = pts.filter((p) => !inFrame(p, zone.frame, margin));
+    if (out.length && !through) continue;
     if (pts.some((p, i) => i > 0 && !obstacles.isFree(pts[i - 1], p))) continue;
+    for (const p of [pts[0], pts[pts.length - 1]]) if (out.includes(p)) outer.add(key(p));
     const inverse = !bike && road.direction === "Sens inverse";
     const direction = inverse ? pts.slice().reverse() : pts;
     const surveys = road.offsets;
@@ -118,6 +162,8 @@ function stretchesOf(zone: Zone, obstacles: Obstacles, { bike, margin }: Itinera
       doubled: road.direction === "Double sens" || bike,
       wide: road.direction === "Double sens" && (road.width ?? 4) >= 4,
       name: road.name,
+      wear: !bike && BUSY.test(road.name ?? "") ? WEAR.busy : WEAR.usual,
+      width: road.width ?? 4,
       departure: road.direction === "Sens direct" ? key(pts[0]) : road.direction === "Sens inverse" ? key(pts[pts.length - 1]) : null,
       offsets: surveys && inverse ? surveys.slice().reverse() : surveys,
     });
@@ -125,45 +171,104 @@ function stretchesOf(zone: Zone, obstacles: Obstacles, { bike, margin }: Itinera
   return res;
 }
 
+/** The map stops soon after the edge of the district: from there, real streets go straight on as long as nothing stands in the way. */
+function goingOn(stretches: Stretch[], outer: Set<string>, frame: Frame, obstacles: Obstacles): Stretch[] {
+  return [...outer].flatMap((junction) => {
+    const here = stretches.filter((t) => t.start === junction || t.end === junction);
+    const longer = here
+      .filter((t) => t.name && (here.length === 1 || (BUSY.test(t.name) && here.every((x) => x === t || x.name !== t.name))))
+      .map((t) => {
+        const leaves = t.end === junction;
+        const last = leaves ? t.pts.length - 1 : 0;
+        const from = t.pts[last];
+        const back = t.pts[leaves ? Math.max(0, last - 2) : Math.min(t.pts.length - 1, 2)];
+        const d = d2(back, from) || 1;
+        const [ux, uz] = [(from[0] - back[0]) / d, (from[1] - back[1]) / d];
+        const at = (k: number, side: number): V2 => [from[0] + ux * k - uz * side, from[1] + uz * k + ux * side];
+        const free = (k: number) =>
+          !inFrame(at(k, 0), frame) && [-1, 0, 1].every((side) => obstacles.isFree(at(k - AWAY.step, side * AWAY.room), at(k, side * AWAY.room)));
+        let length = 0;
+        while (inFrame(at(length, 0), frame, -AWAY.reach) && free(length + AWAY.step)) length += AWAY.step;
+        const pts: V2[] = [from, at(length, 0)];
+        const offsets = t.offsets && [t.offsets[last], t.offsets[last]];
+        if (!leaves) pts.reverse();
+        return { ...t, start: key(pts[0]), end: key(pts[1]), pts, length, offsets };
+      })
+      .reduce<Stretch | null>((m, t) => (m && m.length > t.length ? m : t), null);
+    if (!longer || longer.length < AWAY.step * 3) return [];
+    outer.delete(junction);
+    outer.add(otherEnd(longer, junction));
+    return [longer];
+  });
+}
+
 /** Removes dead ends, to avoid making U-turns all the time. */
-function withoutDeadEnds(stretches: Stretch[]) {
+function withoutDeadEnds(stretches: Stretch[], outer: Set<string>) {
   let rest = stretches;
   for (let k = 0; k < 6; k++) {
     const count = new Map<string, number>();
     for (const t of rest) for (const c of [t.start, t.end]) count.set(c, (count.get(c) ?? 0) + 1);
-    const keep = rest.filter((t) => count.get(t.start)! > 1 && count.get(t.end)! > 1);
+    const goesOn = (end: string) => count.get(end)! > 1 || outer.has(end);
+    const keep = rest.filter((t) => goesOn(t.start) && goesOn(t.end));
     if (keep.length === rest.length || keep.length < 4) break;
     rest = keep;
   }
   return rest;
 }
 
-/** Links the stretches: the least visited first, without sharp turns, in the direction of traffic when possible. */
-function path(stretches: Stretch[], { seed, length, bike, departure }: ItineraryOptions): RawPoint[] {
+const otherEnd = (t: Stretch, end: string) => (t.start === end ? t.end : t.start);
+
+/** For each stretch, the ends worth driving to: outside the district, or where another stretch goes on, and so on for ever. One-way streets make traps. */
+function leadingOn(stretches: Stretch[], links: Map<string, Stretch[]>, outer: Set<string>) {
+  const leads = new Map(stretches.map((t) => [t, new Set(t.doubled ? [t.start, t.end] : [t.end])]));
+  const goesOn = (t: Stretch, end: string) => outer.has(end) || links.get(end)!.some((x) => x !== t && leads.get(x)!.has(otherEnd(x, end)));
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [t, ends] of leads) for (const end of ends) if (!goesOn(t, end)) changed = ends.delete(end);
+  }
+  return leads;
+}
+
+/** Links the stretches: the least visited first, without sharp turns, in the direction of traffic when possible. A new way starts each time one leaves the district. */
+function ways(stretches: Stretch[], outer: Set<string>, { seed, length, bike, departure }: ItineraryOptions): RawPoint[][] {
   const random = rand(seed);
   const links = new Map<string, Stretch[]>();
   for (const t of stretches) for (const c of [t.start, t.end]) links.set(c, [...(links.get(c) ?? []), t]);
+  const leads = leadingOn(stretches, links, outer);
+  const from = (junction: string) => (links.get(junction) ?? []).filter((x) => leads.get(x)!.has(otherEnd(x, junction)));
   const D = departure ?? stretches[Math.floor(random() * stretches.length)].pts[0];
   const distance = (t: Stretch) => Math.min(...t.pts.map((p) => d2(p, D)));
   const passages = new Map<Stretch, number>();
-  const raw: RawPoint[] = [];
-  let t = stretches.reduce((m, x) => (distance(x) < distance(m) ? x : m));
-  let here = t.start;
-  for (let total = 0; total < length; ) {
+  const res: RawPoint[][] = [[]];
+  const useful = stretches.filter((x) => leads.get(x)!.size);
+  let t = (useful.length ? useful : stretches).reduce((m, x) => (distance(x) < distance(m) ? x : m));
+  let here = useful.length && !leads.get(t)!.has(t.end) ? t.end : t.start;
+  const mayLeave = [...outer].some((junction) => useful.some((x) => leads.get(x)!.has(junction)));
+  for (let total = 0; total < length || (mayLeave && !outer.has(here) && total < length * 2); ) {
     const go = t.start === here;
     const pts = go ? t.pts : t.pts.slice().reverse();
     const offsets = t.offsets && (go ? t.offsets : t.offsets.slice().reverse());
     const usual = t.wide ? (bike ? 1.3 : 1.5) : bike ? 0.6 : 0;
-    pts.forEach((p, i) => {
+    for (const [i, p] of pts.entries()) {
       const southward = pts[Math.min(pts.length - 1, i + 1)][1] - pts[Math.max(0, i - 1)][1] > 0;
       const survey = offsets?.[i];
-      raw.push({ p, name: t.name, gap: survey ? survey[(bike ? 2 : 0) + (southward ? 0 : 1)] : usual });
-    });
+      res[res.length - 1].push({ p, name: t.name, gap: survey ? survey[(bike ? 2 : 0) + (southward ? 0 : 1)] : usual });
+    }
     total += t.length;
     passages.set(t, (passages.get(t) ?? 0) + 1);
     here = go ? t.end : t.start;
     const previous = t;
-    const proceed = (links.get(here) ?? []).filter((x) => x !== previous && (x.doubled || x.start === here));
+    const proceed = from(here).filter((x) => x !== previous);
+    if (!proceed.length && outer.has(here)) {
+      // Out of the district: in again by the street that has been used the least.
+      const ins = [...outer].flatMap((junction) =>
+        from(junction).map((x) => ({ x, junction, note: (passages.get(x) ?? 0) * x.wear + random() + (x === previous ? 2 : 0) })),
+      );
+      if (!ins.length) break;
+      ({ x: t, junction: here } = ins.reduce((m, x) => (x.note < m.note ? x : m)));
+      res.push([]);
+      continue;
+    }
     if (!proceed.length) {
       if (!t.doubled) break;
       continue;
@@ -174,11 +279,11 @@ function path(stretches: Stretch[], { seed, length, bike, departure }: Itinerary
       const q = x.start === here ? x.pts[1] : x.pts[x.pts.length - 2];
       const bend = Math.abs(wrapAngle(Math.atan2(q[1] - u[1], q[0] - u[0]) - Math.atan2(u[1] - w[1], u[0] - w[0])));
       const wrongWay = x.departure && x.departure !== here ? 9 : 0;
-      return (passages.get(x) ?? 0) * 3 + (bend > 2.3 ? 6 : bend * 0.4) + random() * 0.8 - (x.name ? 0.6 : 0) + wrongWay;
+      return (passages.get(x) ?? 0) * x.wear + (bend > 2.3 ? 6 : bend * 0.4) + random() * 0.8 - (x.name ? 0.6 : 0) + wrongWay;
     };
     t = proceed.reduce((m, x) => (cost(x) < cost(m) ? x : m));
   }
-  return raw;
+  return res;
 }
 
 /** One point per meter, shifted to the right of the axis. */

@@ -24,7 +24,15 @@ interface SurroundingsFile {
   facades?: number[][];
 }
 type Rect = [number, number, number, number];
+/** Seen from the district, a street that leaves it: sidewalks, then the carriageway, each with its width beyond that of the map, in meters. */
+const STREET = [
+  [8, "#8d8a86"],
+  [3, "#6f6f73"],
+] as const;
+
 export interface Surroundings {
+  /** Draws streets on the ground. */
+  pave: (streets: { pts: V2[]; width: number }[]) => void;
   group: THREE.Group;
   open: boolean;
   /** Everything the player bumps into: facades and banks, then trunks and parked cars. */
@@ -693,8 +701,32 @@ export async function loadSurroundings(
   }
   const banks = f.water.map(([, c]) => c.map(([x, zz]): V2 => [x, zz]));
   for (const c of banks) walls.push(...c.map((p, i): [V2, V2] => [p, c[(i + 1) % c.length]]));
+  /** On the aerial photo, crowns hide the streets and make lawns of them: those that leave the district are drawn again. */
+  const pave = (streets: { pts: V2[]; width: number }[]) => {
+    const canvas = document.createElement("canvas");
+    const photo = map.image as HTMLImageElement;
+    [canvas.width, canvas.height] = [photo.width, photo.height];
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.drawImage(photo, 0, 0);
+    const scale = photo.width / L;
+    [context.lineCap, context.lineJoin] = ["round", "round"];
+    context.globalCompositeOperation = "source-atop";
+    context.setTransform(scale, 0, 0, scale, -X0 * scale, -Z0 * scale);
+    for (const [more, color] of STREET)
+      for (const { pts, width } of streets) {
+        context.beginPath();
+        for (const p of pts) context.lineTo(...p);
+        [context.lineWidth, context.strokeStyle] = [width + more, color];
+        context.stroke();
+      }
+    (map as THREE.Texture).image = canvas;
+    map.needsUpdate = true;
+  };
+
   return {
     group,
+    pave,
     open: f.open ?? false,
     walls,
     footprints,
