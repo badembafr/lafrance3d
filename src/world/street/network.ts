@@ -107,7 +107,7 @@ export class Line {
 
 /** OpenStreetMap tram tracks, joined end to end in their direction of travel and limited to the loaded zone. */
 /** `limits`: extends the tracks outside the zone, up to this scene rectangle [x min, z min, x max, z max]. */
-export function tramTracks(zone: Zone, limits?: number[]): Line[] {
+export function tramTracks(zone: Pick<Zone, "osm" | "frame">, limits?: number[]): Line[] {
   const within = (p: V2) => (limits ? inFrame(p, { x0: limits[0], z0: limits[1], x1: limits[2], z1: limits[3] }) : inFrame(p, zone.frame, 1));
   let v = zone.osm.filter((o) => o.tags.railway === "tram" && o.pts.length > 1 && o.tags.oneway === "yes").map((o) => o.pts);
   for (let ok = true; ok; ) {

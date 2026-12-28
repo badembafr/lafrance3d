@@ -83,8 +83,12 @@ node[shop];node[amenity];node[highway];node[barrier];node[public_transport];node
 nwr[military];nwr[landuse=military];nwr[government];nwr[office=diplomatic];nwr[power~"plant|substation"];nwr["plant:source"];nwr["generator:source"=nuclear];nwr[industrial];nwr[hazard];nwr[man_made~"water_works|reservoir_covered"];nwr[telecom];nwr[aeroway=aerodrome];nwr[amenity=prison];
 way[highway];way[building];way[shop];way[amenity];way[barrier];way[railway];way[natural];way[leisure];way[landuse=grass];
 );out body geom;`;
-  const r = await downloadJSON(HOSTS.overpass, "osm", `data=${encodeURIComponent(query)}`);
-  return (r.elements as Element[]).map(read).filter((o) => o.pts.length);
+  const failures: string[] = [];
+  for (const server of HOSTS.overpass) {
+    const r = await downloadJSON(server, "osm", `data=${encodeURIComponent(query)}`).catch((e: Error) => failures.push(e.message));
+    if (typeof r !== "number") return (r.elements as Element[]).map(read).filter((o) => o.pts.length);
+  }
+  throw new Error(failures.join("; "));
 }
 
 function read(el: Element) {

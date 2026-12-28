@@ -20,7 +20,7 @@ const NEEDED: Site[] = [
     lost: "le relief, les bâtiments et les photos aériennes",
   },
   {
-    hosts: ["overpass-api.de"],
+    hosts: ["overpass-api.de", "overpass.private.coffee"],
     gives: "shops, trees, crossings, lamps, benches (OpenStreetMap)",
     lost: "les commerces, les arbres, les passages piétons",
   },

@@ -150,8 +150,7 @@ export class Swimmer {
   }
 
   private slide(p: Mobile, dt: number, walls: Terrain["walls"], limits: Terrain["limits"]) {
-    p.x = clamp(p.x + Math.cos(p.heading) * p.v * dt, limits.x0, limits.x1);
-    p.z = clamp(p.z + Math.sin(p.heading) * p.v * dt, limits.z0, limits.z1);
+    [p.x, p.z] = limits.hold(p.x + Math.cos(p.heading) * p.v * dt, p.z + Math.sin(p.heading) * p.v * dt);
     const push = walls.pushOut(p, 0.36, true);
     p.x += push.x;
     p.z += push.z;

@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { SunLight } from "three/addons/lights/SunLight.js";
 import { SunLightShadow } from "three/addons/lights/SunLightShadow.js";
 import { readTexture } from "../data/mesh.ts";
-import type { Air } from "./image-pipeline.ts";
-import { applyLighting, loadVolume, setVolume, shared } from "./lighting.ts";
+import { type Air, BACKSTAGE } from "./image-pipeline.ts";
+import { applyLighting, PlaceLight, shared } from "./lighting.ts";
 import { SETTINGS, type TimeOfDay } from "./times-of-day.ts";
 
 export { applyLighting, shared, type TimeOfDay };
@@ -34,11 +34,11 @@ const FRAG = `
 const skies: Partial<Record<TimeOfDay, THREE.Texture>> = {};
 const underway = new Map<TimeOfDay, Promise<void>>();
 
-/** Loads the sky and indirect light of a time of day; only once, even if asked again. */
-function loadSky(timeOfDay: TimeOfDay, zone: string, lite: boolean) {
+/** Loads the sky of a time of day; only once, even if asked again. */
+function loadSky(timeOfDay: TimeOfDay, lite: boolean) {
   const already = underway.get(timeOfDay);
   if (already) return already;
-  const load = Promise.all([readTexture(`materials/sky-${timeOfDay}.webp`, lite ? 3072 : 0, 768), loadVolume(zone, timeOfDay)]).then(([texture]) => {
+  const load = readTexture(`materials/sky-${timeOfDay}.webp`, lite ? 3072 : 0, 768).then((texture) => {
     texture.colorSpace = THREE.NoColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -142,7 +142,6 @@ export class Atmosphere {
     private scene: THREE.Scene,
     renderer: THREE.WebGLRenderer,
     private mobile: boolean,
-    private zone: string,
     private lite: boolean,
   ) {
     this.u = {
@@ -183,6 +182,7 @@ export class Atmosphere {
     const s = this.sun;
     s.shadow = this.shadows as unknown as typeof s.shadow;
     s.castShadow = true;
+    s.layers.enable(BACKSTAGE);
     s.shadow.camera.layers.enable(1);
     s.shadow.camera.layers.enable(3);
     s.shadow.mapSize.setScalar(mobile ? 1536 : 2048);
@@ -210,8 +210,26 @@ export class Atmosphere {
     scene.add(this.rain);
   }
   /** Await it before `apply`. */
-  prepare(m: TimeOfDay) {
-    return loadSky(m, this.zone, this.lite);
+  async prepare(m: TimeOfDay) {
+    await Promise.all([loadSky(m, this.lite), ...[...this.places].map((place) => place.load(m))]);
+  }
+  /** Light of each open district; the one where the player is lights what moves. */
+  private readonly places = new Set<PlaceLight>();
+  private here: PlaceLight | null = null;
+  /** `base`: folder of the district. */
+  light(base: string) {
+    const place = new PlaceLight(base);
+    this.places.add(place);
+    this.here ??= place;
+    return place;
+  }
+  enter(place: PlaceLight) {
+    this.here = place;
+    place.follow();
+  }
+  forget(place: PlaceLight) {
+    this.places.delete(place);
+    place.dispose();
   }
   /** Switches to a time of day. Called without awaiting `prepare`, it shows a temporary sky. */
   configure(m: TimeOfDay) {
@@ -239,7 +257,8 @@ export class Atmosphere {
     this.sun.updateMatrixWorld();
     shared.skyE.value.fromArray(m === "night" ? [0.085, 0.075, 0.11] : [0.9, 1.1, 1.4]);
     shared.sunE.value.fromArray(r.sun).multiplyScalar(r.force);
-    setVolume(m);
+    for (const place of this.places) place.show(m);
+    this.here?.follow();
     a.sky = sky;
     a.haze.fromArray(r.air[0]).multiplyScalar(r.sky);
     a.sun.fromArray(r.air[1]);

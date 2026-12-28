@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bump, type Driver, driver, FLAT, type Handling, newDriver } from "../../src/game/car-driving.ts";
 import type { Command, Terrain } from "../../src/game/riding.ts";
+import { Area } from "../../src/shared/coordinates.ts";
 
 const CAR: Handling = { power: 270, pull: 10.4, rear: 0.6, grip: 1.12, topSpeed: 72, gears: null };
 const GEARED: Handling = { ...CAR, power: 225, gears: [14, 21, 29, 38, 48, 59, 70, 82] };
@@ -10,7 +11,7 @@ const LOT = {
   ground: () => 0,
   walls: { cellar: () => null, isFree: () => true, pushOut: () => ({ x: 0, z: 0, hit: false }) },
   movers: () => [],
-  limits: { x0: -1e6, z0: -1e6, x1: 1e6, z1: 1e6 },
+  limits: new Area([{ x0: -1e6, z0: -1e6, x1: 1e6, z1: 1e6 }], 0),
 } as unknown as Terrain;
 const IDLE: Command = { advance: 0, brake: 0, turn: 0, fast: false, wheelie: false, handbrake: false, pivot: 0, touch: false };
 

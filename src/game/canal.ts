@@ -68,7 +68,6 @@ export class Canal {
 
   /** The small boat waits along the longest straight bank low enough to step aboard. */
   private mooring(quays: number[][]) {
-    const { x0, z0, x1, z1 } = this.terrain.limits;
     const banks = quays.flatMap(([ax, az, bx, bz, level, trim, lowest]) => {
       if (lowest !== undefined) return [];
       const length = Math.hypot(bx - ax, bz - az);
@@ -78,8 +77,7 @@ export class Canal {
       const out = KINDS.skiff.half + MOORING;
       const at: V2 = [m[0] - land[0] * out, m[1] - land[1] * out];
       const top = trim || this.terrain.ground(m[0] + land[0] * 0.9, m[1] + land[1] * 0.9);
-      const inside = at[0] > x0 + 6 && at[0] < x1 - 6 && at[1] > z0 + 6 && at[1] < z1 - 6;
-      return inside && length > 8 && this.water.levelAt(at) !== null ? [{ at, heading, length, high: top - level }] : [];
+      return this.terrain.limits.has(...at, 6) && length > 8 && this.water.levelAt(at) !== null ? [{ at, heading, length, high: top - level }] : [];
     });
     const easy = banks.filter((b) => b.high < STEP);
     return (easy.length ? easy : banks).sort((a, b) => b.length - a.length)[0] ?? null;

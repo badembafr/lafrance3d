@@ -3,7 +3,7 @@ import test from "node:test";
 import type { Zone } from "../../src/data/zone.ts";
 import { Obstacles } from "../../src/game/obstacles.ts";
 import type { V2 } from "../../src/shared/coordinates.ts";
-import { mastFeet } from "../../src/world/life/tram.ts";
+import { mastFeet } from "../../src/world/life/tracks.ts";
 import { Line, streets } from "../../src/world/street/network.ts";
 import { Placing } from "../../src/world/street/placing.ts";
 import { buildRoadSigns, judge } from "../../src/world/street/road-signs.ts";

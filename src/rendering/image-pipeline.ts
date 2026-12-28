@@ -631,6 +631,8 @@ export interface Level {
   quick?: boolean /** Motion blur; on unless refused. */;
   blur?: boolean;
 }
+/** Layer of what is being prepared: no image shows it, but the sun shines there too. */
+export const BACKSTAGE = 5;
 /** Moving object: its box (center and half-sizes, in its frame) serves to find its pixels and their speed. */
 export interface Mobile {
   o: THREE.Object3D;
@@ -778,6 +780,33 @@ export class ImagePipeline {
   cut() {
     this.brandNew = true;
     this.previous = new WeakMap();
+  }
+  private readonly backstage = new THREE.PerspectiveCamera();
+  private small: THREE.WebGLRenderTarget | null = null;
+  /** Hands new objects of the scene to the graphics card without showing them: drawn once on a few pixels, with the programs of the real image. */
+  rehearse(objects: THREE.Object3D[]) {
+    const { r: renderer, backstage: camera } = this;
+    this.small ??= target(8, 8, { depthBuffer: true, samples: this.level.msaa });
+    const before = objects.map((o) => ({ o, mask: o.layers.mask, culled: o.frustumCulled }));
+    for (const o of objects) {
+      o.layers.set(BACKSTAGE);
+      o.frustumCulled = false;
+    }
+    camera.copy(this.cam);
+    camera.layers.set(BACKSTAGE);
+    const { toneMapping } = renderer;
+    const { autoUpdate } = renderer.shadowMap;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(this.small);
+    renderer.render(this.s, camera);
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = autoUpdate;
+    renderer.toneMapping = toneMapping;
+    for (const { o, mask, culled } of before) {
+      o.layers.mask = mask;
+      o.frustumCulled = culled;
+    }
   }
   /** Photo mode: shift of the lens inside its aperture and focus distance; accumulation happens elsewhere. */
   lens: { dx: number; dy: number; D: number } | null = null;

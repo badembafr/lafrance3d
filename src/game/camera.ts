@@ -172,9 +172,8 @@ export class GameCamera {
     const ahead = (k.advance - k.brake) * pace;
     const side = k.turn * pace;
     const stride = new THREE.Vector3(toward.x * ahead - toward.z * side, 0, toward.z * ahead + toward.x * side);
-    const { x0, z0, x1, z1 } = terrain.limits;
-    stride.x = clamp(orbit.target.x + stride.x, x0, x1) - orbit.target.x;
-    stride.z = clamp(orbit.target.z + stride.z, z0, z1) - orbit.target.z;
+    const [x, z] = terrain.limits.hold(orbit.target.x + stride.x, orbit.target.z + stride.z);
+    stride.set(x - orbit.target.x, 0, z - orbit.target.z);
     orbit.target.add(stride);
     camera.position.add(stride);
     if (!k.pivot) return;

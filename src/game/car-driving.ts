@@ -180,10 +180,9 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, peop
   shiftGears(p, dt, car);
 
   collide(p, terrain, dt);
-  const { x0, z0, x1, z1 } = terrain.limits;
-  if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) p.v *= Math.exp(-dt * 12);
-  p.x = clamp(p.x, x0, x1);
-  p.z = clamp(p.z, z0, z1);
+  const held = terrain.limits.hold(p.x, p.z);
+  if (held[0] !== p.x || held[1] !== p.z) p.v *= Math.exp(-dt * 12);
+  [p.x, p.z] = held;
   if (!terrain.walls.isFree(before, [p.x, p.z])) {
     [p.x, p.z] = before;
     p.impact = Math.max(p.impact, Math.abs(p.v));

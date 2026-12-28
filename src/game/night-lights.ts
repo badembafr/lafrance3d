@@ -18,7 +18,7 @@ const BIKE_REAR: Color = [1.7, 0.05, 0.02];
 
 export interface NightSources {
   /** Street lamps, quay lamps and shop signs, which do not move. */
-  lamps: Source[];
+  lamps: () => Source[];
   traffic: Traffic;
   tramsets: Tramset[];
   bike: Bike;
@@ -47,7 +47,7 @@ export class NightLights {
     if (night < 0.02) return glints.push();
 
     const near = (x: number, z: number, d: number) => Math.hypot(x - camera.x, z - camera.z) < d;
-    for (const l of sources.lamps) if (near(l.x, l.z, 260)) glints.add(l);
+    for (const l of sources.lamps()) if (near(l.x, l.z, 260)) glints.add(l);
     for (const f of sources.lights(time)) if (near(f.x, f.z, 160)) glints.add(f);
 
     for (const { object, model } of sources.traffic.cars) {

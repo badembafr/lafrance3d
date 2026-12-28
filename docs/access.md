@@ -11,7 +11,7 @@ It says which sites this machine can reach, what is lost without each one, and p
 | Site | Gives | Without it |
 |---|---|---|
 | `data.geopf.fr` | relief, buildings, plots, aerial photos of every year (IGN) | no district at all |
-| `overpass-api.de` | shops, trees, crossings, lamps, benches (OpenStreetMap) | empty streets, no shop |
+| `overpass-api.de`, or `overpass.private.coffee` which gives the same data | shops, trees, crossings, lamps, benches (OpenStreetMap) | empty streets, no shop, and no way to know about sensitive places: no new district |
 | `api.panoramax.xyz`, `panoramax.openstreetmap.fr`, `panoramax.ign.fr`, `panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net` | free photos taken from the street | wrong colors, guessed windows and shops |
 | `commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org` | free photos of monuments and streets | monuments drawn from memory |
 | `opendata.paris.fr` | Paris: parking spaces, trees, lamps, works | parking spaces and trees guessed |

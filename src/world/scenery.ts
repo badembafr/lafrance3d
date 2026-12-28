@@ -3,10 +3,11 @@ import { readJSON } from "../data/reading.ts";
 import { type Zone, zoneFolder } from "../data/zone.ts";
 import { dots } from "../game/bike.ts";
 import { streetsOutside } from "../game/itinerary.ts";
-import { type Disc, Obstacles } from "../game/obstacles.ts";
+import { type Disc, JoinedObstacles, Obstacles } from "../game/obstacles.ts";
 import { type Atmosphere, applyLighting, type TimeOfDay } from "../rendering/atmosphere.ts";
 import { LampMap } from "../rendering/lamps.ts";
-import type { Frame, V2 } from "../shared/coordinates.ts";
+import type { PlaceLight } from "../rendering/lighting.ts";
+import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
 import { inPolygon } from "../shared/geometry.ts";
 import { painted } from "../shared/pacing.ts";
 import { type City, loadCity } from "./city.ts";
@@ -14,7 +15,7 @@ import type { Pose } from "./helpers3d.ts";
 import type { Spot } from "./life/crowd.ts";
 import { type Attitude, loadPeople } from "./life/human.ts";
 import { buildRailway, type Railway, RailwayLand } from "./life/railway.ts";
-import { buildTram, RAILING, type Tram } from "./life/tram.ts";
+import { layTracks, RAILING, type Tracks } from "./life/tracks.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "./material-maps.ts";
 import { buildGrass, type Carpet } from "./nature/grass.ts";
 import { drawLadders, type Ladder, placeLadders } from "./nature/ladders.ts";
@@ -34,8 +35,12 @@ import { platforms, withPlatforms } from "./street/tram-stop.ts";
 import { furnishWorkshop } from "./street/workshops.ts";
 import { loadSurroundings, type Surroundings } from "./surroundings.ts";
 
-/** Everything that does not move, ready to be explored. */
+/** Everything that does not move in a district, ready to be explored. */
 export interface Scenery {
+  zone: Zone;
+  /** All of it, except its surroundings: it can be shown, and taken away. */
+  stage: THREE.Group;
+  light: PlaceLight;
   city: City;
   surroundings: Surroundings | null;
   street: StreetScenery;
@@ -45,18 +50,16 @@ export interface Scenery {
   rooms: Rooms;
   /** The canal, if the district has one. */
   water: Water | null;
-  tram: Tram;
+  tracks: Tracks;
   railway: Railway;
   wood: Plantation;
   /** Trees of the district where they really stand: [x, ground, z, height, radius, ...]. */
   trees: number[][];
   carpet: Carpet;
-  horizon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  /** What stands in the district: buildings, fences, trunks, parked cars. */
   walls: Obstacles;
-  /** Altitude of the ground everywhere the player can go: inside the district and in the kilometer around it. */
+  /** Altitude of the ground: in the district, and in the kilometer around it when its surroundings are there. */
   ground: (x: number, z: number) => number;
-  /** Rectangle the player can move in. */
-  limits: Frame;
   /** Foliage would hide the view from this point. */
   leafy: (x: number, y: number, z: number) => boolean;
   /** Places to put people: stops, benches, platforms. */
@@ -64,8 +67,6 @@ export interface Scenery {
 }
 
 const QUAY_LIGHT = 0xffdcb8;
-/** The haze hides the last meters of the surroundings: the player stops before them. */
-const EDGE = 45;
 /** Calls to `step` below. */
 const STEPS = 12 + MATERIAL_FILES;
 const rectangle = (c: Frame): [number, number, number, number] => [c.x0, c.z0, c.x1, c.z1];
@@ -79,14 +80,23 @@ function texture(url: string) {
 /** Photo seen from above, laid on the terrain. */
 const groundPhoto = (t: THREE.Texture) => Object.assign(t, { flipY: false, anisotropy: 8 });
 
-/** Loads the files of a zone and builds the city, its surroundings, the street, the tram and the vegetation. */
+export interface SceneryOptions {
+  /** Lighter scenery for a phone. */
+  mobile: boolean;
+  /** Reduced textures. */
+  lite: boolean;
+  /** Districts that touch this one: their own ground is theirs, even seen from here. */
+  neighbors: Frame[];
+  /** It joins a game that is already running: textures and people are there, and the surroundings of another district are shown. */
+  joins?: boolean;
+}
+
+/** Loads the files of a zone and builds the city, its surroundings, the street, the tracks and the vegetation. */
 export async function buildScenery(
   zone: Zone,
-  scene: THREE.Scene,
   atmosphere: Atmosphere,
   timeOfDay: TimeOfDay,
-  /** `mobile`: lighter scenery for a phone; `light`: reduced textures. */
-  { mobile, lite }: { mobile: boolean; lite: boolean },
+  { mobile, lite, neighbors, joins }: SceneryOptions,
   progress: (part: number) => void,
 ): Promise<Scenery> {
   let apexes = 0;
@@ -98,6 +108,9 @@ export async function buildScenery(
     return r;
   };
   const base = zoneFolder(zone.id);
+  const stage = new THREE.Group();
+  stage.name = zone.id;
+  const light = atmosphere.light(base);
   // Service tracks of a railway are not streets: nobody drives or walks there.
   const land = new RailwayLand(zone, zone.frame);
   zone.roads = zone.roads.filter((r) => r.level !== 0 || land.share(r.pts) < 0.3);
@@ -107,60 +120,44 @@ export async function buildScenery(
   photo.colorSpace = THREE.SRGBColorSpace;
   const bareGround = await step(texture(`${base}ground.webp`).then(groundPhoto, () => photo));
   const [city, plants] = await Promise.all([
-    step(loadCity(`${base}city.json`, photo, bareGround, zone, mobile, pendingPlants)),
+    step(loadCity(`${base}city.json`, photo, bareGround, zone, mobile, light, pendingPlants)),
     step(pendingPlants),
-    loadMaterialMaps(lite, () => step(undefined)),
+    joins ? undefined : loadMaterialMaps(lite, () => step(undefined)),
     step(loadFurniture()),
     step(loadPeople()),
     step(atmosphere.prepare(timeOfDay)),
   ]);
-  scene.add(city.group);
-  atmosphere.air.zone.set(...rect);
+  stage.add(city.group);
 
-  const surroundings = await step(loadSurroundings(base, rect, city.ground, texture("materials/leaves.webp"), mobile));
-  if (surroundings) {
-    scene.add(surroundings.group);
-    atmosphere.air.zone.set(...surroundings.bounds);
-    atmosphere.air.standoff = 95;
-  }
-  const horizon = new THREE.Mesh(
-    new THREE.CircleGeometry(2400, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x8b877c, roughness: 1 }),
-  );
-  horizon.position.set((rect[0] + rect[2]) / 2, 25, (rect[1] + rect[3]) / 2);
-  scene.add(horizon);
+  const surroundings = joins ? null : await step(loadSurroundings(base, rect, city.ground, texture("materials/leaves.webp"), mobile, neighbors));
 
-  const lamps = new LampMap();
+  const lamps = new LampMap(light);
   const walls = obstaclesOf(zone, city);
   for (const l of city.structures?.lamps ?? []) lamps.drop(l.x, l.z, l.r, QUAY_LIGHT, 0.85);
 
   const outside = (x: number, z: number) => x < rect[0] + 0.6 || x > rect[2] - 0.6 || z < rect[1] + 0.6 || z > rect[3] - 0.6;
   const groundEverywhere = groundOf(city, surroundings, outside);
   if (surroundings) {
-    // Those of the detailed district are already there.
-    const out = ([x, z]: V2) => outside(x, z);
-    walls.addWalls(surroundings.walls.filter(([a, b]) => out(a) || out(b)));
-    walls.addDiscs(surroundings.discs.filter(([x, z]) => outside(x, z)));
-    surroundings.pave(streetsOutside(zone, walls));
+    const everywhere = new JoinedObstacles();
+    everywhere.join(zone.frame, walls);
+    everywhere.outside = wallsAround(surroundings, [zone.frame]);
+    surroundings.pave(streetsOutside(zone, everywhere));
   }
-  const tramLimits = surroundings?.bounds.map((v, i) => v + (i < 2 ? 4 : -4));
-  const tram = await step(buildTram(zone, groundEverywhere, city.road, mobile, tramLimits, city));
-  tram.group.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) applyLighting(o.material);
-  });
+  // The rails go on in the surroundings, but stop where another district lays its own.
+  const tracks = await step(layTracks(zone, groundEverywhere, city.road, neighbors.length ? undefined : tramLimits(surroundings), city.masts));
 
   const span = surroundings?.bounds ?? rect;
   const railway = buildRailway(zone, land, groundEverywhere, { x0: span[0], z0: span[1], x1: span[2], z1: span[3] });
-  scene.add(railway.group);
+  stage.add(railway.group);
   walls.addWalls(railway.walls);
-  walls.addWalls(tram.railings, () => RAILING);
+  walls.addWalls(tracks.railings, () => RAILING);
   const fences = buildFences(city.fences, city.ground);
   // The door of a car park is hung once the facade above it lets people through.
   const rooms = new Rooms(city.rooms, walls, mobile, (room) => (room.parking ? furnishCarPark(room, room.parking) : furnishWorkshop(room)));
   const gates = new Gates([...(city.structures?.doors ?? []), ...city.closings], walls, city.ground);
-  scene.add(gates.group, rooms.group);
+  stage.add(gates.group, rooms.group);
   const water = buildWater(city, walls);
-  if (water) scene.add(water.group);
+  if (water) stage.add(water.group);
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
   city.cars = city.cars.filter(([x, z]) => offRails(x, z));
@@ -169,7 +166,7 @@ export async function buildScenery(
   plants.bushes = plants.bushes.filter(([x, , z, , r]) => (r ? !city.ramps.some((ramp) => inRamp(ramp, x, z, 0.3)) : offRails(x, z)));
   realignTrees(plants.trees, city.road, city.ground);
   // A tram needs its clearance: no trunk stands next to a track. The laser measures crowns, and puts their trunk under the middle.
-  plants.trees = plants.trees.filter((t) => !tram.lines.some((l) => l.chainage([t[0], t[2]]).d < 3.7));
+  plants.trees = plants.trees.filter((t) => !tracks.lines.some((l) => l.chainage([t[0], t[2]]).d < 3.7));
   const street = await step(
     buildStreet(
       zone,
@@ -177,7 +174,7 @@ export async function buildScenery(
       city.cars,
       walls,
       city.ground,
-      tram.lines,
+      tracks.lines,
       plants.trees,
       lamps.drop,
       mobile,
@@ -190,14 +187,14 @@ export async function buildScenery(
     ),
   );
   street.group.add(fences.group);
-  scene.add(tram.group, street.group);
-  const posts = tram.posts.map((p): Disc => [p[0], p[1], 0.2]);
+  stage.add(tracks.group, street.group);
+  const posts = tracks.posts.map((p): Disc => [p[0], p[1], 0.2]);
   walls.addDiscs([...street.discs, ...posts]);
-  scene.add(contactShadows([...street.discs, ...(city.structures?.discs ?? []), ...posts], city.ground));
+  stage.add(contactShadows([...street.discs, ...(city.structures?.discs ?? []), ...posts], city.ground));
 
   const stops = platforms(zone, city.ground);
   const slabs = stops.map((o) => o.pts);
-  plants.bushes = sortBushes(plants.bushes, city.isFree, street.shelters, tram.lines, city.road, slabs).concat(city.pots);
+  plants.bushes = sortBushes(plants.bushes, city.isFree, street.shelters, tracks.lines, city.road, slabs).concat(city.pots);
   // People walk around a thick bush; the player goes through, and the leaves slow them down.
   walls.addDiscs(
     plants.bushes.filter(([, , , high]) => high > 0.8).map(([x, , z]): Disc => [x, z, 0.4]),
@@ -207,15 +204,17 @@ export async function buildScenery(
   const deck = city.structures?.deck;
   const grass = (x: number, z: number) => (outside(x, z) || (deck && !Number.isNaN(deck(x, z))) ? 0 : city.grass(x, z));
   const carpet = await step(buildGrass(grass, groundEverywhere, plants.trees, mobile, city.grassed));
-  scene.add(wood.group, carpet.group);
+  stage.add(wood.group, carpet.group);
   lamps.finalize(city.ground);
+  illuminate(stage);
+  light.settle(stage);
+  light.show(timeOfDay);
 
   const leafy = leafyMask(plants.bushes);
-  const [x0, z0, x1, z1] = surroundings?.open
-    ? surroundings.bounds.map((v, i) => v + (i < 2 ? EDGE : -EDGE))
-    : rect.map((v, i) => v + (i < 2 ? 8 : -8));
-  const limits = { x0, z0, x1, z1 };
   return {
+    zone,
+    stage,
+    light,
     city,
     surroundings,
     street,
@@ -223,18 +222,40 @@ export async function buildScenery(
     gates,
     rooms,
     water,
-    tram,
+    tracks,
     railway,
     wood,
     trees: plants.trees,
     carpet,
-    horizon,
     walls,
     ground: withPlatforms(stops, groundEverywhere),
-    limits,
     leafy,
-    spots: spotsOf(street, tram, city),
+    spots: spotsOf(street, tracks, city),
   };
+}
+
+/** How far trams run around the open districts, as [x min, z min, x max, z max]. */
+export const tramLimits = (surroundings: Surroundings | null) => surroundings?.bounds.map((v, i) => v + (i < 2 ? 4 : -4));
+
+/** Walls, trunks and parked cars of the surroundings, where no open district has its own. */
+export function wallsAround(surroundings: Surroundings, districts: Frame[]) {
+  const outside = ([x, z]: V2) => !districts.some((frame) => inFrame([x, z], frame, 0.6));
+  const walls = new Obstacles([], { water: [] });
+  walls.addWalls(surroundings.walls.filter(([a, b]) => outside(a) || outside(b)));
+  walls.addDiscs(surroundings.discs.filter(([x, z]) => outside([x, z])));
+  return walls;
+}
+
+/** No surface is special: everything receives the same lighting. */
+export function illuminate(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    for (const m of [o.material].flat() as THREE.Material[]) {
+      if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+      applyLighting(m);
+      o.receiveShadow = true;
+    }
+  });
 }
 
 /** The water of the district, the lock that works on it, and the ladders of its walls. */
@@ -303,7 +324,7 @@ function contactShadows(discs: Disc[], ground: City["ground"]) {
 }
 
 /** People sitting or standing where you would expect to see some. */
-function spotsOf(street: StreetScenery, tram: Tram, city: City): Spot[] {
+function spotsOf(street: StreetScenery, tracks: Tracks, city: City): Spot[] {
   const spots: Spot[] = [];
   /** Places a person `x` meters in front of and `z` meters beside a piece of furniture. */
   const met = (m: Pose, x: number, z: number, heading: number, a: Attitude, seat?: number) => {
@@ -320,7 +341,7 @@ function spotsOf(street: StreetScenery, tram: Tram, city: City): Spot[] {
     if (i % 5 === 0) met(bench, 0.02, 0.35, 0.1, "seated", 0.45);
   });
   const standing: Attitude[] = ["wait", "phone", "poches", "wait"];
-  tram.waitings.forEach(([x, y, z, heading], i) => {
+  tracks.waitings.forEach(([x, y, z, heading], i) => {
     if (i % 3 !== 2) spots.push({ x, y, z, heading: heading + (i % 2 ? 0.35 : -0.5), a: standing[i % 4] });
   });
   for (const p of city.people) spots.push({ ...p, y: city.ground(p.x, p.z) });

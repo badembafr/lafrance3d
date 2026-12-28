@@ -2,7 +2,8 @@ import path from "node:path";
 
 export const HOSTS = {
   geoplateforme: "https://data.geopf.fr",
-  overpass: "https://overpass-api.de/api/interpreter",
+  /** The same OpenStreetMap data from two public servers: the second one is asked when the first does not answer. */
+  overpass: ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"],
   panoramax: "https://api.panoramax.xyz/api",
   commons: "https://commons.wikimedia.org/w/api.php",
 };

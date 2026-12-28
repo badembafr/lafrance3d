@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { shared } from "./lighting.ts";
+import type { PlaceLight } from "./lighting.ts";
 
 interface Lamp {
   x: number;
@@ -30,9 +30,10 @@ export class LampMap {
   private readonly lamps: Lamp[] = [];
   private readonly canvas = document.createElement("canvas");
   private readonly context: CanvasRenderingContext2D;
-  private readonly frame = shared.frame.value;
+  private readonly frame: THREE.Vector4;
 
-  constructor() {
+  constructor(private readonly light: PlaceLight) {
+    this.frame = light.uniforms.frame.value;
     this.canvas.width = this.frame.z * PIXELS_PER_METER;
     this.canvas.height = this.frame.w * PIXELS_PER_METER;
     this.context = this.canvas.getContext("2d")!;
@@ -61,7 +62,8 @@ export class LampMap {
     const stains = new THREE.CanvasTexture(this.canvas);
     stains.flipY = false;
     stains.colorSpace = THREE.NoColorSpace;
-    shared.lamps.value = stains;
+    const { uniforms } = this.light;
+    uniforms.lamps.value = stains;
 
     const lamps = this.lamps.slice(0, MAX_LAMPS);
     const n = Math.max(1, lamps.length);
@@ -97,7 +99,7 @@ export class LampMap {
     }
     const texture = new THREE.DataTexture(data, width, h + 2, THREE.RGBAFormat, THREE.FloatType);
     texture.needsUpdate = true;
-    shared.lamD.value = texture;
-    shared.lamT.value.set(l, h);
+    uniforms.lamD.value = texture;
+    uniforms.lamT.value.set(l, h);
   }
 }

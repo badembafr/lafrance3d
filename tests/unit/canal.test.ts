@@ -6,7 +6,7 @@ import { Obstacles } from "../../src/game/obstacles.ts";
 import type { Command, Terrain } from "../../src/game/riding.ts";
 import { newWalker } from "../../src/game/state.ts";
 import { Swimmer } from "../../src/game/swimming.ts";
-import type { V2 } from "../../src/shared/coordinates.ts";
+import { Area, type V2 } from "../../src/shared/coordinates.ts";
 import { Lock } from "../../src/world/nature/lock.ts";
 import { Waterway } from "../../src/world/nature/waterway.ts";
 
@@ -30,7 +30,7 @@ function canal() {
     ground: () => TOP,
     walls,
     movers: () => [],
-    limits: { x0: -95, z0: -50, x1: 135, z1: 50 },
+    limits: new Area([{ x0: -95, z0: -50, x1: 135, z1: 50 }], 0),
     water: (p) => water.levelAt(p) !== null,
   };
   return { water, walls, lock, terrain };

@@ -1,4 +1,4 @@
-import type { Frame, V2 } from "../shared/coordinates.ts";
+import type { Area, V2 } from "../shared/coordinates.ts";
 import { clamp, wrapAngle } from "../shared/geometry.ts";
 import type { Itinerary } from "./itinerary.ts";
 import type { Obstacles } from "./obstacles.ts";
@@ -26,8 +26,8 @@ export interface Terrain {
   walls: Obstacles;
   /** Cars, bikes and trams of the moment. */
   movers: () => Iterable<Circle>;
-  /** The player does not leave this rectangle. */
-  limits: Frame;
+  /** The player does not leave this ground. */
+  limits: Area;
   /** Under this ceiling, the camera stays low. */
   ceiling?: (x: number, z: number) => number;
   /** Water at this point: one falls into it instead of landing. */
@@ -53,9 +53,8 @@ export function push({ walls, movers }: Terrain, p: { x: number; z: number }, ra
   return { x, z, hit };
 }
 
-function keepInside(p: { x: number; z: number }, { x0, z0, x1, z1 }: Frame) {
-  p.x = clamp(p.x, x0, x1);
-  p.z = clamp(p.z, z0, z1);
+function keepInside(p: { x: number; z: number }, limits: Area) {
+  [p.x, p.z] = limits.hold(p.x, p.z);
 }
 
 /** Free ride on the bike. Returns true if the cyclist is pedaling. */

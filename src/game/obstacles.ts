@@ -1,5 +1,5 @@
 import type { Zone } from "../data/zone.ts";
-import type { V2 } from "../shared/coordinates.ts";
+import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
 
 /** Round obstacle: x, z, radius, and the speed at which it gives way when a car hits it, in m/s; without it, it holds. */
 export type Disc = [number, number, number, number?];
@@ -238,5 +238,73 @@ export class Obstacles {
   }
   isFree(a: V2, b: V2) {
     return this.distance(a, b) === 1;
+  }
+}
+
+/** Walls of districts that touch, as one. Each one only holds what stands on its own ground; `outside` holds the rest: the simple shapes around them. */
+export class JoinedObstacles extends Obstacles {
+  outside: Obstacles | null = null;
+  private readonly parts: { frame: Frame; walls: Obstacles }[] = [];
+
+  constructor() {
+    super([], { water: [] });
+  }
+  join(frame: Frame, walls: Obstacles) {
+    this.parts.push({ frame, walls });
+  }
+  leave(walls: Obstacles) {
+    this.parts.splice(
+      this.parts.findIndex((p) => p.walls === walls),
+      1,
+    );
+  }
+
+  /** Everything that a move inside this rectangle can meet. */
+  private concerned(x0: number, z0: number, x1: number, z1: number) {
+    const met: Obstacles[] = [];
+    for (const { frame, walls } of this.parts) {
+      if (x1 < frame.x0 || x0 > frame.x1 || z1 < frame.z0 || z0 > frame.z1) continue;
+      met.push(walls);
+      // Well inside a district, nothing else counts.
+      if (x0 > frame.x0 && x1 < frame.x1 && z0 > frame.z0 && z1 < frame.z1) return met;
+    }
+    if (this.outside) met.push(this.outside);
+    return met;
+  }
+  private at(x: number, z: number) {
+    return (this.parts.find(({ frame }) => inFrame([x, z], frame)) ?? this.parts[0])?.walls;
+  }
+
+  override cellar(x: number, z: number) {
+    return this.at(x, z)?.cellar(x, z) ?? null;
+  }
+  override addDiscs(l: Disc[], soft = false) {
+    for (const q of l) this.at(q[0], q[1])?.addDiscs([q], soft);
+  }
+  override pushOut(p: { x: number; z: number }, r: number, through = false, over = 0) {
+    const met = this.concerned(p.x - r, p.z - r, p.x + r, p.z + r);
+    if (met.length === 1) return met[0].pushOut(p, r, through, over);
+    const total = { x: 0, z: 0, hit: false };
+    for (const walls of met) {
+      const { x, z, hit } = walls.pushOut({ x: p.x + total.x, z: p.z + total.z }, r, through, over);
+      total.x += x;
+      total.z += z;
+      total.hit ||= hit;
+    }
+    return total;
+  }
+  private around(a: V2, b: V2) {
+    return this.concerned(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]));
+  }
+  override first(a: V2, b: V2) {
+    let best = { share: 1, height: 0 };
+    for (const walls of this.around(a, b)) {
+      const found = walls.first(a, b);
+      if (found.share < best.share) best = found;
+    }
+    return best;
+  }
+  override hides(a: V2, b: V2) {
+    return this.around(a, b).some((walls) => walls.hides(a, b));
   }
 }

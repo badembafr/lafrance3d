@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { readOptionalJSON } from "../data/reading.ts";
 import { shared } from "../rendering/lighting.ts";
 import type { TimeOfDay } from "../rendering/times-of-day.ts";
-import type { V2 } from "../shared/coordinates.ts";
+import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
 import { rand } from "../shared/random.ts";
 import { GROUND, materialMaps, WALL } from "./material-maps.ts";
 import { waterMaterial } from "./nature/water.ts";
@@ -47,6 +47,20 @@ export interface Surroundings {
   trees: number[][];
   ground: (x: number, z: number) => number;
   sky: (m: TimeOfDay) => void;
+  /** Only one kilometer is lit at a time: this one. */
+  show: () => void;
+}
+/** At most this many districts are cut out of the surroundings. */
+const HOLES = 6;
+/** The simple ground slides this far under a detailed one, in meters. */
+const UNDER = 0.5;
+/** Cuts open districts out of the surroundings: they bring their own ground and their own buildings. */
+export function cutOut(districts: Frame[]) {
+  far.holes.value.forEach((hole, i) => {
+    const c = districts[i];
+    if (c) hole.set(c.x0 + UNDER, c.z0 + UNDER, c.x1 - UNDER, c.z1 - UNDER);
+    else hole.set(0, 0, 0, 0);
+  });
 }
 
 /** Up close, the materials of the detailed district show their grain; from afar, the survey alone is enough. */
@@ -55,7 +69,15 @@ const far = {
   farT: { value: null as THREE.Texture | null },
   farC: { value: new THREE.Vector4(0, 0, 1, 1) },
   farM: { value: new THREE.Vector3(1, 0, 0) },
+  holes: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) },
 };
+/** `at`: position in the scene. */
+const holesAt = (at: string) => `
+  for (int i = 0; i < ${HOLES}; i++) {
+    vec4 hole = holes[i];
+    if (${at}.x > hole.x && ${at}.x < hole.z && ${at}.z > hole.y && ${at}.z < hole.w) discard;
+  }
+`;
 /** Light of the surroundings: a single map (left: afternoon, golden hour and sky; right: morning) gives, for each time of day, the altitude below which a point is in the shade, and the share of sky seen from the ground. */
 function lightDistant<T extends THREE.MeshStandardMaterial>(
   m: T,
@@ -82,6 +104,7 @@ function lightDistant<T extends THREE.MeshStandardMaterial>(
           uniform sampler2D farT;
           uniform vec4 farC, volP;
           uniform vec3 farM;
+          uniform vec4 holes[${HOLES}];
           uniform vec3 skyE, sunE, beamP, beamD;
           uniform float beamF;
           uniform float night;
@@ -92,6 +115,7 @@ function lightDistant<T extends THREE.MeshStandardMaterial>(
           }
         `,
       )
+      .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${holesAt("vML")}`)
       .replace(
         "#include <lights_fragment_maps>",
         `
@@ -218,6 +242,7 @@ export async function loadSurroundings(
   alt: (x: number, z: number) => number,
   leaves: Promise<THREE.Texture>,
   lite: boolean,
+  neighbors: Frame[] = [],
 ): Promise<Surroundings | null> {
   const f = await readOptionalJSON<SurroundingsFile>(`${base}surroundings.json`);
   if (!f) return null;
@@ -239,8 +264,11 @@ export async function loadSurroundings(
       H[k] = v / 20;
     }
   }
-  far.farT.value = lightmap;
-  far.farC.value.set(X0, Z0, L, L);
+  const show = () => {
+    far.farT.value = lightmap;
+    far.farC.value.set(X0, Z0, L, L);
+  };
+  show();
   lightmap.generateMipmaps = false;
   lightmap.minFilter = THREE.LinearFilter;
   const ground = (x: number, zz: number) => {
@@ -507,7 +535,18 @@ export async function loadSurroundings(
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
     geometry.setIndex(id);
     geometry.computeVertexNormals();
-    pose(geometry, waterMaterial(), "water");
+    const water = waterMaterial();
+    const lit = water.onBeforeCompile;
+    const key = water.customProgramCacheKey();
+    water.onBeforeCompile = (s, renderer) => {
+      lit.call(water, s, renderer);
+      s.uniforms.holes = far.holes;
+      s.fragmentShader = s.fragmentShader
+        .replace("#include <common>", `#include <common>\nuniform vec4 holes[${HOLES}];`)
+        .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${holesAt("vML")}`);
+    };
+    water.customProgramCacheKey = () => `${key}holes`;
+    pose(geometry, water, "water");
     const geometry2 = new THREE.BufferGeometry();
     geometry2.setAttribute("position", new THREE.Float32BufferAttribute(pm, 3));
     geometry2.setAttribute("normal", new THREE.Float32BufferAttribute(nm, 3));
@@ -521,10 +560,10 @@ export async function loadSurroundings(
 
   // Trees: next to the zone, the real models; farther away, one canopy of twigs per measured tree
   const gap = (t: number[]) => Math.max(z[0] - t[0], t[0] - z[2], z[1] - t[2], t[2] - z[3]);
-  const nearby = f.trees
-    .filter((t) => gap(t) < (lite ? 14 : 55))
-    .map(([x, s, zz, h, r]) => [x, s, zz, h, r, h > 6 ? Math.min(2.9, h * 0.34) : h * 0.24]);
-  const others = f.trees.filter((t, i) => gap(t) >= (lite ? 14 : 55) && (!lite || i % 2 === 0));
+  // Those of a neighbor stay simple: it brings its own.
+  const close = (t: number[]) => gap(t) < (lite ? 14 : 55) && !neighbors.some((frame) => inFrame([t[0], t[2]], frame));
+  const nearby = f.trees.filter(close).map(([x, s, zz, h, r]) => [x, s, zz, h, r, h > 6 ? Math.min(2.9, h * 0.34) : h * 0.24]);
+  const others = f.trees.filter((t, i) => !close(t) && (!lite || i % 2 === 0));
   {
     const random = rand(77);
     const pos: number[] = [];
@@ -726,6 +765,7 @@ export async function loadSurroundings(
 
   return {
     group,
+    show,
     pave,
     open: f.open ?? false,
     walls,

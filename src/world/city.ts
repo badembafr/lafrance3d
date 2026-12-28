@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { readJSON } from "../data/reading.ts";
 import type { Zone } from "../data/zone.ts";
-import { shared } from "../rendering/atmosphere.ts";
-import { type LightingInfo, placeInfo } from "../rendering/lighting.ts";
+import type { LightingInfo, PlaceLight } from "../rendering/lighting.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { inRing } from "../shared/geometry.ts";
 import { buildBuildings, type Composition, Heap } from "./buildings/buildings.ts";
@@ -148,6 +147,7 @@ export async function loadCity(
   texture: THREE.Texture,
   zone: Zone,
   lite: boolean,
+  light: PlaceLight,
   plants?: Promise<{ bushes: number[][]; trees: number[][] }>,
 ): Promise<City> {
   const v = await readJSON<Data>(url);
@@ -304,9 +304,9 @@ export async function loadCity(
         .map(({ q, a, door, ceiling }) => ({ q, out: [-a[0], -a[1]] as V2, width: door * 2 + 0.3, top: ceiling - 0.38 })),
     ],
   });
-  placeInfo(v.lighting);
+  light.info = v.lighting ?? null;
 
-  shared.frame.value.set(X0, Z0, L, H);
+  light.uniforms.frame.value.set(X0, Z0, L, H);
   const group = new THREE.Group();
   grounds.group.name = "ground";
   group.add(grounds.group);

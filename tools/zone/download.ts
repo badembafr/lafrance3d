@@ -15,7 +15,7 @@ import { commons } from "./sources/commons.ts";
 import { altitudes, type Grid, geocode, lidarTiles, ortho, read, wfs } from "./sources/ign.ts";
 import { osm } from "./sources/openstreetmap.ts";
 import { type Photo, panoramax } from "./sources/panoramax.ts";
-import { writeIndex } from "./zone-index.ts";
+import { findZone, touching, writeIndex } from "./zone-index.ts";
 
 const HELP = `Adds a district of mainland France: downloads its public data, then builds the city.
 
@@ -26,6 +26,9 @@ const HELP = `Adds a district of mainland France: downloads its public data, the
 --name    public name of the district, if the one found by itself (a monument, a station, a square, the longest street) does not suit.
           A place everyone knows, never an address. The folder is chosen by itself: department/town/district.
 --side    side of the square, in meters: ${ALLOWED_SIDES.join(", ")} (${TILE_SIDE} by default).
+--joined  an open district this one touches: the player goes from one to the other without stopping. They share one origin.
+--frame   with --joined, its rectangle in the coordinates of the game: west,north,east,south.
+--draft   without OpenStreetMap, to prepare the work: no shop, and sensitive places are not checked. A draft is never published.
 --no-point-cloud   without the LiDAR point cloud (about a hundred MB): flat roofs, no trees.
 --no-photos        without the scouting photos.
 --refresh          ignore what has already been downloaded.`;
@@ -35,6 +38,9 @@ const { values: options } = parseArgs({
     place: { type: "string" },
     name: { type: "string" },
     side: { type: "string" },
+    joined: { type: "string" },
+    frame: { type: "string" },
+    draft: { type: "boolean" },
     build: { type: "boolean" },
     "no-point-cloud": { type: "boolean" },
     "no-photos": { type: "boolean" },
@@ -172,12 +178,24 @@ ${rows.join("\n")}
 `;
 }
 
+/** A rectangle beside an open district, in its coordinates. Cut along the real streets, it tells nothing about who asked for it. */
+async function beside(asked: string, frame: string): Promise<{ bounds: Bounds; origin: { x: number; y: number }; chain: string }> {
+  const id = findZone(FOLDERS.output, asked);
+  const { origin, chain, bounds } = JSON.parse(await readFile(path.join(FOLDERS.output, id, "zone.json"), "utf8"));
+  const [x0, z0, x1, z1] = frame.split(",").map(Number);
+  if (![x0, z0, x1, z1].every((v) => Number.isInteger(v / 5)) || x1 - x0 < 100 || z1 - z0 < 100 || x1 - x0 > 500 || z1 - z0 > 500)
+    throw new Error("--frame: west,north,east,south, multiples of 5, sides from 100 to 500 m");
+  const e = { xmin: origin.x + x0, xmax: origin.x + x1, ymin: origin.y - z1, ymax: origin.y - z0 };
+  if (!touching(e, bounds)) throw new Error(`this rectangle does not touch ${id}`);
+  return { bounds: e, origin, chain: chain ?? id };
+}
+
 /** The district that already covers this square, if there is one. Two districts never rebuild the same ground. */
 async function alreadyHere(e: Bounds) {
   const index = path.join(FOLDERS.output, "index.json");
   const list: { id: string; name: string; x: number; y: number }[] = existsSync(index) ? JSON.parse(await readFile(index, "utf8")) : [];
   for (const z of list) {
-    if (OFF_GRID.has(z.id) || Math.hypot(z.x - e.xmin / 1000, z.y - e.ymin / 1000) > 3) continue;
+    if ((OFF_GRID.has(z.id) && !options.joined) || Math.hypot(z.x - e.xmin / 1000, z.y - e.ymin / 1000) > 3) continue;
     const { bounds: o } = JSON.parse(await readFile(path.join(FOLDERS.output, z.id, "zone.json"), "utf8")) as { bounds: Bounds };
     if (o.xmin === e.xmin && o.ymin === e.ymin && o.xmax === e.xmax && o.ymax === e.ymax) return z;
     if (o.xmin < e.xmax && o.xmax > e.xmin && o.ymin < e.ymax && o.ymax > e.ymin)
@@ -197,8 +215,9 @@ async function main() {
   const side = Number(options.side ?? TILE_SIDE);
   if (!ALLOWED_SIDES.includes(side)) throw new Error(`--side must be ${ALLOWED_SIDES.join(", ")}`);
   const place = await step("Place", () => geocode(options.place!));
-  const e: Bounds = tileAround(place.point, side);
-  console.log(`\n${place.town} (${place.department}): square of ${side} m, south-west corner ${e.xmin}, ${e.ymin}`);
+  const next = options.joined ? await beside(options.joined, options.frame ?? "") : null;
+  const e: Bounds = next?.bounds ?? tileAround(place.point, side);
+  console.log(`\n${place.town} (${place.department}): ${e.xmax - e.xmin} by ${e.ymax - e.ymin} m, south-west corner ${e.xmin}, ${e.ymin}`);
   const before = await alreadyHere(e);
 
   const topo: Record<string, Feature[]> = {};
@@ -213,7 +232,7 @@ async function main() {
     }
   }
   // Required: without it, nothing tells whether the square touches a sensitive place.
-  const surveyed = await step("OpenStreetMap", () => osm(e));
+  const surveyed = await step("OpenStreetMap", () => osm(e), options.draft ? [] : undefined);
   const refused = refusedIn(surveyed);
   if (refused.length) throw new Error(`sensitive place in this square (${refused.join(", ")}): choose another one, see docs/sensitive-places.md`);
   const discreet = discreetIn(surveyed);
@@ -258,7 +277,8 @@ async function main() {
     name,
     place: `${place.town} (${place.department})`,
     bounds: e,
-    origin: originOf(e),
+    origin: next?.origin ?? originOf(e),
+    ...(next && { chain: next.chain }),
     created: new Date().toISOString().slice(0, 10),
     image,
     lidar,

@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { type Zone, zoneFolder } from "../data/zone.ts";
+import { type Entry, frameOfEntry, linked, loadIndex, loadZone, type Zone } from "../data/zone.ts";
 import { PROJECT } from "../project.ts";
-import { Atmosphere, applyLighting, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
+import { Atmosphere, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
+import type { Source } from "../rendering/glints.ts";
 import { ImagePipeline, type Mobile as Moving, Probe } from "../rendering/image-pipeline.ts";
 import { fineness } from "../rendering/lighting.ts";
 import { Pace } from "../rendering/pace.ts";
@@ -20,6 +21,7 @@ import { MiniMap } from "../ui/mini-map.ts";
 import { PhotoMode } from "../ui/photo-mode.ts";
 import { SettingsPanel } from "../ui/settings-panel.ts";
 import { Shouts, type Why } from "../ui/shouts.ts";
+import { Country } from "../world/country.ts";
 import { finishOf } from "../world/life/cars/finishes.ts";
 import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
@@ -30,7 +32,7 @@ import { MODULES } from "../world/life/tramset.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "../world/material-maps.ts";
 import { Spray } from "../world/nature/spray.ts";
 import { sunDir } from "../world/nature/trees.ts";
-import { buildScenery, type Scenery } from "../world/scenery.ts";
+import { buildScenery, illuminate, type Scenery } from "../world/scenery.ts";
 import { Breakables } from "../world/street/breakables.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { puddleAt } from "../world/street/puddles.ts";
@@ -42,6 +44,7 @@ import { Controls } from "./controls.ts";
 import { conversation } from "./dialogue.ts";
 import { Encounters } from "./encounters.ts";
 import { Itinerary } from "./itinerary.ts";
+import { Journey } from "./journey.ts";
 import { keys } from "./keys.ts";
 import { LeafBurst } from "./leaf-burst.ts";
 import { Guide } from "./navigation.ts";
@@ -61,8 +64,12 @@ import { type DrivingCar, Traffic } from "./traffic.ts";
 const PAUSE_MS = 1500;
 const MAX_STEP = 0.05;
 const DASHBOARD_REFRESH_MS = 100;
+/** While a district is prepared behind the game, time taken from each image, in milliseconds. */
+const BACKGROUND_MS = 4;
 /** In meters. */
 const STREET_REACH = 30;
+/** Farther than this from a district, its grass, its bushes and its gates are left alone. */
+const CLOSE = 30;
 /** How much brighter the cabin of the car is shown from its seat: eyes get used to the dark. */
 const CABIN_LIGHT: Record<TimeOfDay, number> = { morning: 0.9, day: 0.15, golden: 1.2, night: 1.5 };
 /** Parts of the loading bar, close to the time each one takes: the city, its assembly, its programs, then its first drawings. */
@@ -129,17 +136,19 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const lite = readSettings(mobile).textures === "lite";
-  const atmosphere = new Atmosphere(scene, renderer, mobile, zoneFolder(zone.id), lite);
+  const atmosphere = new Atmosphere(scene, renderer, mobile, lite);
   const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
+  const links = linked(await loadIndex(), zone.id);
+  const neighbors = links.flatMap((entry) => frameOfEntry(entry) ?? []);
   const [scenery, car] = await Promise.all([
-    buildScenery(zone, scene, atmosphere, timeOfDay, { mobile, lite }, (part) => progress(part * BUILT)),
+    buildScenery(zone, atmosphere, timeOfDay, { mobile, lite, neighbors }, (part) => progress(part * BUILT)),
     PlayerCar.load(lite, storage.read("car"), storage.read("finish")),
   ]).catch((e) => {
     renderer.dispose();
     renderer.forceContextLoss();
     throw e;
   });
-  session = new Session(zone, dashboard, renderer, scene, atmosphere, scenery, car, mobile);
+  session = new Session(new Country(scene, atmosphere, scenery), links, dashboard, renderer, scene, atmosphere, car, mobile);
   progress(ASSEMBLED);
   await painted();
   await session.prepare(timeOfDay, progress);
@@ -154,7 +163,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
     e.preventDefault();
     if (current.stopped) return;
     current.lighten();
-    reopen(zone.id);
+    reopen(current.country.here.zone.id);
   });
   (window as unknown as { lafrance3d: Session }).lafrance3d = session; // to test it from the console, and for tools/look.ts
   return session;
@@ -169,6 +178,14 @@ const HEARD = 18;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
 const GONG = 9;
 const TOWED = 22;
+/** Gives back the memory of a district that nobody can see any more. What other districts share stays. */
+function free(stage: THREE.Object3D) {
+  stage.traverse((o) => {
+    const { geometry } = o as THREE.Mesh;
+    geometry?.dispose();
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+  });
+}
 /** How the camera shows someone who does not walk: seen from the tram, from the tiller, from the wheelhouse of a barge, or at the surface. */
 const SHOTS = {
   tram: { standoff: 11, height: 4.6, aimH: 1.7, advance: 0 },
@@ -216,9 +233,12 @@ export class Session {
   private readonly fullMap: FullMap;
   private readonly lights: NightLights;
   readonly guide: Guide;
+  readonly journey: Journey;
   private readonly rescue: Rescue;
   private readonly marks: TireMarks;
-  private readonly breakables: Breakables;
+  /** What belongs to each open district: the furniture that falls, the lamps that shine at night. */
+  private readonly breakables = new Map<Scenery, Breakables>();
+  private readonly lamps = new Map<Scenery, Source[]>();
   private readonly torn = new LeafBurst();
   private readonly spray = new Spray();
   private readonly smoke = new Smoke();
@@ -232,7 +252,7 @@ export class Session {
   private readonly frustum = new THREE.Frustum();
   private readonly projection = new THREE.Matrix4();
   private readonly ahead = new THREE.Vector3();
-  private readonly outOfReflections: THREE.Object3D[];
+  private outOfReflections: THREE.Object3D[];
   private time = 0;
   private wantedTimeOfDay: TimeOfDay = "night";
   private tourStart = 0;
@@ -252,17 +272,18 @@ export class Session {
   private size: ResizeObserver | null = null;
 
   constructor(
-    readonly zone: Zone,
+    readonly country: Country,
+    /** The other districts of the same chain: the player may go there. */
+    private readonly links: Entry[],
     private readonly dashboard: Dashboard,
     readonly renderer: THREE.WebGLRenderer,
     readonly scene: THREE.Scene,
     readonly atmosphere: Atmosphere,
-    readonly scenery: Scenery,
     readonly car: PlayerCar,
     private readonly mobile: boolean,
   ) {
+    const { zone, walls, ground, tram, here } = country;
     const { frame } = zone;
-    const { city, street, tram, walls } = scenery;
     this.settings = readSettings(mobile);
     const center: V2 = [(frame.x0 + frame.x1) / 2, (frame.z0 + frame.z1) / 2];
     this.bike.group.rotation.order = "YZX";
@@ -274,18 +295,18 @@ export class Session {
       {
         zone,
         walls,
-        ground: scenery.ground,
-        lights: street.lights,
-        lightColor: street.green,
+        ground,
+        lights: country.trafficLights,
+        lightColor: country.lightColor,
         tramsets: () => tram.tramsets,
         pedestrians: () => this.crowd.walkers.map((m) => m.human.group.position),
         player: () => this.footprint(),
-        road: city.road,
+        road: country.road,
         honk: (car, length, atPlayer) => this.honked(car, length, atPlayer),
       },
       mobile,
     );
-    this.crowd = new Crowd(zone, scene, { walls, road: city.road, ground: scenery.ground, trams: tram.lines, mobile }, scenery.spots, {
+    this.crowd = new Crowd(zone, scene, { walls, road: country.road, ground, trams: tram.lines, mobile }, here.spots, {
       bodies: () => this.bodies(),
       vehicles: () => this.traffic.vehicles(),
       rush: () => this.rush(),
@@ -300,7 +321,7 @@ export class Session {
     );
     this.image = new ImagePipeline(renderer, scene, this.camera);
     this.probe = mobile ? null : new Probe(256);
-    const backdrop = { zone, trams: tram.lines, around: scenery.surroundings };
+    const backdrop = { zone, trams: tram.lines, around: here.surroundings };
     this.map = new MiniMap(dashboard.map, backdrop, mobile);
     this.fullMap = new FullMap(
       backdrop,
@@ -310,30 +331,32 @@ export class Session {
     this.guide = new Guide(zone);
     dashboard.scene.append(this.fullMap.element);
     dashboard.canvas.after(this.shouts.element);
-    this.stations = new Stations(street.station);
-    this.places = new Places(zone, street.station);
-    this.breakables = new Breakables(street.group, street.discs, scenery.panels, walls, scenery.ground, (crash, x, z) => {
-      const { d, side } = this.hear({ x, z });
-      this.sounds.smash(crash.strength, crash.metal, d, side);
-    });
-    scene.add(this.breakables.group);
+    this.stations = new Stations(here.street.station);
+    this.places = new Places(zone, here.street.station);
+    this.settle(here);
     this.terrain = {
       // Down in a car park, the player walks on its floor, not on the street above.
-      ground: (x, z) => scenery.rooms.floor(x, z, this.player.y) ?? scenery.ground(x, z),
-      ceiling: (x, z) => scenery.rooms.ceiling(x, z, this.player.y),
+      ground: (x, z) => country.floor(x, z, this.player.y) ?? ground(x, z),
+      ceiling: (x, z) => country.ceiling(x, z, this.player.y),
       walls,
       movers: () => this.movers(),
-      limits: scenery.limits,
-      water: (p) => scenery.water?.way.levelAt(p) != null,
-      knock: (at, radius, vx, vz) => (walls.cellar(at.x, at.z) ? 0 : this.breakables.knock(at, radius, vx, vz)),
+      limits: country.limits,
+      water: (p) => country.water(p) !== null,
+      knock: (at, radius, vx, vz) => (walls.cellar(at.x, at.z) ? 0 : (this.breakables.get(country.at(at.x, at.z)!)?.knock(at, radius, vx, vz) ?? 0)),
     };
 
     this.canal = this.openCanal();
+    this.journey = new Journey(
+      country,
+      links,
+      { open: (entry) => this.grow(entry), close: (d) => this.shrink(d), enter: (d) => this.enter(d) },
+      mobile,
+    );
     this.view = new GameCamera(
       this.camera,
       dashboard.canvas,
       // Over the canal, the camera may come down to the water.
-      { ...this.terrain, ground: (x, z) => scenery.water?.way.levelAt([x, z]) ?? this.terrain.ground(x, z) },
+      { ...this.terrain, ground: (x, z) => country.water([x, z]) ?? this.terrain.ground(x, z) },
       () => this.controls,
       (x, y, z) => this.obstructed(x, y, z),
     );
@@ -392,18 +415,14 @@ export class Session {
     );
     dashboard.scene.append(this.panel.element);
     this.rescue = new Rescue(renderer, this.image, this.resolution);
-    const quayLamps = (city.structures?.lamps ?? []).map((l) => ({ x: l.x, y: city.ground(l.x, l.z) + 4.2, z: l.z }));
     this.lights = new NightLights(
       {
-        lamps: [
-          ...street.lamps.map(([x, y, z]) => ({ x, y: y + 0.1, z, r: 0.62, c: [2.6, 1.95, 1.25] as [number, number, number], dy: -1 })),
-          ...quayLamps.map((l) => ({ ...l, r: 0.45, c: [1.7, 1.3, 0.85] as [number, number, number] })),
-        ],
+        lamps: () => country.districts.flatMap((d) => this.lamps.get(d) ?? []),
         traffic: this.traffic,
         tramsets: tram.tramsets,
         bike: this.bike,
         car: () => car,
-        lights: street.visibleLenses,
+        lights: (time) => country.districts.flatMap((d) => d.street.visibleLenses(time)),
       },
       mobile,
     );
@@ -413,14 +432,97 @@ export class Session {
     this.outOfReflections = this.objectsOutOfReflections();
     this.image.sun = atmosphere.sun;
     this.image.movers = this.movingObjects();
-    this.lightEverything();
+    // Districts are lit already; now everything that moves.
+    for (const o of scene.children) if (!country.districts.some((d) => o === d.stage || o === d.surroundings?.group)) illuminate(o);
     this.placeAtStart();
     this.showCar(false);
     document.addEventListener("visibilitychange", () => this.sounds.hush(document.hidden), { signal: this.end.signal });
   }
 
+  /** The open districts, as one. */
+  get zone(): Zone {
+    return this.country.zone;
+  }
+  /** What tests look at: the district where the player is, with the ground, the walls and the trams of all of them. */
+  get scenery() {
+    const { here, ground, walls, tram } = this.country;
+    return { ...here, ground, walls, tram };
+  }
+
+  /** A district has just been opened: its furniture can fall, its lamps shine. */
+  private settle(district: Scenery) {
+    const { street, panels, walls, ground, city } = district;
+    const breakables = new Breakables(street.group, street.discs, panels, walls, ground, (crash, x, z) => {
+      const { d, side } = this.hear({ x, z });
+      this.sounds.smash(crash.strength, crash.metal, d, side);
+    });
+    this.scene.add(breakables.group);
+    this.breakables.set(district, breakables);
+    this.lamps.set(district, [
+      ...street.lamps.map(([x, y, z]): Source => ({ x, y: y + 0.1, z, r: 0.62, c: [2.6, 1.95, 1.25], dy: -1 })),
+      ...(city.structures?.lamps ?? []).map(({ x, z }): Source => ({ x, y: city.ground(x, z) + 4.2, z, r: 0.45, c: [1.7, 1.3, 0.85] })),
+    ]);
+  }
+
+  /** Builds a district of the chain out of sight while the game goes on, then opens it. */
+  private async grow(entry: Entry) {
+    const zone = await loadZone(entry.id);
+    if (!zone || this.stopped) return;
+    const { country, atmosphere, mobile } = this;
+    const neighbors = [
+      ...country.districts.map((d) => d.zone.frame),
+      ...this.links.flatMap((e) => (e.id === entry.id ? [] : (frameOfEntry(e) ?? []))),
+    ];
+    const lite = this.settings.textures === "lite";
+    const district = await buildScenery(zone, atmosphere, atmosphere.timeOfDay, { mobile, lite, neighbors, joins: true }, () => {});
+    district.light.show(atmosphere.timeOfDay);
+    await this.rehearse(district.stage);
+    if (this.stopped) return;
+    country.open(district);
+    this.settle(district);
+    this.spread();
+  }
+
+  /** The graphics card receives a district a few objects at a time, between two images. */
+  private async rehearse(stage: THREE.Object3D) {
+    const objects: { o: THREE.Object3D; mask: number }[] = [];
+    stage.traverse((o) => {
+      if ((o as THREE.Mesh).material) objects.push({ o, mask: o.layers.mask });
+    });
+    for (const { o } of objects) o.layers.mask = 0;
+    this.scene.add(stage);
+    for (let k = 0; k < objects.length && !this.stopped; ) {
+      const start = performance.now();
+      while (k < objects.length && performance.now() - start < BACKGROUND_MS) this.image.rehearse(objects.slice(k, (k += 3)).map(({ o }) => o));
+      await painted();
+    }
+    for (const { o, mask } of objects) o.layers.mask = mask;
+  }
+
+  private shrink(district: Scenery) {
+    const { country } = this;
+    country.close(district);
+    const breakables = this.breakables.get(district);
+    if (breakables) this.scene.remove(breakables.group);
+    this.breakables.delete(district);
+    this.lamps.delete(district);
+    this.atmosphere.forget(district.light);
+    this.spread();
+    free(district.stage);
+  }
+
+  private enter(district: Scenery) {
+    this.country.enter(district);
+    this.dashboard.announce(district.zone.name);
+  }
+
+  /** The map has grown or shrunk: streets, maps and names follow. */
+  private spread() {
+    this.outOfReflections = this.objectsOutOfReflections();
+  }
+
   private openCanal() {
-    const { water, city } = this.scenery;
+    const { water, city } = this.country.here;
     if (!water) return null;
     const near = (at: V2) => this.hear({ x: at[0], z: at[1] });
     const canal = new Canal(water.way, water.lock, water.ladders, city, this.terrain, {
@@ -460,7 +562,7 @@ export class Session {
 
   /** Starts the session above the district: the player picks the street where they land, on a bike. */
   begin() {
-    document.title = `${this.zone.name} en 3D - ${PROJECT.name}`;
+    document.title = `${this.country.here.zone.name} en 3D - ${PROJECT.name}`;
     this.start();
     this.view.drift(true);
   }
@@ -492,7 +594,7 @@ export class Session {
 
   /** Starts exactly where another session stopped. */
   resume({ mode, x, z, heading, bare, panel }: Bookmark) {
-    const y = this.scenery.ground(x, z);
+    const y = this.country.ground(x, z);
     for (const m of [this.cyclist, this.walker, this.driver]) Object.assign(m, { x, z, y, heading });
     this.showCar(mode === "car");
     this.pass(mode, false);
@@ -520,14 +622,14 @@ export class Session {
 
   /** Ground under somebody whose feet are at height `y`: down in a car park, its floor. */
   private level(x: number, z: number, y: number) {
-    return this.scenery.rooms.floor(x, z, y) ?? this.scenery.ground(x, z);
+    return this.country.floor(x, z, y) ?? this.country.ground(x, z);
   }
 
   // What the player can ask for
 
   pass(mode: Mode, animate = true) {
     const { cyclist: c, walker: p, canal } = this;
-    const { ground } = this.scenery;
+    const { ground } = this.country;
     const front = this.mode;
     if (mode !== "foot" && canal) {
       if (canal.wet) {
@@ -574,7 +676,7 @@ export class Session {
       const nearest = this.street([d.x, d.z]);
       const heading = !nearest ? d.heading : Math.cos(nearest.heading - d.heading) >= 0 ? nearest.heading : nearest.heading + Math.PI;
       const [x, z] = this.clear(...(nearest?.q ?? ([d.x, d.z] as V2)), 1.1);
-      Object.assign(at, newDriver(), { x, z, heading, y: this.scenery.ground(x, z) });
+      Object.assign(at, newDriver(), { x, z, heading, y: this.country.ground(x, z) });
     }
     this.showCar(true);
     this.dashboard.sound(this.sounds.startMotor(this.car.motor));
@@ -712,8 +814,7 @@ export class Session {
 
   /** Puts the bike in the street nearest to `p`, facing `look` if given. */
   goTo(requested: V2, look?: { x: number; z: number }) {
-    const { x0, z0, x1, z1 } = this.terrain.limits;
-    const p: V2 = [clamp(requested[0], x0, x1), clamp(requested[1], z0, z1)];
+    const p = this.terrain.limits.hold(...requested);
     const nearest = this.street(p);
     const [dx, dz] = nearest ? [Math.cos(nearest.heading), Math.sin(nearest.heading)] : [0, 0];
     const sameDirection = !look || dx * look.x + dz * look.z >= 0;
@@ -722,7 +823,7 @@ export class Session {
     const right = nearest ? Math.max(0.9, nearest.r.l * 0.25) : 0;
     const [qx, qz] = nearest?.q ?? p;
     const [x, z] = this.clear(qx - Math.sin(heading) * right, qz + Math.cos(heading) * right, 0.6);
-    Object.assign(this.cyclist, { x, z, y: this.scenery.ground(x, z), heading, v: 0, steering: 0, h: 0, vh: 0 });
+    Object.assign(this.cyclist, { x, z, y: this.country.ground(x, z), heading, v: 0, steering: 0, h: 0, vh: 0 });
     this.view.hop();
     this.image.cut();
     if (this.mode === "car") {
@@ -760,7 +861,7 @@ export class Session {
     if (this.canal?.wet) return onWater();
     const leave = (at: V2) => {
       const [x, z] = this.clear(...at);
-      Object.assign(this.walker, { x, z, y: this.scenery.ground(x, z) });
+      Object.assign(this.walker, { x, z, y: this.country.ground(x, z) });
       this.image.cut();
     };
     return this.encounters.offer(this.walker, leave, onWater);
@@ -772,7 +873,7 @@ export class Session {
     if (!nearest) return;
     const { place, name } = nearest;
     const { cyclist: c, walker: p } = this;
-    const { ground } = this.scenery;
+    const { ground } = this.country;
     const standoff = (d: number): V2 => [place.p[0] - Math.cos(place.heading) * d, place.p[1] - Math.sin(place.heading) * d];
     const take = this.mode === "foot";
     const [x, z] = take ? standoff(1.9) : place.p;
@@ -854,10 +955,10 @@ export class Session {
     await this.atmosphere.prepare(timeOfDay).catch(() => this.dashboard.announce("Ciel indisponible : vérifie ta connexion"));
     if (this.wantedTimeOfDay !== timeOfDay || this.end.signal.aborted) return;
     this.atmosphere.configure(timeOfDay);
-    this.scenery.surroundings?.sky(timeOfDay);
+    this.country.sky(timeOfDay);
     this.car.sit(this.view.seat !== null, CABIN_LIGHT[timeOfDay]);
     sunDir.value.copy(this.atmosphere.dir);
-    this.scenery.horizon.material.color.set(shared.night.value > 0.5 ? HORIZON.night : HORIZON.day);
+    this.country.horizon.material.color.set(shared.night.value > 0.5 ? HORIZON.night : HORIZON.day);
     this.panel.show(this.settings, timeOfDay);
   }
 
@@ -928,6 +1029,8 @@ export class Session {
     this.resolution.measure(duration);
     if (instant - this.lastDashboard < DASHBOARD_REFRESH_MS) return;
     this.lastDashboard = instant;
+    const { target } = this.view.orbit;
+    this.journey.watch(this.mode === "flyover" ? [target.x, target.z] : [this.player.x, this.player.z], this.time);
     if (this.mode !== "flyover") this.show();
     this.listening();
   }
@@ -935,10 +1038,11 @@ export class Session {
   /** Lets `dt` seconds go by in the city. */
   advance(dt: number) {
     const { cyclist: c, walker: p, mode } = this;
-    const { city, tram, street, walls } = this.scenery;
+    const { country } = this;
+    const { tram } = country;
     this.lastStep = dt;
     this.time += dt;
-    walls.y = city.localFrame.y = this.canal?.level ?? (this.player.y || 99);
+    country.level(this.canal?.level ?? (this.player.y || 99));
     let pedal = c.v > 0.5;
     if (mode === "bike") pedal = ride(c, this.controls.read(), dt, this.terrain);
     else if (mode === "tour") followCircuit(c, this.circuit, dt, this.time, this.terrain);
@@ -957,22 +1061,23 @@ export class Session {
 
     this.crossLeaves(dt);
     this.spray.animate(dt);
-    this.breakables.animate(dt, this.player);
-    const opening = this.scenery.gates.animate(dt, this.player, this.mode === "car" || this.mode === "bike");
-    if (opening) this.sounds.gate(Math.hypot(opening[0] - this.player.x, opening[1] - this.player.z));
-
     const { x, z } = this.player;
+    for (const b of this.breakables.values()) b.animate(dt, this.player);
+    for (const { gates } of country.near(x, z, CLOSE)) {
+      const opening = gates.animate(dt, this.player, this.mode === "car" || this.mode === "bike");
+      if (opening) this.sounds.gate(Math.hypot(opening[0] - x, opening[1] - z));
+    }
     tram.advance(dt, this.onTracks());
     if (tram.tramsets.some((t) => t.held > TOWED)) this.freeTrack();
     if (mode === "foot") this.encounters.advance(p);
     this.view.shot = aboard ? SHOTS.tram : mode === "foot" ? this.onWater(dt) : null;
-    this.scenery.railway.advance(dt);
+    for (const { railway } of country.districts) railway.advance(dt);
     const { target } = this.view.orbit;
     const focus: V2 = mode === "flyover" ? [target.x, target.z] : [x, z];
     this.traffic.advance(dt, this.time, this.camera.position, this.frustum, focus);
     this.crowd.animate(dt, focus, [x, z], this.camera.position, this.frustum);
     this.view.advance(dt, mode, this.player, this.time, this.tourStart);
-    street.animate(this.time, shared.night.value);
+    for (const { street } of country.districts) street.animate(this.time, shared.night.value);
     this.atmosphere.animate(this.time, this.camera.position);
   }
 
@@ -1000,7 +1105,9 @@ export class Session {
   private crossLeaves(dt: number) {
     const { mode, player } = this;
     const free = this.elsewhere;
-    const deep = this.scenery.wood.part(free ? { x: NOWHERE[0], z: NOWHERE[1] } : player, mode === "car" ? 1.5 : 0.45, dt);
+    let deep = 0;
+    for (const { wood } of this.country.near(player.x, player.z, CLOSE))
+      deep = Math.max(deep, wood.part(free ? { x: NOWHERE[0], z: NOWHERE[1] } : player, mode === "car" ? 1.5 : 0.45, dt));
     player.v *= Math.exp(-dt * deep * HELD_BACK[mode]);
     this.torn.animate(dt, player.h > 1 ? 0 : deep, player.v, player);
     this.sounds.rustle(deep, player.v);
@@ -1035,10 +1142,10 @@ export class Session {
 
   /** The tram has waited long enough: an empty car is towed to the nearest street, a driver is asked to move. */
   private freeTrack() {
-    for (const t of this.scenery.tram.tramsets) if (t.held > TOWED) t.held = GONG;
+    for (const t of this.country.tram.tramsets) if (t.held > TOWED) t.held = GONG;
     if (this.mode === "car") return this.dashboard.announce("Le tram attend : libère la voie");
     const { driver: d, car } = this;
-    const onTrack = (p: V2) => this.scenery.tram.lines.some((l) => l.chainage(p).d < 3);
+    const onTrack = (p: V2) => this.country.tram.lines.some((l) => l.chainage(p).d < 3);
     if (!car.group.visible || !onTrack([d.x, d.z])) return;
     for (let far = 6; far < 60; far += 6)
       for (let k = 0; k < 8; k++) {
@@ -1047,8 +1154,8 @@ export class Session {
         if (!street || onTrack(street.q)) continue;
         const aside = Math.max(0, street.r.l / 2 - 1.1);
         const p: V2 = [street.q[0] - Math.sin(street.heading) * aside, street.q[1] + Math.cos(street.heading) * aside];
-        if (onTrack(p) || this.scenery.walls.pushOut({ x: p[0], z: p[1] }, 1.2).hit) continue;
-        Object.assign(d, newDriver(), { x: p[0], z: p[1], heading: street.heading, damage: d.damage, y: this.scenery.ground(...p) });
+        if (onTrack(p) || this.country.walls.pushOut({ x: p[0], z: p[1] }, 1.2).hit) continue;
+        Object.assign(d, newDriver(), { x: p[0], z: p[1], heading: street.heading, damage: d.damage, y: this.country.ground(...p) });
         this.showCar(true);
         return this.dashboard.announce("La dépanneuse a déplacé ta voiture : elle bloquait le tram");
       }
@@ -1111,7 +1218,7 @@ export class Session {
     const { ground } = this.terrain;
     const unhurt = a.impact;
     // It does not rain in a car park.
-    const wet = this.scenery.rooms.floor(a.x, a.z, a.y) === undefined ? shared.wet.value : 0;
+    const wet = this.country.floor(a.x, a.z, a.y) === undefined ? shared.wet.value : 0;
     // Fast in a puddle, the tires float.
     const floats = wet && a.v > 13 ? 0.5 * puddleAt(a.x, a.z) : 0;
     const before = a.worn.filter((w) => w >= FLAT).length;
@@ -1176,7 +1283,7 @@ export class Session {
       if (deep < 0.35) continue;
       const strength = clamp(pace / 20, 0.1, 1) * deep;
       const out = side * (1.5 + pace * 0.35);
-      this.spray.burst(x, this.scenery.ground(x, z), z, strength * 0.7, -s * out * 2 + c * a.v * 0.5, c * out * 2 + s * a.v * 0.5, false);
+      this.spray.burst(x, this.country.ground(x, z), z, strength * 0.7, -s * out * 2 + c * a.v * 0.5, c * out * 2 + s * a.v * 0.5, false);
       this.sounds.splash(strength * 0.4);
       this.splashes[k] = 0.09;
     }
@@ -1195,7 +1302,7 @@ export class Session {
   private workshop() {
     const { driver: a } = this;
     if (this.mode !== "car" || Math.abs(a.v) > 3 || (a.damage < 0.01 && a.worn.every((w) => w < 0.2))) return null;
-    return this.scenery.street.workshops.some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < WORKSHOP) || null;
+    return this.country.districts.some((d) => d.street.workshops.some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < WORKSHOP)) || null;
   }
 
   private getRepaired() {
@@ -1206,34 +1313,39 @@ export class Session {
 
   draw() {
     const { camera, atmosphere, bike, car, ahead } = this;
-    const { city, wood, carpet, street } = this.scenery;
+    const { country } = this;
     const { position } = camera;
-    const height = position.y - this.scenery.ground(position.x, position.z);
+    const height = position.y - country.ground(position.x, position.z);
 
     const carrier = car.group.visible && !bike.group.visible ? car : bike;
     carrier.group.updateWorldMatrix(true, true);
     const headlight = shared.beamP.value.setFromMatrixPosition(carrier.headlight.matrixWorld);
     shared.beamD.value.setFromMatrixPosition(carrier.aim.matrixWorld).sub(headlight).normalize();
     // Headlights come on by themselves at night, and down in a car park.
-    const { rooms } = this.scenery;
     const { x, y, z } = this.player;
-    const under = rooms.floor(x, z, y) !== undefined;
+    const under = country.floor(x, z, y) !== undefined;
     const dark = shared.night.value > 0.5 ? 1 : under ? 0.05 : 0;
     shared.beamF.value =
       (carrier === car ? car.beam : 1) * (carrier === car && car.flashing ? 5200 : carrier.group.visible ? dark * (carrier === car ? 2200 : 60) : 0);
-    atmosphere.rain.visible = shared.wet.value > 0 && rooms.floor(position.x, position.z, position.y - 1) === undefined;
+    atmosphere.rain.visible = shared.wet.value > 0 && country.floor(position.x, position.z, position.y - 1) === undefined;
 
     const range = atmosphere.range(clamp(120 + (height - 9) * 11, 120, 950));
     camera.getWorldDirection(ahead);
     const stride = (this.mobile ? 3.5 : 5.5) / (Math.hypot(ahead.x, ahead.z) || 1);
-    carpet.follow(position.x + ahead.x * stride, position.z + ahead.z * stride, height);
-    wood.watch(camera, position, range);
-    city.shadows(position);
+    for (const { carpet } of country.near(position.x, position.z, CLOSE))
+      carpet.follow(position.x + ahead.x * stride, position.z + ahead.z * stride, height);
+    for (const { wood, city } of country.districts) {
+      wood.watch(camera, position, range);
+      city.shadows(position);
+    }
     atmosphere.shadows.pace = this.resolution.thrifty ? 6 : 3;
     atmosphere.shadows.prepare(camera);
     this.lights.animate(this.time, position);
-    street.watch(position, this.look());
-    rooms.watch(position, this.frustum);
+    this.look();
+    for (const { street, rooms } of country.districts) {
+      street.watch(position, this.frustum);
+      rooms.watch(position, this.frustum);
+    }
     this.image.render(atmosphere.air, this.lastStep);
     this.shouts.place(camera, this.dashboard.canvas, this.time);
 
@@ -1242,7 +1354,7 @@ export class Session {
     const gap = this.resolution.thrifty ? 3 : 1;
     if (this.turn % gap) return;
     const phase = this.studio.active ? 0 : Math.floor(this.turn / gap) & 1;
-    this.probe.render(this.renderer, this.scene, position, this.outOfReflections, phase, this.scenery.ground(position.x, position.z));
+    this.probe.render(this.renderer, this.scene, position, this.outOfReflections, phase, this.country.ground(position.x, position.z));
   }
 
   /** What the camera sees, which tells the traffic where it can move a car out of sight. Tools that let time go by without drawing call it too. */
@@ -1268,7 +1380,7 @@ export class Session {
     else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), keys.name("ride"));
     this.remind();
     dashboard.pass(this.places.here([x, z]));
-    const tramsets = this.scenery.tram.tramsets.filter((r) => r.modules[2].visible).map((r) => r.modules[2].position);
+    const tramsets = this.country.tram.tramsets.filter((r) => r.modules[2].visible).map((r) => r.modules[2].position);
     this.map.draw(
       x,
       z,
@@ -1324,13 +1436,13 @@ export class Session {
   }
 
   private clear(x: number, z: number, radius = 0.5): V2 {
-    const p = this.scenery.walls.pushOut({ x, z }, radius);
+    const p = this.country.walls.pushOut({ x, z }, radius);
     return [x + p.x, z + p.z];
   }
 
   private obstructed(x: number, y: number, z: number) {
     const car = this.traffic.cars.some(({ object: { position: p } }) => Math.hypot(p.x - x, p.z - z) < 3.4);
-    return car || this.scenery.leafy(x, y, z);
+    return car || this.country.leafy(x, y, z);
   }
 
   private placeBike(dt: number, pedal: boolean) {
@@ -1369,13 +1481,13 @@ export class Session {
   /** In aerial view, a click puts the bike in the nearest street, facing the direction of the look. */
   private dropInStreet(screenX: number, screenY: number) {
     if (this.view.flying) return;
-    const { ground } = this.scenery;
+    const { ground } = this.country;
     const { limits } = this.terrain;
     const radius = new THREE.Vector3(screenX, screenY, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
     if (radius.y > -0.03) return;
     const p = this.camera.position.clone();
     for (let k = 0; k < 900 && p.y > ground(p.x, p.z); k++) p.addScaledVector(radius, 0.8);
-    if (p.x < limits.x0 || p.x > limits.x1 || p.z < limits.z0 || p.z > limits.z1) return;
+    if (!limits.has(p.x, p.z)) return;
     this.goTo([p.x, p.z], radius);
   }
 
@@ -1383,7 +1495,7 @@ export class Session {
   private frameDistrict() {
     const { x0, z0, x1, z1 } = this.zone.frame;
     const center = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
-    center.y = this.scenery.ground(center.x, center.z) + 6;
+    center.y = this.country.ground(center.x, center.z) + 6;
     this.view.hover(center, new THREE.Vector3(-128, 47, 108));
   }
 
@@ -1402,7 +1514,7 @@ export class Session {
   private hear({ x, z }: { x: number; z: number }) {
     const { position: p, matrixWorld } = this.camera;
     const [dx, dz] = [x - p.x, z - p.z];
-    const d = Math.hypot(dx, dz, this.mode === "flyover" ? p.y - this.scenery.ground(p.x, p.z) : 0);
+    const d = Math.hypot(dx, dz, this.mode === "flyover" ? p.y - this.country.ground(p.x, p.z) : 0);
     return { d, side: (dx * matrixWorld.elements[0] + dz * matrixWorld.elements[2]) / Math.max(4, d) };
   }
 
@@ -1411,7 +1523,7 @@ export class Session {
     if (!this.sounds.active) return;
     const inFlyover = this.mode === "flyover";
     let tram = { d: 999, v: 0, side: 0 };
-    for (const tramset of this.scenery.tram.tramsets) {
+    for (const tramset of this.country.tram.tramsets) {
       for (const m of tramset.modules) {
         const sound = this.hear(m.position);
         if (m.visible && sound.d < tram.d) tram = { ...sound, v: tramset.v };
@@ -1467,7 +1579,7 @@ export class Session {
 
   /** Objects left out of distant reflections: they move, or would cost too much. */
   private objectsOutOfReflections() {
-    const { wood, carpet, tram, street, horizon } = this.scenery;
+    const { districts, horizon, tram } = this.country;
     const { skyDome, rain } = this.atmosphere;
     return [
       this.lights.glints.mesh,
@@ -1484,10 +1596,8 @@ export class Session {
       this.car.group,
       this.bike.group,
       this.pedestrian.group,
-      carpet.group,
-      ...wood.fineness,
+      ...districts.flatMap((d) => [d.carpet.group, ...d.wood.fineness, d.tracks.group, d.street.group]),
       tram.group,
-      street.group,
       ...this.traffic.cars.flatMap((v) => [v.object, v.shadow]),
       ...this.traffic.cyclists.flatMap((c) => [c.bike.group, c.shadow]),
       ...this.crowd.walkers.flatMap((m) => [m.human.group, m.shadow]),
@@ -1508,24 +1618,10 @@ export class Session {
       box(this.pedestrian.group, 1.2, 2, 1.2),
       ...this.traffic.cars.map((v) => box(v.object, v.model.design.dimensions.length, 2.4, 2.1)),
       ...this.traffic.cyclists.map((c) => box(c.bike.group, 2, 2, 0.8)),
-      ...this.scenery.tram.tramsets.flatMap((r) => r.modules.map((m, i) => box(m, MODULES[i] + 0.5, 4.2, 2.7))),
+      ...this.country.tram.tramsets.flatMap((r) => r.modules.map((m, i) => box(m, MODULES[i] + 0.5, 4.2, 2.7))),
       ...this.crowd.walkers.map((m) => box(m.human.group, 1.2, 2, 1.2)),
       ...(this.canal?.boats ?? []).map(({ model, kind }) => box(model.group, kind.length, kind.id === "barge" ? 4.6 : 1.3, kind.half * 2)),
     ];
-  }
-
-  /** No surface is special: everything receives the same lighting. Distant objects have their own, computed beforehand. */
-  private lightEverything() {
-    const distant = new Set<THREE.Object3D>();
-    this.scenery.surroundings?.group.traverse((o) => distant.add(o));
-    this.scene.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || distant.has(o)) return;
-      for (const m of [o.material].flat() as THREE.Material[]) {
-        if (!(m instanceof THREE.MeshStandardMaterial)) continue;
-        applyLighting(m);
-        o.receiveShadow = true;
-      }
-    });
   }
 
   /** Prepares every graphics program and shows each time of day once, out of sight: nothing is left to freeze the game later. */

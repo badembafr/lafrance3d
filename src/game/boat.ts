@@ -170,8 +170,9 @@ export class Boat implements Vessel {
         const wall = walls.pushOut({ x, z }, r, true);
         const push: V2 = wall.hit ? [wall.x, wall.z] : [0, 0];
         // The edge of the district is one more bank.
-        push[0] += Math.max(0, limits.x0 + r - x) + Math.min(0, limits.x1 - r - x);
-        push[1] += Math.max(0, limits.z0 + r - z) + Math.min(0, limits.z1 - r - z);
+        const held = limits.hold(x, z, r);
+        push[0] += held[0] - x;
+        push[1] += held[1] - z;
         hit = Math.max(hit, this.pushed([x - at[0], z - at[1]], push, 1));
       }
     for (const other of others) {

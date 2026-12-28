@@ -134,12 +134,10 @@ export interface LightingInfo {
   ne: number;
   sky: Record<string, number>;
 }
-const volumes: Partial<Record<TimeOfDay, THREE.Data3DTexture>> = {};
-let infos: LightingInfo | null = null;
 /** Reads a volume stored as an image: four blocks side by side, one storey per row. */
-export async function loadVolume(base: string, m: TimeOfDay) {
-  const im = await readImage(`${base}lighting-${m}.webp`).catch(() => null);
-  if (!im) return;
+async function readVolume(url: string) {
+  const im = await readImage(url).catch(() => null);
+  if (!im) return null;
   const W = im.width;
   const H = im.height;
   const canvas = document.createElement("canvas");
@@ -167,21 +165,87 @@ export async function loadVolume(base: string, m: TimeOfDay) {
   texture.wrapS = texture.wrapT = texture.wrapR = THREE.ClampToEdgeWrapping;
   texture.unpackAlignment = 4;
   texture.needsUpdate = true;
-  volumes[m] = texture;
+  return texture;
 }
-export const placeInfo = (i: LightingInfo | undefined) => {
-  infos = i ?? null;
-};
-/** Plugs in the volume of the requested time of day; false if it has not arrived yet. */
-export function setVolume(m: TimeOfDay) {
-  const texture = volumes[m];
-  if (!texture || !infos) {
-    shared.volP.value.w = 0;
-    return false;
+
+/** The part of the light that belongs to one district: the rectangle it covers, its volume for each time of day, its lamps. Same names as in the shaders. */
+export class PlaceLight {
+  readonly uniforms = {
+    frame: { value: new THREE.Vector4(0, 0, 1, 1) },
+    vol: { value: shared.vol.value },
+    volP: { value: new THREE.Vector4(30, 60, 1, 0) },
+    lamps: { value: null } as U<THREE.Texture | null>,
+    lamD: { value: null } as U<THREE.Texture | null>,
+    lamT: { value: new THREE.Vector2(1, 1) },
+  };
+  info: LightingInfo | null = null;
+  private readonly volumes = new Map<TimeOfDay, Promise<THREE.Data3DTexture | null>>();
+  private readonly ready = new Map<TimeOfDay, THREE.Data3DTexture>();
+  /** Materials that two districts share, such as the paint of road signs: a twin for this one. */
+  private readonly twins = new Map<THREE.Material, THREE.Material>();
+
+  constructor(private readonly base: string) {}
+
+  /** Loads the volume of a time of day; only once, even if asked again. */
+  async load(m: TimeOfDay) {
+    const underway = this.volumes.get(m) ?? readVolume(`${this.base}lighting-${m}.webp`);
+    this.volumes.set(m, underway);
+    const texture = await underway;
+    if (texture) this.ready.set(m, texture);
+    else this.volumes.delete(m); // a network failure does not rule out this time of day: it can be tried again
   }
-  shared.vol.value = texture;
-  shared.volP.value.set(infos.y0, infos.hv, infos.ne, infos.sky[m] ?? 0.3);
-  return true;
+  /** Plugs in the volume of a time of day, if it has arrived. */
+  show(m: TimeOfDay) {
+    const { vol, volP } = this.uniforms;
+    const texture = this.ready.get(m);
+    if (!texture || !this.info) {
+      volP.value.w = 0;
+      return;
+    }
+    vol.value = texture;
+    volP.value.set(this.info.y0, this.info.hv, this.info.ne, this.info.sky[m] ?? 0.3);
+  }
+  /** What moves takes the light of the district where the player is. */
+  follow() {
+    const { frame, vol, volP, lamps, lamD, lamT } = this.uniforms;
+    shared.frame.value.copy(frame.value);
+    shared.vol.value = vol.value;
+    shared.volP.value.copy(volP.value);
+    shared.lamps.value = lamps.value;
+    shared.lamD.value = lamD.value;
+    shared.lamT.value.copy(lamT.value);
+  }
+  /** What does not move keeps the light of its own district, wherever the player goes. Call it once everything is in place, before the first image. */
+  settle(root: THREE.Object3D) {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.material) return;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.own(m)) : this.own(mesh.material);
+    });
+  }
+  private own(m: THREE.Material): THREE.Material {
+    if (!m.userData.lit || m.userData.place === this) return m;
+    const known = this.twins.get(m);
+    if (known) return known;
+    const mine = m.userData.place ? m.clone() : m;
+    const build = m.onBeforeCompile;
+    const key = m.customProgramCacheKey();
+    mine.userData = { ...m.userData, place: this };
+    mine.onBeforeCompile = (s, renderer) => {
+      build.call(m, s, renderer);
+      Object.assign(s.uniforms, this.uniforms);
+    };
+    mine.customProgramCacheKey = () => key;
+    this.twins.set(m, mine);
+    return mine;
+  }
+  /** Frees the memory of the graphics card. */
+  dispose() {
+    for (const texture of this.ready.values()) texture.dispose();
+    this.uniforms.lamps.value?.dispose();
+    this.uniforms.lamD.value?.dispose();
+    for (const m of this.twins.values()) m.dispose();
+  }
 }
 
 // Sky reflections stop at the roof line: below it, a pane or a car body reflects the light of the street.
