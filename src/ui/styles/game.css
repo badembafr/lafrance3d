@@ -295,6 +295,12 @@
   inset: auto auto 84px 50%;
   transform: translateX(-50%);
 }
+/* The keys are written at the bottom of a computer screen: this button stands above them. */
+@media (pointer: fine) {
+  .scene.urgent .prompts {
+    bottom: 172px;
+  }
+}
 .scene.urgent .prompts button:first-child {
   height: 44px;
   padding: 0 20px;

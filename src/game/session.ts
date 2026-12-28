@@ -180,7 +180,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
 /** Without a key for this long, in seconds, the player may have forgotten them. */
 const IDLE = 5;
 /** A workshop repairs cars that stop this close to it, in meters. */
-const WORKSHOP = 13;
+const WORKSHOP = 18;
 /** Damage from which a driver is shown the way to a garage, from 0 to 1. */
 const LIMPS = 0.25;
 /** Without a garage, a car is mended after this long without a blow, in seconds. */
