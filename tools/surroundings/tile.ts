@@ -5,11 +5,12 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { FOLDERS, RASTER_LAYERS } from "../zone/config.ts";
 import { type Bounds, type P, polygons } from "../zone/geo.ts";
+import { writeSquares } from "../zone/lists.ts";
 import { download, fileOf, throughProxy } from "../zone/sources/cache.ts";
 import { lidarTiles, mapUrl, wfs } from "../zone/sources/ign.ts";
 import { findZone } from "../zone/zone-index.ts";
@@ -125,6 +126,4 @@ for (const [x, y] of wanted) {
   });
   if (status !== 0) throw new Error(`${name} could not be made`);
 }
-const made = (await readdir(OUTPUT, { withFileTypes: true })).filter((f) => f.isDirectory()).map((f) => f.name);
-await writeFile(path.join(OUTPUT, "index.json"), `${JSON.stringify(made.sort())}\n`);
-console.log(`squares: ${made.join(", ")}`);
+console.log(`squares: ${writeSquares(OUTPUT).join(", ")}`);

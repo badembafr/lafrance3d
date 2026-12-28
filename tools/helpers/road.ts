@@ -16,16 +16,25 @@ const road = readRoad();
 const ids = (JSON.parse(readFileSync("public/zones/index.json", "utf8")) as { id: string }[]).map((z) => z.id);
 const built = ids.map((id) => JSON.parse(readFileSync(`public/zones/${id}/zone.json`, "utf8")) as { id: string; bounds: Bounds });
 
+interface Claim {
+  title: string;
+  number: number;
+  pull_request?: unknown;
+}
+const github = async <T>(question: string) => {
+  const answer = await fetch(`https://api.github.com/repos/${question}`, { signal: AbortSignal.timeout(20_000) });
+  return answer.ok ? ((await answer.json()) as T) : null;
+};
 /** Who has said they are building what, on the site of the project. */
 async function taken(): Promise<Map<number, string> | null> {
   try {
-    const remotes = execFileSync("git", ["remote", "-v"], { encoding: "utf8" });
-    // The project itself rather than a fork, when both are known.
-    const found = /^upstream\s+\S*github\.com[/:](\S+?)(\.git)?\s/m.exec(remotes) ?? /github\.com[/:](\S+?)(\.git)?\s/.exec(remotes);
-    if (!found) return null;
-    const answer = await fetch(`https://api.github.com/repos/${found[1]}/issues?state=open&per_page=100`, { signal: AbortSignal.timeout(20_000) });
-    if (!answer.ok) return null;
-    const list = (await answer.json()) as { title: string; number: number; pull_request?: unknown }[];
+    const mine = /(?:github\.com[/:]|\/git\/)([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
+      execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim(),
+    )?.[1];
+    // Pieces are taken on the page of the project, not on somebody's own copy of it.
+    const project = (await github<{ full_name: string; source?: { full_name: string } }>(mine ?? "")) ?? null;
+    const list = project && (await github<Claim[]>(`${project.source?.full_name ?? project.full_name}/issues?state=open&per_page=100`));
+    if (!list) return null;
     const who = new Map<number, string>();
     for (const { title, number, pull_request } of list) {
       const n = Number(/^\s*morceau\s*n?°?\s*(\d+)/i.exec(title)?.[1]);
@@ -38,9 +47,9 @@ async function taken(): Promise<Map<number, string> | null> {
 }
 const claims = await taken();
 const state = (n: number) => {
-  const { frame } = road.pieces[n - 1];
+  const { frame, started } = road.pieces[n - 1];
   const done = built.find((z) => sameBounds(z.bounds, boundsOf(road, frame)));
-  return done ? `done: ${done.id}` : claims?.has(n) ? `taken: ${claims.get(n)}` : "free";
+  return done ? `done: ${done.id}` : claims?.has(n) ? `taken: ${claims.get(n)}` : started ? `taken: by the project, since ${started}` : "free";
 };
 console.log(`${road.name}\n`);
 for (const { n, name } of road.pieces) console.log(`${String(n).padStart(3)}  ${name.padEnd(32)} ${state(n)}`);

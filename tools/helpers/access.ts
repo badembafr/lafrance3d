@@ -39,6 +39,7 @@ const USEFUL: Site[] = [
   { hosts: ["opendata.paris.fr"], gives: "Paris: parking spaces, trees, lamps, works", lost: "les places de parking et les arbres de Paris" },
   { hosts: ["data.iledefrance-mobilites.fr"], gives: "bus lines and stops around Paris", lost: "les lignes et arrêts de bus d'Île-de-France" },
   { hosts: ["velib-metropole-opendata.smovengo.cloud"], gives: "shared bikes of Paris", lost: "les stations de vélos partagés" },
+  { hosts: ["api.github.com"], gives: "which pieces of the long road are taken", lost: "la liste des morceaux de la route déjà pris" },
 ];
 
 /** The published game, to look at it once it is online: its address comes from this copy, not from here. */

@@ -14,7 +14,7 @@ const ALLOWED: [RegExp, RegExp][] = [
   [/^public\/fonts\//, /\.(woff2|txt)$/],
   [/^public\/(images\/[\w-]+\.jpg|icon\.svg)$/, /./],
   [/^zones\//, /\.(json|csv|md)$/],
-  [/^tools\//, /(\.(ts|py|c|css|toml|txt)|^tools\/(start|identity)\.mjs)$/],
+  [/^tools\//, /(\.(ts|py|c|css|toml|txt)|^tools\/(start|identity|install|sync)\.mjs)$/],
   [/^tests\//, /\.ts$/],
   [/^\.githooks\/pre-push$/, /./],
   [/^docs\/images\//, /\/[\w-]+\.jpg$/],

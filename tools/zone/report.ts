@@ -1,13 +1,14 @@
 /**
  * Short report on a district: what is good, what is missing, what to improve first. Twenty lines to read instead of megabytes of data.
- * It also writes zones/<id>/PROGRESS.md and the list of districts, zones/README.md.
+ * It also writes zones/<id>/PROGRESS.md, and the lists that every new district changes.
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { evidence, proofShares } from "./evidence.ts";
+import { writeLists } from "./lists.ts";
 import { type Detailed, progressOf, type Surveys } from "./progress.ts";
-import { districtList, progressPage } from "./progress-page.ts";
+import { progressPage } from "./progress-page.ts";
 import { withRecipes } from "./recipes.ts";
 import { findZone } from "./zone-index.ts";
 
@@ -24,16 +25,11 @@ const { values } = parseArgs({ options: { zone: { type: "string" } } });
 const root = "public/zones";
 const id = findZone(root, values.zone);
 const read = <T>(file: string, otherwise: T): T => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : otherwise);
-const load = (id: string) => ({
-  zone: read<Report>(`${root}/${id}/zone.json`, null as never),
-  surveys: read<Surveys>(`zones/${id}/facades.json`, {}),
-});
-
-const { zone, surveys } = load(id);
+const zone = read<Report>(`${root}/${id}/zone.json`, null as never);
+const surveys = read<Surveys>(`zones/${id}/facades.json`, {});
 const folder = `zones/${id}`;
 writeFileSync(`${folder}/PROGRESS.md`, progressPage(zone, surveys));
-const all = read<{ id: string; name: string; place: string }[]>(`${root}/index.json`, []);
-writeFileSync("zones/README.md", districtList(all.map((z) => ({ ...z, ...load(z.id) }))));
+await writeLists();
 
 const files = readdirSync(`${root}/${id}`).map((f) => ({ name: f, size: statSync(path.join(root, id, f)).size }));
 const weight = files.reduce((t, f) => t + f.size, 0) / 1e6;

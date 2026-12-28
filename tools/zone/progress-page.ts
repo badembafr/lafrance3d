@@ -79,7 +79,7 @@ export function districtList(districts: { id: string; name: string; place: strin
   const towns = [...new Set(districts.map((z) => z.id.split("/").slice(0, 2).join("/")))].sort();
   return `# Districts
 
-Written by \`npm run report\`: do not edit it.
+Written by \`npm run report\`: do not edit it. Two versions in conflict? \`npm run lists\` writes it again.
 
 A folder is always \`department/town/district\`. \`npm run district\` chooses it by itself from the official address database, and gives the district the name of its monument, its station, its square or its longest street. Nobody types a folder name.
 

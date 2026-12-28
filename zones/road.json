@@ -1,5 +1,5 @@
 {
-  "_note": "The road from Saint-Denis to la Villette, along the canal, cut in pieces that share a side: two people who start from both ends meet exactly. A car can already be driven from one end to the other on the real streets inside. frame: west, north, east, south, in the coordinates of the game. To move a side, change both pieces that share it, before anyone builds them.",
+  "_note": "The road from Saint-Denis to la Villette, along the canal, cut in pieces that share a side: two people who start from both ends meet exactly. A car can already be driven from one end to the other on the real streets inside. frame: west, north, east, south, in the coordinates of the game. To move a side, change both pieces that share it, before anyone builds them. started: a piece that the project itself is building.",
   "name": "De Saint-Denis à la Villette",
   "chain": "93-seine-saint-denis/saint-denis/canal",
   "origin": {
@@ -12,13 +12,15 @@
       "n": 1,
       "name": "Boulevard Marcel Sembat",
       "place": "boulevard Marcel Sembat, Saint-Denis",
-      "frame": [-660, 195, -380, 565]
+      "frame": [-660, 195, -380, 565],
+      "started": "2026-12-28"
     },
     {
       "n": 2,
       "name": "Porte de Paris",
       "place": "place de la Porte de Paris, Saint-Denis",
-      "frame": [-380, 445, -90, 815]
+      "frame": [-380, 445, -90, 815],
+      "started": "2026-12-28"
     },
     {
       "n": 3,

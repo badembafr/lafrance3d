@@ -1,6 +1,8 @@
 # Save and synchronize
 
-Start of a session, before the first change: `npm run sync` (gets the latest version and its packages). Do it again before sending: most conflicts come from an old copy.
+Start of a session, before the first change: `npm run sync`. It gets the latest version of the project, even from somebody's own copy on GitHub, which does not follow the project by itself, then the packages. Do it again before sending: most conflicts come from an old copy.
+
+The lists that every new district changes (`public/zones/index.json`, `public/surroundings/`, `zones/README.md`) are never solved by hand: `npm run sync` writes them again from the folders, and `npm run lists` does it alone.
 
 **Small commits**: one idea each, that works alone, with a short imperative title. Ten small ones are easier to review and to undo than a big one. When two people touched the same lines, keep both intentions and run `npm run verify`; never erase the work of the other to get through.
 
@@ -12,8 +14,8 @@ Contributors work in their own fork; nobody but the maintainer can write to the 
 git switch -c short-name
 git add -A && git status   # read the list: nothing private
 git commit -m "Add trees to the market square"
-git pull --no-rebase https://github.com/badembafr/lafrance3d main   # the project may have moved since you started
-npm ci && npm run verify
+npm run sync         # the project may have moved since you started
+npm run verify
 git push -u origin short-name
 ```
 

@@ -17,6 +17,7 @@ It says which sites this machine can reach, what is lost without each one, and p
 | `opendata.paris.fr` | Paris: parking spaces, trees, lamps, works | parking spaces and trees guessed |
 | `data.iledefrance-mobilites.fr` | bus lines and stops around Paris | stops from the map only |
 | `velib-metropole-opendata.smovengo.cloud` | shared bikes of Paris | no bike station |
+| `api.github.com` | which pieces of the long road are taken | look at the open issues by hand |
 | `<owner>.github.io` | the published game | nobody looks at it once it is online |
 
 **Something is blocked? Tell the person at once**, in their language, before you start: which sites, what will be missing, and where to allow them. In Claude on the web: Settings, Capabilities, allowed domains. Elsewhere: the network settings of the tool. Say it once, not at each step.

@@ -9,6 +9,8 @@ export interface Piece {
   place: string;
   /** West, north, east, south, in the coordinates of the game. */
   frame: [number, number, number, number];
+  /** Day when the project itself started it: nobody else needs to. */
+  started?: string;
 }
 export interface Road {
   name: string;
