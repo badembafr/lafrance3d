@@ -226,12 +226,27 @@ export function bayMaterial() {
               vec2 f = t == t3.z ? p.xy : p.zy;
               float a = h1(floor(f.x / 1.3) + s * 31.);
               if (what > 2.5) {
-                float et = step(.08, fract(p.y / .42)),
-                      pr = h1(floor(f.x * 9. + 2.7 * h1(floor(p.y / .42) + s * 3.)) + floor(p.y / .42) * 13. + s * 5.);
-                c = mix(vec3(.12, .09, .06),
-                        mix(vec3(.50, .33, .25), mix(vec3(.30, .38, .34), vec3(.66, .63, .55), step(.55, pr)), step(.25, pr)) *
-                            (.35 + .65 * h1(pr * 31.)) * (.55 + .45 * step(fract(p.y / .42), .25 + .65 * h1(pr * 17.))),
-                        et * step(p.y, 2.1));
+                // What is sold: packets side by side, bread on wooden shelves in a bakery, clothes on a rail.
+                float row = floor(p.y / .42), v = fract(p.y / .42), kind = what > 4.5 ? .7 : h1(s * 53.) < .62 ? .3 : .9;
+                if (kind < .5) {
+                  float face = floor(f.x / .52 + h1(row + s * 3.)), pr = h1(face * 7.3 + row * 13. + s * 5.), wide = .085 + .1 * h1(pr * 23.),
+                        k = fract(f.x / wide), top = .42 + .44 * h1(pr * 17.);
+                  vec3 pack = mix(vec3(.42), .5 + .5 * cos(6.283 * (pr + vec3(0., .33, .67))), .55) * .72;
+                  pack = mix(pack, vec3(.70, .69, .66), step(abs(v - top * .55), top * .16) * step(abs(k - .5), .34)) * (.72 + .28 * smoothstep(0., .16, k));
+                  c = mix(vec3(.24, .24, .23), pack, step(v, top));
+                  c = mix(c, vec3(.62, .61, .58), step(v, .07));
+                } else if (kind < .8) {
+                  float n = floor(f.x / .24), g = h1(n * 3.1 + row * 7. + s * 9.);
+                  vec2 a = vec2(fract(f.x / .24) - .5, v - .21);
+                  c = mix(vec3(.40, .27, .16), mix(vec3(.66, .41, .16), vec3(.47, .25, .09), g) * (1.12 - 1.1 * a.x * a.x), step(length(a * vec2(1., 3.1)), .44 - .10 * g));
+                  c = mix(c, vec3(.52, .37, .22), step(v, .07));
+                } else {
+                  float n = floor(f.x / .10), g = h1(n * 5.7 + s * 11.), rail = step(.24, fract(f.x / 2.1));
+                  vec3 cloth = mix(mix(vec3(.10, .11, .14), vec3(.42, .39, .35), step(.45, g)), mix(vec3(.34, .10, .09), vec3(.12, .20, .32), step(.9, g)), step(.8, g));
+                  c = mix(vec3(.60, .585, .55), cloth * (.65 + .35 * abs(sin(f.x * 31.4))), rail * step(.72 + .2 * h1(n * 2.3), p.y) * step(p.y, 1.62));
+                  c = mix(c, vec3(.08), rail * step(abs(p.y - 1.68), .012));
+                }
+                c = mix(c, vec3(.55, .54, .51), step(kind < .8 ? 2.1 : 9., p.y));
               } else {
                 if (p.y < .85 && a > .35) c = mix(vec3(.10, .08, .07), vec3(.22, .24, .30), h1(a * 7.));
                 vec2 g = vec2(fract(f.x / 1.3) - .5, p.y - 1.55);

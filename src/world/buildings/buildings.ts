@@ -128,6 +128,8 @@ export interface Entry {
   setbacks: Float32Array;
   batches: [number, number][];
   shops?: Set<number>;
+  /** Where bread is sold: the windows there show it. */
+  bakeries?: [number, number][];
   /** Doors of car parks: middle, way out, width, height of their top. */
   openings?: { q: [number, number]; out: [number, number]; width: number; top: number }[];
   /** Underground, walls stop above the ceiling of the car parks: the part of a segment that passes over one, from 0 to 1, and that height. */
@@ -439,6 +441,7 @@ export function buildBuildings(E: Entry): Built {
     for (const s of freeR ? [] : S)
       cache(point(s, s.u0, -0.7, -0.32), point(s, s.u1, -0.7, -0.32), point(s, s.u1, s.hB, -0.32), point(s, s.u0, s.hA, -0.32));
     const pane = !composition && style > 0.5 && isFree && cw > 1.5 && L > 1.9 && G.L > 1.9;
+    const baked = ([x, , z]: number[]) => (E.bakeries ?? []).some((p) => Math.hypot(p[0] - x, p[1] - z) < 7);
     const climb = pane ? risesAlong(S, segA, point, E.street, nb, cw, L, Hmax) : { foot: 0, more: [] };
     const { foot } = climb;
     /** The street in front of a bay, above the foot of the building. */
@@ -667,7 +670,7 @@ export function buildBuildings(E: Entry): Built {
               bay(seen0, seen1, base0 + 0.34, base0 + roof, -0.16, {
                 type: random2 > 0.7 ? BAY.curtain : BAY.shopWindow,
                 hue: blend(acc, 0x202326, 0.5),
-                part: 3,
+                part: baked(point(segA(c), c, 0, 0)) ? 5 : 3,
               });
               add(seen0 - 0.12, seen1 + 0.12, base0 + roof + 0.02, base0 + roof + 0.58, 0.07, WALL.plaster, blend(acc, 0x2a2622, 0.35));
             }

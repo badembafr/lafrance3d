@@ -62,6 +62,8 @@ interface Data {
       /** Ways down to underground car parks, and ground laid by hand where the laser saw something else: corners `[x, z, height]`. */
       carParks?: RampSurvey[];
       slopes?: [number, number, number][][];
+      /** Rubbish bins seen from above: x, z, heading, and the color of the lid. */
+      bins?: [number, number, number, string][];
       /** Width of the carriageway of a street, between its two curbs, in meters. */
       widths?: Record<string, number>;
       streetLamps?: LampSurvey[];
@@ -106,6 +108,7 @@ export interface City {
   fences: FenceSurvey[];
   masts: V2[];
   streetLamps: LampSurvey[];
+  bins: [number, number, number, string][];
   /** Sill of each door and shop window: x, height, z, and the direction it looks to. */
   thresholds: number[][];
   waterway: Waterway;
@@ -264,6 +267,7 @@ export async function loadCity(
     setbacks: meters(v.setbacks),
     batches: v.batches,
     street: grounds.ground,
+    bakeries: zone.osm.filter((o) => /^(bakery|pastry)$/.test(o.tags.shop ?? "")).map((o): V2 => o.pts[0]),
     cellars: (a, b) =>
       grounds.rooms.flatMap((room) => {
         const part = above(room, a, b);
@@ -546,6 +550,7 @@ export async function loadCity(
     fences: v.structures?.fences ?? [],
     masts: v.structures?.tram?.masts ?? [],
     streetLamps: v.structures?.streetLamps ?? [],
+    bins: v.structures?.bins ?? [],
     waterway,
     decks,
     lock: O?.lock ?? null,

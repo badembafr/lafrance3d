@@ -78,6 +78,7 @@ export function buildStreet(
   supports: { p: number[][]; side: number }[] = [],
   surveyed: ShopSurvey[] = [],
   realLamps: LampSurvey[] = [],
+  bins: [number, number, number, string][] = [],
 ): Scenery {
   /** Nearest retaining wall: foot, direction, and normal toward the upper ground. */
   const wall = (p: V2) => {
@@ -766,6 +767,10 @@ export function buildStreet(
     if (lights.findIndex((q) => d2(q.p, f.p) < 40) !== i) continue;
     const p = placing.near(edge([f.p[0] + 2, f.p[1] + 2], 2.2).p, 0.5);
     if (p) place(M.cabinets, p, toward(p), 0.35);
+  }
+  for (const [x, z, heading, lid] of bins) {
+    M.tubs.push({ ...pose([x, z], heading), tint: Number.parseInt(lid.slice(1), 16) });
+    placing.take([x, z], 0.34, GIVES_WAY.bin);
   }
   for (const f of F) {
     const L = d2(f.a, f.b);
