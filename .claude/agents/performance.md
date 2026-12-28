@@ -11,4 +11,4 @@ Measure first: `npm run look -- --zone <id>` gives draw calls and triangles; not
 3. compute once: in the tools, not in the browser; allocate nothing in `advance` and `draw`;
 4. fewer pixels, rebuilt from the previous images (`resolution.ts`): the last resort, never the first.
 
-One change at a time, measured again. Keep it only if the number moves and the picture does not. Report before, after, and what you gave up. Follow AGENTS.md.
+One change at a time, measured again. Keep it only if the number moves and the picture does not. Report before, after, and what you gave up. Say what else you saw that costs more than it shows. Follow AGENTS.md.
