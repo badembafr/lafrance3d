@@ -1,36 +1,7 @@
 import * as THREE from "three";
 import { el } from "../shared/dom.ts";
+import { Bag, type Why, WORDS } from "./words.ts";
 
-/** What people say to the player: stuck behind them, nearly run into, honked at, or let through. Most of them are patient, and a bus driver always is. */
-const WORDS = {
-  blocked: [
-    "Je peux passer, s'il te plaît ?",
-    "Prends ton temps.",
-    "Tout va bien ?",
-    "Besoin d'un coup de main ?",
-    "Quand tu veux !",
-    "Allez, avance !",
-    "T'es en panne ?",
-    "Pas de souci, j'attends.",
-    "C'est pas un parking ici !",
-    "Tu me laisses passer ?",
-    "Je vais être en retard, moi !",
-  ],
-  bus: ["Prenez votre temps, je patiente.", "Bonjour ! Je peux passer ?", "Attention, le bus est large.", "Merci de laisser passer le bus."],
-  scared: ["Eh oh !", "Doucement !", "Ça va pas, non ?", "Regarde devant toi !", "Oh là, attention !", "Mais il est fou !", "Hé, ralentis !"],
-  honked: [
-    "Oui, oui, j'avance !",
-    "Pas la peine de klaxonner !",
-    "Laisse-moi passer, quand même.",
-    "C'est bon, je t'ai vu !",
-    "Oh, du calme !",
-    "Deux secondes !",
-    "Ça réveille, dis donc.",
-  ],
-  thanks: ["Merci !", "Merci, bonne route !", "C'est gentil !", "Ah, merci."],
-  waits: ["Vas-y, passe.", "Passe, je t'en prie.", "Allez-y, j'attends."],
-};
-export type Why = keyof typeof WORDS;
 /** At the same time on screen, and how long a sentence stays, in seconds. */
 const BUBBLES = 3;
 const LASTS = 2.4;
@@ -52,15 +23,13 @@ export class Shouts {
   });
   private readonly at = new THREE.Vector3();
   private time = 0;
-  private turn = 0;
+  private readonly bags = Object.fromEntries(Object.entries(WORDS).map(([why, words]) => [why, new Bag(words)])) as Record<Why, Bag<string>>;
 
-  /** `who`: number of the person, so that two neighbors do not say the same thing. */
-  say(who: number, why: Why, over: THREE.Object3D, height: number) {
+  say(why: Why, over: THREE.Object3D, height: number) {
     if (this.bubbles.some((b) => b.over === over)) return;
     const bubble = this.bubbles.find((b) => !b.over);
     if (!bubble) return;
-    const list = WORDS[why];
-    bubble.element.textContent = list[(who * 3 + this.turn++) % list.length];
+    bubble.element.textContent = this.bags[why].draw();
     Object.assign(bubble, { over, height, until: this.time + LASTS });
   }
 

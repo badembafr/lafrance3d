@@ -6,7 +6,7 @@ import { type Box, touch } from "../../shared/boxes.ts";
 import { type Frame, inFrame, type V2 } from "../../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../../shared/geometry.ts";
 import { rand } from "../../shared/random.ts";
-import type { Why } from "../../ui/shouts.ts";
+import type { Why } from "../../ui/words.ts";
 import type { Line } from "../street/network.ts";
 import { type Attitude, Frozen, Human, PEDESTRIANS } from "./human.ts";
 import { type Exit, type Passage, passages, TRAM_GAP } from "./passages.ts";
@@ -85,8 +85,8 @@ const GROUPS = { computer: 6, phone: 2 };
 /** Pedestrians live around the player: beyond that, they reappear closer, out of sight. Going fast opens the circle, by this many meters per m/s. */
 const FAR = 64;
 const FASTER = 6;
-/** People see a vehicle coming this long before it reaches them, in seconds. */
-const REFLEX = 1.25;
+/** People leap away from a vehicle this long before it reaches them, in seconds: earlier, they would seem to know what the player is about to do. */
+const REFLEX = 0.85;
 /** They step aside from a slow one, leap from a fast one, and dive if there is no time left; in m/s. */
 const LEAP = { calm: 1.9, usual: 4.6, most: 9, slow: 3 };
 /** Nobody goes farther than this from their path, in meters: beyond, there is a wall, a street or a track. */
@@ -199,7 +199,8 @@ export class Crowd {
         // Two people side by side walk one behind the other where the sidewalk is too narrow.
         const q = line.en(s);
         const beside: V2 = [q.x - Math.sin(q.heading) * m.side, q.z + Math.cos(q.heading) * m.side];
-        if (!passage?.road && this.place.road(...beside) > 0.35) Object.assign(m, { side, s: clamp(s - Math.sign(v) * 0.95, 0, line.L) });
+        const narrow = this.place.road(...beside) > 0.35 || this.place.trams.some((l) => l.chainage(beside).d < TRAM_GAP);
+        if (!passage?.road && narrow) Object.assign(m, { side, s: clamp(s - Math.sign(v) * 0.95, 0, line.L) });
       } else {
         if (this.first || (!m.listening && this.offscreen(m, focus, camera, seen))) this.replace(m, focus, camera, seen);
         this.walk(m, dt);
@@ -399,6 +400,32 @@ export class Crowd {
   /** Where the car must brake by itself: people with nowhere to go. */
   get cornered() {
     return [...this.trapped];
+  }
+
+  /** Someone has the player in front of them, or right beside them. */
+  sees(m: Walker, { x, z }: { x: number; z: number }) {
+    const { heading } = m.line.en(m.s);
+    const way = m.v < 0 ? -1 : 1;
+    const [px, pz] = position(m);
+    return ((x - px) * Math.cos(heading) + (z - pz) * Math.sin(heading)) * way > -0.3;
+  }
+
+  /** Whoever a player on foot walks into is the one who gives way, by a step aside. Returns those who have nowhere to go: they hold. */
+  *shove({ x, z, v }: { x: number; z: number; v: number }, reach: number): Generator<V2> {
+    for (const m of this.walkers) {
+      const p = position(m);
+      const [dx, dz] = [p[0] - x, p[1] - z];
+      const d = Math.hypot(dx, dz);
+      if (d > reach || !m.human.group.visible) continue;
+      const [ux, uz] = d > 0.05 ? [dx / d, dz / d] : [1, 0];
+      const missing = reach - d + 0.12;
+      const one = m.follow ?? m;
+      if (!this.standable(p, [p[0] + ux * missing, p[1] + uz * missing])) yield p;
+      else if (one.leap.t <= 0) {
+        const pace = LEAP.calm + Math.abs(v) * 0.6;
+        one.leap = { x: ux, z: uz, v: pace, t: missing / pace };
+      }
+    }
   }
 
   /** People who sit, wait or chat, and stay where they are. */

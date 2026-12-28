@@ -134,7 +134,7 @@ export class Sounds {
     if (this.c && this.white) {
       this.motor =
         kind === "electric" ? new ElectricMotor(this.c, this.white, this.output) : new CombustionEngine(this.c, this.white, this.output, kind);
-      this.screech = new Screech(this.c, this.white, this.output);
+      this.screech = new Screech(this.c, this.white, this.output, kind);
     }
     return this.active;
   }

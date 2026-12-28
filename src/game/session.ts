@@ -20,7 +20,8 @@ import { FullMap } from "../ui/full-map.ts";
 import { MiniMap } from "../ui/mini-map.ts";
 import { PhotoMode } from "../ui/photo-mode.ts";
 import { SettingsPanel } from "../ui/settings-panel.ts";
-import { Shouts, type Why } from "../ui/shouts.ts";
+import { Shouts } from "../ui/shouts.ts";
+import type { Why } from "../ui/words.ts";
 import { Country } from "../world/country.ts";
 import { finishOf } from "../world/life/cars/finishes.ts";
 import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
@@ -184,6 +185,8 @@ const WORKSHOP = 13;
 const LIMPS = 0.25;
 /** Without a garage, a car is mended after this long without a blow, in seconds. */
 const MENDS = 60;
+/** One person in three has something to say; then the street is silent for that long, in seconds, twice as long at most. */
+const QUIET = { one: 3, usual: 14, honked: 3 };
 /** Words said farther than this are not heard, in meters. */
 const HEARD = 18;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
@@ -337,8 +340,8 @@ export class Session {
         sayAloud(words, who, this.sounds.on ? this.settings.volume : 0);
       },
     };
-    this.encounters = new Encounters(this.crowd, tram, screen, (seed) =>
-      conversation(seed, {
+    this.encounters = new Encounters(this.crowd, tram, screen, () =>
+      conversation({
         street: this.places.street([this.walker.x, this.walker.z]),
         time: atmosphere.timeOfDay,
         tram: tram.tramsets.length > 0,
@@ -1234,10 +1237,7 @@ export class Session {
   private *movers(): Generator<Circle> {
     yield* this.traffic.circles();
     if (this.mode === "car") return;
-    for (const m of this.crowd.walkers) {
-      const { visible, position: p } = m.human.group;
-      if (visible) yield [p.x, p.z, 0.27];
-    }
+    for (const [x, z] of this.crowd.shove(this.player, 0.55)) yield [x, z, 0.27];
   }
 
   /** Someone speaks to the player, if they are close enough to be heard. */
@@ -1246,26 +1246,35 @@ export class Session {
     if (this.mode === "flyover" || Math.hypot(position.x - this.player.x, position.z - this.player.z) > HEARD) return;
     // Nobody waits for an empty street, nor thanks someone who is not there.
     if (why === "waits" && this.mode !== "car") return;
-    this.shouts.say(this.crowd.walkers.indexOf(m), why, m.human.group, 1.95);
+    const who = this.crowd.walkers.indexOf(m);
+    // In a real street most people say nothing, and nobody speaks to someone who comes from behind.
+    if ((why !== "honked" && who % QUIET.one) || !this.crowd.sees(m, this.player)) return;
+    this.speakUp(why === "honked" ? QUIET.honked : QUIET.usual, () => this.shouts.say(why, m.human.group, 1.95));
   }
+
+  /** One voice at a time in the street, then a silence, in seconds. */
+  private speakUp(silence: number, say: () => void) {
+    const now = performance.now() / 1000;
+    if (now < this.silent) return;
+    this.silent = now + silence * (1 + Math.random());
+    say();
+  }
+  private silent = 0;
 
   private honked(car: DrivingCar, length: number, atPlayer: boolean) {
     const { position: p } = car.object;
     const { d, side } = this.hear(p);
     this.sounds.honk(car.horn, length, d, side);
-    if (atPlayer && d < 24)
-      this.shouts.say(
-        this.traffic.cars.indexOf(car),
-        car.model.design.dimensions.length > 9 ? "bus" : "blocked",
-        car.object,
-        car.model.design.dimensions.height + 0.55,
-      );
+    const { length: long, height } = car.model.design.dimensions;
+    if (atPlayer && d < 24) this.speakUp(QUIET.usual, () => this.shouts.say(long > 9 ? "bus" : "blocked", car.object, height + 0.55));
   }
 
   /** The player and everything that moves, as pedestrians walk around them. */
   private *bodies(): Generator<Circle> {
     const { x, z, heading, half, wide } = this.footprint();
-    const n = Math.max(1, Math.ceil(half / Math.max(0.1, wide)));
+    // Nobody steps aside in advance for someone who walks up to them: they walk around a player who stands still, and give way when touched.
+    const walksUp = this.mode === "foot" && Math.abs(this.player.v) > 0.4;
+    const n = walksUp ? 0 : Math.max(1, Math.ceil(half / Math.max(0.1, wide)));
     for (let k = 0; k < n; k++) {
       const at = n > 1 ? (half - wide) * ((2 * k) / (n - 1) - 1) : 0;
       yield [x + Math.cos(heading) * at, z + Math.sin(heading) * at, wide];

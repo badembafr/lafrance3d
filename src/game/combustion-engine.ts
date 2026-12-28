@@ -244,12 +244,12 @@ export class CombustionEngine implements CarSound {
     // Turbos: they need a moment to spin up, and sigh when the throttle closes.
     this.boost += (throttle * Math.min(1, rpm * 2.2) - this.boost) * 0.08;
     this.turbo.whistle.frequency.setTargetAtTime(2600 + this.boost * 5200 + rpm * 1500, t, 0.08);
-    this.turbo.gain.gain.setTargetAtTime(this.boost * 0.011, t, 0.08);
+    this.turbo.gain.gain.setTargetAtTime(this.boost * 0.019, t, 0.08);
     this.intake.gain.gain.setTargetAtTime(this.boost * 0.07 + throttle * rpm * 0.05, t, 0.06);
     this.intake.filter.frequency.setTargetAtTime(600 + rpm * 2200, t, 0.06);
 
     if (before.throttle > 0.6 && throttle < 0.25) {
-      if (this.boost > 0.35) this.burst(2600, 0.5, 0.16 * this.boost, 0.28);
+      if (this.boost > 0.35) this.sigh(this.boost);
       if (rpm > 0.5) this.cracks = 2 + Math.floor(Math.random() * 4);
     }
     // Changing up under load: the ignition cuts for an instant, and the exhaust barks.
@@ -259,6 +259,28 @@ export class CombustionEngine implements CarSound {
       this.burst(500 + Math.random() * 900, 1.6, 0.3 + Math.random() * 0.3, 0.06);
     }
     this.before = { throttle, gear };
+  }
+
+  /** The valve lets the air of the turbos out: a gust that falls and flutters. */
+  private sigh(boost: number) {
+    const { audio } = this;
+    const t = audio.currentTime;
+    const [lasts, end] = [0.3 + 0.3 * boost, 700];
+    const source = new AudioBufferSourceNode(audio, { buffer: this.white });
+    const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency: 4200, Q: 1.1 });
+    filter.frequency.exponentialRampToValueAtTime(end, t + lasts);
+    const gain = new GainNode(audio, { gain: 0 });
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.exponentialRampToValueAtTime(0.42 * boost, t + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + lasts);
+    const flutter = new OscillatorNode(audio, { type: "triangle", frequency: 26 });
+    flutter.frequency.linearRampToValueAtTime(15, t + lasts);
+    const gate = new GainNode(audio, { gain: 0.6 });
+    flutter.connect(new GainNode(audio, { gain: 0.4 })).connect(gate.gain);
+    source.connect(filter).connect(gate).connect(gain).connect(this.output);
+    source.start(t, Math.random() * 3, lasts + 0.05);
+    flutter.start(t);
+    flutter.stop(t + lasts + 0.05);
   }
 
   private burst(frequency: number, Q: number, force: number, duration: number) {

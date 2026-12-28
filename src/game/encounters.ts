@@ -29,13 +29,12 @@ const FLOOR = 0.34;
 export class Encounters {
   private talk: { with: Someone; lines: string[]; said: number; until: number } | null = null;
   private ride: { tramset: Tramset; car: number } | null = null;
-  private count = 0;
 
   constructor(
     private readonly crowd: Crowd,
     private readonly tram: Tram,
     private readonly screen: Screen,
-    private readonly conversation: (seed: number) => string[],
+    private readonly conversation: () => string[],
   ) {}
 
   get aboard() {
@@ -75,7 +74,7 @@ export class Encounters {
 
   private greet(someone: Someone) {
     someone.listen(true);
-    this.talk = { with: someone, lines: this.conversation(++this.count + someone.seed), said: 0, until: 0 };
+    this.talk = { with: someone, lines: this.conversation(), said: 0, until: 0 };
     this.say();
   }
 

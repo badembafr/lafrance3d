@@ -12,6 +12,7 @@
 - **By** car, bike, boat, barge, tram, on foot and swimming; from the sky; at four times of day. The car gets damaged and is repaired at the garage, tires burst, water splashes, the lock works, the garage and the underground car parks open. Keys can be changed.
 - The square kilometer around a district is only a background: seen from the street it is far too simple, and the maintainer refused to open it. `docs/quality.md` holds the picture that passes and the one that does not.
 - A third car, a sport estate with a V8, is kept by the maintainer in `local/`. Its author does not want it given to an AI: never open it, render it or look at pictures of it. `npx tsx tools/models/car.ts estate <file>` converts it, one line in `garage.ts` and in `ASSETS.csv` adds it, and only the maintainer judges how it looks.
+- The skid, the turbo valve and the voices of people have been rebuilt and never heard by an AI: only a player can judge them. A true recording of tires would be better: find a free one, `docs/licenses.md`.
 - **Tried by the maintainer on an iPhone 17**: 25 to 60 images per second in low quality, less in car parks and in crowded streets. **Never checked**: the sound of the motors by ear, Firefox, the speed on a real graphics card.
 
 ## Next
@@ -24,11 +25,8 @@
 4. Zebra crossings wherever the law and the map want one, drawn by themselves.
 5. Walls that make sense: a plot is closed up to the building, with a gate where one enters, never a lone wall beside an open gap. Corner of rue Denfert-Rochereau.
 6. From afar the slats of a wooden fence vanish and only its posts remain; a shrub hangs over the water of the quay; grass grows on a sidewalk in front of a door.
-7. People talk too much, always to complain, and always with the same words: a few of them only, kind or funny most of the time, never when the player comes from behind, with natural voices.
-8. People step aside by themselves from far away, and whoever bumps into them is the one who is pushed: they must be pushed, and still walk where they were going. Some walk on the rails.
-9. The noise of a skid is ugly: tires that really scream, according to the car, with the turbo and its valve.
-10. The clipped limes of square Pierre de Geyter are perfect boxes: uneven leaves, gaps, trunks that go up into them.
-11. The streets around the square, on the side of the canal, and the school Les Gueldres are still too simple: a wish of a player, right after the bugs.
+7. The clipped limes of square Pierre de Geyter are perfect boxes: uneven leaves, gaps, trunks that go up into them.
+8. The streets around the square, on the side of the canal, and the school Les Gueldres are still too simple: a wish of a player, right after the bugs.
 
 **Then:**
 

@@ -1,3 +1,5 @@
+import type { Motor } from "./settings.ts";
+
 /** What the tires are doing. */
 export interface Grip {
   /** From 0, rolling, to 1, sliding. */
@@ -8,24 +10,70 @@ export interface Grip {
   wet: number;
 }
 
-/** Rubber sings on several notes at once: multiple of the base pitch, loudness, detuning speed in hertz. */
-const NOTES = [
-  { ratio: 1, gain: 0.5, wobble: 5.3 },
-  { ratio: 1.34, gain: 0.34, wobble: 7.9 },
-  { ratio: 2.03, gain: 0.22, wobble: 6.4 },
+/** Tires of each car: how low they scream, and how rough. A heavy and powerful one tears its rubber off, a small one only chirps. */
+const RUBBER: Partial<Record<Motor, { pitch: number; rough: number }>> = {
+  v8: { pitch: 0.8, rough: 3.4 },
+  inline6: { pitch: 0.88, rough: 2.8 },
+};
+const USUAL = { pitch: 1, rough: 1.7 };
+/** Notes on which a block of rubber rings when it slips: pitch and width in hertz, loudness. */
+const RINGS = [
+  [960, 210, 1],
+  [1980, 340, 0.72],
+  [3250, 560, 0.42],
 ];
+/** Rubber sticks and slips this many times per second; the two rear tires never agree. */
+const SLIPS = [690, 742];
+const LASTS = 2.6;
+const JOIN = 0.25;
 /** Below this slip the tire only scrubs; above, it howls. */
 const HOWL = 0.22;
 
-/** Tires losing their grip: a dry road makes them howl, a wet one makes them hiss. */
+/** A swing that never repeats, between -1 and 1: `rate` changes of mind per second. */
+function drift(rate: number) {
+  const steps = Array.from({ length: Math.ceil((LASTS + 1) * rate) + 2 }, () => Math.random() * 2 - 1);
+  return (t: number) => {
+    const k = Math.floor(t * rate);
+    const u = t * rate - k;
+    return steps[k] + (steps[k + 1] - steps[k]) * u * u * (3 - 2 * u);
+  };
+}
+
+/** The scream, computed once: each slip is a small shock, never as strong nor as regular as the previous one. That is what a pure note lacks. */
+function scream(rate: number, rough: number) {
+  const n = Math.floor((LASTS + JOIN) * rate);
+  const sound = new Float32Array(n);
+  for (const slips of SLIPS) {
+    const [pitch, force] = [drift(6), drift(9)];
+    for (let t = 0; t < LASTS + JOIN - 0.01; ) {
+      const strength = Math.random() < 0.05 ? 0 : (0.5 + Math.random() * 0.5) * (0.72 + 0.28 * force(t));
+      const start = Math.floor(t * rate);
+      for (const [note, width, loud] of RINGS) {
+        const turn = (2 * Math.PI * note * (0.98 + Math.random() * 0.04)) / rate;
+        const fade = Math.exp((-Math.PI * width) / rate);
+        let amplitude = strength * loud;
+        for (let i = 0; amplitude > 0.02 && start + i < n; i++) {
+          sound[start + i] += amplitude * Math.sin(turn * i);
+          amplitude *= fade;
+        }
+      }
+      t += (1 + (Math.random() + Math.random() - 1) * 0.07) / (slips * (1 + 0.055 * pitch(t)));
+    }
+  }
+  const [length, join] = [Math.floor(LASTS * rate), Math.floor(JOIN * rate)];
+  for (let i = 0; i < n; i++) sound[i] = Math.tanh((sound[i] + (Math.random() - 0.5) * 0.5) * rough * 0.5);
+  for (let i = 0; i < join; i++) sound[i] = sound[i] * (i / join) + sound[length + i] * (1 - i / join);
+  return sound.subarray(0, length);
+}
+
+/** Tires losing their grip: a dry road makes them scream, a wet one makes them hiss. */
 export class Screech {
   private readonly output: GainNode;
-  private readonly howl: GainNode;
-  private readonly body: BiquadFilterNode;
-  private readonly notes: OscillatorNode[];
+  private readonly howl: { source: AudioBufferSourceNode; tone: BiquadFilterNode; gain: GainNode };
   private readonly scrub: { gain: GainNode; filter: BiquadFilterNode };
   private readonly spray: GainNode;
   private readonly sources: AudioScheduledSourceNode[] = [];
+  private readonly rubber: typeof USUAL;
   /** Where the howl is now: it rises fast and dies slowly, like hot rubber. */
   private force = 0;
 
@@ -33,41 +81,32 @@ export class Screech {
     private readonly audio: AudioContext,
     white: AudioBuffer,
     toward: AudioNode,
+    motor: string,
   ) {
+    this.rubber = RUBBER[motor as Motor] ?? USUAL;
     const volume = (gain: number) => new GainNode(audio, { gain });
     this.output = volume(1);
     this.output.connect(toward);
     const noise = (filter: BiquadFilterNode, gain: GainNode) => {
       const source = new AudioBufferSourceNode(audio, { buffer: white, loop: true, loopStart: 0.05 });
-      source.connect(filter).connect(gain);
+      source.connect(filter).connect(gain).connect(this.output);
       source.start(0, Math.random() * 3);
       this.sources.push(source);
     };
 
-    this.howl = volume(0);
-    this.body = new BiquadFilterNode(audio, { type: "bandpass", frequency: 1150, Q: 0.9 });
-    this.body.connect(this.howl).connect(this.output);
-    // The pitch never holds still: slow swings, and the grain of the road.
-    const grain = volume(75);
-    noise(new BiquadFilterNode(audio, { type: "lowpass", frequency: 38, Q: 0.4 }), grain);
-    this.notes = NOTES.map(({ ratio, gain, wobble }) => {
-      const note = new OscillatorNode(audio, { type: "sawtooth", frequency: 760 * ratio });
-      const swing = new OscillatorNode(audio, { type: "sine", frequency: wobble });
-      swing.connect(volume(16 * ratio)).connect(note.frequency);
-      grain.connect(note.detune);
-      note.connect(volume(gain)).connect(this.body);
-      for (const o of [note, swing]) o.start();
-      this.sources.push(note, swing);
-      return note;
-    });
+    const samples = scream(audio.sampleRate, this.rubber.rough);
+    const buffer = audio.createBuffer(1, samples.length, audio.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    const source = new AudioBufferSourceNode(audio, { buffer, loop: true });
+    this.howl = { source, tone: new BiquadFilterNode(audio, { type: "lowpass", frequency: 1800, Q: 0.6 }), gain: volume(0) };
+    source.connect(this.howl.tone).connect(this.howl.gain).connect(this.output);
+    source.start();
+    this.sources.push(source);
 
-    const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency: 900, Q: 0.8 });
-    this.scrub = { filter, gain: volume(0) };
-    noise(filter, this.scrub.gain);
-    this.scrub.gain.connect(this.output);
+    this.scrub = { filter: new BiquadFilterNode(audio, { type: "bandpass", frequency: 700, Q: 0.7 }), gain: volume(0) };
+    noise(this.scrub.filter, this.scrub.gain);
     this.spray = volume(0);
     noise(new BiquadFilterNode(audio, { type: "highpass", frequency: 2300, Q: 0.5 }), this.spray);
-    this.spray.connect(this.output);
   }
 
   follow({ slide, speed, wet }: Grip) {
@@ -75,15 +114,12 @@ export class Screech {
     const fast = Math.min(1, speed / 9);
     const wanted = Math.min(1, Math.max(0, (slide - HOWL) / (0.85 - HOWL))) * fast;
     this.force += (wanted - this.force) * (wanted > this.force ? 0.4 : 0.12);
-    const dry = 1 - wet * 0.85;
-    this.howl.gain.setTargetAtTime(this.force * dry * 0.42, t, 0.03);
-    const pitch = 640 + 210 * this.force + Math.min(28, speed) * 9;
-    this.notes.forEach((note, i) => {
-      note.frequency.setTargetAtTime(pitch * NOTES[i].ratio, t, 0.06);
-    });
-    this.body.frequency.setTargetAtTime(pitch * 1.5, t, 0.08);
-    this.scrub.gain.gain.setTargetAtTime(Math.min(1, slide * 1.6) * fast * 0.32, t, 0.04);
-    this.scrub.filter.frequency.setTargetAtTime(620 + speed * 28, t, 0.08);
+    const { howl, scrub, force } = this;
+    howl.gain.gain.setTargetAtTime(force * (1 - wet * 0.85) * 0.4, t, 0.03);
+    howl.source.playbackRate.setTargetAtTime(this.rubber.pitch * (0.84 + 0.2 * force + Math.min(28, speed) * 0.006), t, 0.07);
+    howl.tone.frequency.setTargetAtTime(1500 + 5600 * force, t, 0.05);
+    scrub.gain.gain.setTargetAtTime(Math.min(1, slide * 1.6) * fast * 0.34, t, 0.04);
+    scrub.filter.frequency.setTargetAtTime(380 + speed * 24, t, 0.08);
     this.spray.gain.setTargetAtTime(slide * fast * wet * 0.3, t, 0.05);
   }
 
