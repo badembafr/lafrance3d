@@ -4,9 +4,6 @@ import { closest, streets } from "../world/street/network.ts";
 import { choice } from "./choice.ts";
 import { arrow, type Mapped, mapBackdrop } from "./map-backdrop.ts";
 
-/** Farther from a street than this, in meters, the player goes exactly where they click. */
-const REACH = 30;
-
 type Travel = "guide" | "jump";
 /** The way shown by the GPS, on both maps. */
 export const ROUTE = "#3d8bff";
@@ -109,14 +106,8 @@ export class FullMap {
   /** Shows the exact place of arrival, and the name of the street. */
   private hover(e: PointerEvent | null) {
     const here = e && e.pointerType !== "touch" ? this.toScene(e) : null;
-    const found =
-      here &&
-      closest(
-        here,
-        streets(this.mapped.zone).filter((r) => r.road),
-      );
-    const nearest = found && here && Math.hypot(found.q[0] - here[0], found.q[1] - here[1]) < REACH ? found : null;
-    this.aim = nearest?.q ?? here;
+    const nearest = here && closest(here, streets(this.mapped.zone));
+    this.aim = nearest?.q ?? null;
     this.bubble.hidden = !nearest?.r.name;
     if (nearest?.r.name && e) {
       this.bubble.textContent = nearest.r.name;

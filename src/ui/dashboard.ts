@@ -327,8 +327,10 @@ export class Dashboard {
   }
 
   /** Context button, with the key that does the same thing, or nothing. */
-  spot(text: string | null, key: string) {
+  spot(text: string | null, key: string, urgent = false) {
     this.contextButton.hidden = !text;
+    // What matters now is shown in the middle, even on a phone where the rest is folded.
+    this.scene.classList.toggle("urgent", urgent);
     if (text) this.label(this.contextButton, text, key);
   }
 

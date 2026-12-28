@@ -719,39 +719,38 @@ export function buildStreet(
       });
     };
   }
-  // Furniture placed according to common practice, for lack of a survey: barriers and bollards near crossings, traffic light cabinet, bins of the buildings.
+  for (const o of nodeList)
+    if (o.t.barrier === "bollard" && placing.fits(o.p, 0.05)) {
+      M.bollards.push(pose(o.p));
+      placing.take(o.p, 0.07, GIVES_WAY.bollard);
+    }
+  // Furniture placed according to common practice, for lack of a survey: barriers at traffic lights, their cabinet, bins of the buildings. Never a bollard: a post that is not there in real life is what people notice first.
   const side = (k: ReturnType<typeof closest>, s: number, u: number, m: number): V2 =>
     placing.offRoad([
       k.q[0] + Math.cos(k.heading) * u - Math.sin(k.heading) * s * (k.r.l / 2 + m),
       k.q[1] + Math.sin(k.heading) * u + Math.cos(k.heading) * s * (k.r.l / 2 + m),
     ]);
   for (const o of nodeList)
-    if (o.t.highway === "crossing" && o.t["crossing:markings"] !== "no") {
+    if (o.t.highway === "crossing" && o.t.crossing === "traffic_signals" && o.t["crossing:markings"] !== "no") {
       const k = closest(o.p, RC);
       if (k.d > 5) continue;
-      const f = o.t.crossing === "traffic_signals";
       for (const s of [1, -1])
         for (const e of [1, -1])
-          for (let i = 0; i < (f ? 3 : 2); i++) {
-            const u = e * (f ? 3.2 + i * 1.62 : 2.5 + i * 1.5);
+          for (let i = 0; i < 3; i++) {
+            const u = e * (3.2 + i * 1.62);
             const p = side(k, s, u, 0.42);
             const k2 = closest(p, RC);
             if (
               k2.r !== k.r ||
               Math.abs(k2.d - k.r.l / 2 - 0.42) > 0.35 ||
               onRoad(p) ||
-              onTram(p, 2.3) ||
-              !isFree(p, f ? 0.8 : 0.2) ||
+              onTram(p, 5.5) ||
+              !isFree(p, 0.8) ||
               nodeList.some((q) => q.t.highway === "bus_stop" && d2(q.p, p) < 9)
             )
               break;
-            if (f) {
-              M.fences.push(pose(p, k.heading + Math.PI / 2));
-              for (const w of [-0.5, 0, 0.5]) placing.take([p[0] + Math.cos(k.heading) * w, p[1] + Math.sin(k.heading) * w], 0.24, GIVES_WAY.fence);
-            } else {
-              M.bollards.push(pose(p));
-              placing.take(p, 0.07, GIVES_WAY.bollard);
-            }
+            M.fences.push(pose(p, k.heading + Math.PI / 2));
+            for (const w of [-0.5, 0, 0.5]) placing.take([p[0] + Math.cos(k.heading) * w, p[1] + Math.sin(k.heading) * w], 0.24, GIVES_WAY.fence);
           }
     }
   for (const [i, f] of lights.entries()) {

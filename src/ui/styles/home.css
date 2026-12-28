@@ -55,6 +55,7 @@
   cursor: pointer;
 }
 .home .entry {
+  isolation: isolate;
   position: relative;
   display: grid;
   grid-template-rows: auto 1fr;
@@ -62,6 +63,9 @@
   overflow: hidden;
 }
 /* The street behind the menu: it changes with the time of day, and never stands quite still. */
+.home .backdrop {
+  z-index: -2;
+}
 .home .backdrop,
 .home .backdrop img {
   position: absolute;
@@ -96,10 +100,11 @@
     transform: scale(1.09) translate(-0.8%, -0.6%);
   }
 }
+/* Never under the camera of a phone held sideways. */
 .home .entry > header,
-.home .intro {
-  position: relative;
-  padding-inline: clamp(20px, 5vw, 76px);
+.home .intro,
+.home .text {
+  padding-inline: max(clamp(20px, 5vw, 76px), env(safe-area-inset-left) + 10px) max(clamp(20px, 5vw, 76px), env(safe-area-inset-right) + 10px);
 }
 .home .entry > header {
   display: flex;
@@ -276,7 +281,7 @@
 .home .row > span:first-child {
   color: var(--soft);
 }
-.home .row > .choice:not(.colors) {
+.home .row > .choice:only-of-type {
   grid-column: 2 / -1;
 }
 .home .row > small {
@@ -304,9 +309,6 @@
 .home .row .value:hover {
   background: rgb(255 255 255 / 0.08);
 }
-.home .row output {
-  padding-left: 12px;
-}
 .home .choice span {
   white-space: nowrap;
 }
@@ -328,21 +330,53 @@
   outline-offset: 2px;
 }
 
-/* The district in lines, over the picture, until the real one is there. */
+/* The district in lines, over the picture, until the real one is there. Only `transform` and `opacity` move: smooth even while the page is busy. */
 .home .sketch {
+  --side: min(50vw, 96vh);
   position: absolute;
+  z-index: -1;
   inset: 0 0 0 auto;
   width: 66%;
-  height: 100%;
+  overflow: hidden;
   background: radial-gradient(closest-side, rgb(8 14 20 / 0.72), transparent);
+  perspective: 1200px;
   pointer-events: none;
   transition: opacity 0.9s;
+}
+.home .model {
+  position: absolute;
+  inset: 54% auto auto 50%;
+  width: var(--side);
+  height: var(--side);
+  margin: calc(var(--side) / -2);
+  transform-style: preserve-3d;
+  animation: turn 90s linear infinite;
+}
+.home .model canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 1.2s;
+}
+.home .model .shown {
+  opacity: 1;
+}
+@keyframes turn {
+  from {
+    transform: rotateX(58deg) rotateZ(35deg);
+  }
+  to {
+    transform: rotateX(58deg) rotateZ(395deg);
+  }
 }
 .home .sketch.done {
   opacity: 0;
 }
+/* Always two lines high: a longer sentence never pushes the menu under a finger. */
 .home .tip {
-  min-height: 1.5em;
+  height: 3em;
   margin: 0 4px 12px;
   color: var(--lamp);
   font-size: 14px;
@@ -555,7 +589,7 @@
 .home .text {
   max-width: 1080px;
   margin: 0 auto;
-  padding: clamp(56px, 9vh, 110px) clamp(20px, 5vw, 76px) 0;
+  padding-top: clamp(56px, 9vh, 110px);
 }
 .home h2 {
   margin: 0 0 22px;
@@ -661,6 +695,7 @@
   }
   /* On a phone the street stays above the menu. */
   .home .sketch {
+    --side: 88vw;
     inset: 0 0 auto;
     width: 100%;
     height: 48%;
@@ -685,20 +720,6 @@
   .home .intro {
     align-self: end;
   }
-  .home .row {
-    grid-template-columns: 84px 1fr auto;
-    gap: 8px;
-    min-height: 47px;
-    padding: 3px 4px 3px 14px;
-    font-size: 13px;
-  }
-  .home .row > small {
-    display: none;
-  }
-  .home .choice span {
-    padding: 2px 5px;
-    font-size: 12.5px;
-  }
   .picker[open] {
     grid-template: auto 1fr / 1fr;
     overflow-y: auto;
@@ -715,18 +736,75 @@
     grid-template-columns: 1fr;
   }
 }
-/* A phone held sideways: the menu on the left, the car on the right. */
-@media (max-height: 480px) {
-  .home h1 {
+/* The settings of the menu, on any phone. */
+@media (max-width: 860px), (max-height: 480px) {
+  .home .row {
+    grid-template-columns: 76px 1fr auto;
+    gap: 6px;
+    min-height: 47px;
+    padding: 3px 4px 3px 14px;
+    font-size: 13px;
+  }
+  .home .row > small {
     display: none;
+  }
+  .home .choice span {
+    padding: 2px 5px;
+    font-size: 12.5px;
+  }
+  .home .choice.colors {
+    gap: 6px;
+    padding: 3px 4px;
+  }
+  .home .choice.colors span {
+    width: 22px;
+    min-height: 22px;
+  }
+}
+/* Blurring what moves behind the menu costs a phone more than the rest of the page. */
+@media (pointer: coarse) {
+  .home .menu {
+    background: rgb(22 29 37 / 0.82);
+    backdrop-filter: none;
+  }
+}
+/* A phone held sideways: the menu on the left, the car on the right with what there is to read; sharing and the icon take the place of the links. */
+@media (max-height: 480px) {
+  .home h1,
+  .home nav {
+    display: none;
+  }
+  .home .extras {
+    position: absolute;
+    top: 8px;
+    right: max(20px, env(safe-area-inset-right) + 10px);
+    margin: 0;
+  }
+  .home .tip {
+    position: absolute;
+    right: max(20px, env(safe-area-inset-right) + 10px);
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: 34%;
+    height: auto;
+    margin: 0;
+    text-align: right;
+  }
+  .home .sketch {
+    --side: min(44vw, 108vh);
+    inset: 0 0 0 auto;
+    width: 60%;
+    height: 100%;
   }
   .home .entry > header {
     padding-top: 12px;
   }
   .home .intro {
+    position: static;
     align-self: center;
-    width: min(62%, 480px);
+    box-sizing: content-box;
+    width: min(54vw, 390px);
     padding-block: 4px 8px;
+    padding-right: 0;
   }
   .home .start {
     height: 46px;

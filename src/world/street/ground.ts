@@ -250,12 +250,12 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
         "rgb(255,0,255)",
       );
   for (const l of lawns) line(B.x, l, 3.5, GROUNDS.grass);
-  // Where people cross the tracks, slabs go from one sidewalk to the other: an opening in a lawn or a fence has a reason that one can see.
+  // Where people cross the tracks, large concrete slabs go from one sidewalk to the other: an opening in a lawn or a fence has a reason that one can see.
   const across = osm.filter((o) => o.p.length === 1 && /^tram_(level_)?crossing$/.test(o.t.railway ?? "")).map((o) => o.p[0]);
   B.x.lineCap = "butt";
   for (const o of osm)
     if (o.p.length > 1 && /footway|path|pedestrian|cycleway/.test(o.t.highway ?? "") && o.p.some((p) => across.some((q) => d2(p, q) < 0.3)))
-      line(B.x, o.p, TRAM_CROSSING, tint(o.t.surface) || GROUNDS.slabs);
+      line(B.x, o.p, TRAM_CROSSING, tint(o.t.surface) || "rgb(0,200,0)");
   B.x.lineCap = "round";
   // Railway land: gravel, whatever the aerial photo shows between the trains.
   for (const o of zone.osm)

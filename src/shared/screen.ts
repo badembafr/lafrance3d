@@ -16,6 +16,15 @@ export function listenToScreen() {
   requestAnimationFrame(tick);
 }
 
+/** A phone that turns sometimes leaves the whole page beside the screen, by the width of its camera: it is put back at once. */
+export function holdPage() {
+  const back = () => (scrollX || scrollY || visualViewport?.offsetLeft) && scrollTo(0, 0);
+  for (const kind of ["resize", "orientationchange", "pageshow"])
+    addEventListener(kind, () => {
+      for (const ms of [0, 120, 500]) setTimeout(back, ms);
+    });
+}
+
 /** The usual gap between two refreshes, whatever a few late ones say. */
 export function rateOf(gaps: number[]) {
   const sorted = gaps.filter((ms) => ms > 2 && ms < 100).sort((a, b) => a - b);

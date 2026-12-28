@@ -26,21 +26,20 @@ export function menuRows(zone: Entry, on: { district: () => void; timeOfDay: (t:
     (id) => storage.write("car", id),
   );
 
-  const chosen = finishOf(storage.read("finish"));
   const finish = choice(
     "finish",
     FINISHES.map(({ id, name }): [string, string] => [id, name]),
-    chosen.id,
+    finishOf(storage.read("finish")).id,
     (id) => {
       storage.write("finish", id);
-      paint.textContent = finishOf(id).name;
     },
   );
   finish.classList.add("colors");
   FINISHES.forEach((f, k) => {
-    finish.querySelectorAll("span")[k].style.background = `#${f.paint.toString(16).padStart(6, "0")}`;
+    const dot = finish.querySelectorAll("span")[k];
+    dot.style.background = `#${f.paint.toString(16).padStart(6, "0")}`;
+    dot.title = f.name;
   });
-  const paint = el("output", {}, chosen.name);
 
   const settings = readSettings(mobile);
   // "Ultra" only makes a phone hot.
@@ -53,8 +52,7 @@ export function menuRows(zone: Entry, on: { district: () => void; timeOfDay: (t:
   });
   return [
     row("Quartier", place),
-    row("Voiture", car),
-    row("Couleur", paint, finish),
+    row("Voiture", car, finish),
     row("Moment", time),
     row("Graphismes", graphics, el("small", {}, `${advised} : conseillé pour ton appareil`)),
   ];

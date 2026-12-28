@@ -38,22 +38,23 @@ export function buildFences(surveys: FenceSurvey[], ground: Height): Fences {
   const group = new THREE.Group();
   group.name = "fences";
   const panels: Panel[] = [];
-  for (const [type, kind] of Object.entries(KINDS)) {
+  // One drawing per kind and per height: a tall enclosure must not raise the low fence next to it.
+  const kinds = new Map(surveys.map(({ type, h }) => [`${type} ${h}`, { type, tall: h }]));
+  for (const { type, tall } of kinds.values()) {
+    const kind = KINDS[type];
     const poses: Pose[] = [];
     const posts: Pose[] = [];
-    let tall = 0;
-    for (const { pts, h } of surveys.filter((s) => s.type === type))
+    for (const { pts } of surveys.filter((s) => s.type === type && s.h === tall))
       for (let i = 1; i < pts.length; i++) {
         const [from, to] = [pts[i - 1], pts[i]];
         const n = Math.max(1, Math.round(d2(from, to) / kind.stride));
         const at = (k: number): V2 => [from[0] + ((to[0] - from[0]) * k) / n, from[1] + ((to[1] - from[1]) * k) / n];
         const heading = Math.atan2(to[1] - from[1], to[0] - from[0]);
-        tall = Math.max(tall, h);
         for (let k = 0; k < n; k++) {
           const [a, b] = [at(k), at(k + 1)];
           const [x, z] = at(k + 0.5);
           poses.push({ x, y: ground(x, z), z, heading, w: d2(a, b) / kind.stride });
-          panels.push({ a, b, top: h, holds: GIVES_WAY.fence });
+          panels.push({ a, b, top: tall, holds: GIVES_WAY.fence });
         }
         for (let k = i > 1 ? 1 : 0; k <= n; k++) {
           const [x, z] = at(k);

@@ -41,7 +41,7 @@ export class Home {
     this.gauge = find("[data-gauge]");
     this.tip = find("[data-tip]");
     this.tip.textContent = "";
-    this.backdrop.after(this.sketch.canvas);
+    this.backdrop.after(this.sketch.view);
     find("[data-extras]").replaceChildren(shareButtons(zone.name, zone.id));
     const { signal } = this.end;
     this.button.addEventListener(

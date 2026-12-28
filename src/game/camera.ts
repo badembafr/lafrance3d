@@ -65,6 +65,8 @@ export class GameCamera {
   /** Direction of the camera behind the car: it catches up with a slight delay. */
   private chase = 0;
   private shifted = 0;
+  /** Steepest view from above that the ceiling allows, in radians. */
+  private highest = Math.PI / 2;
   /** Share of the wanted distance that walls leave free. */
   private room = 1;
   private readonly framing: Framing = { aside: 0, standoff: 5, height: 2, aimH: 1, advance: 3, shoulder: 0, fromBehind: true };
@@ -226,7 +228,10 @@ export class GameCamera {
     const turned = this.behind ? Math.PI : 0;
     const angle = (onFoot ? this.yaw : this.chase) + Math.PI + c.aside + (onFoot ? 0 : look.dx) + turned;
     const arm = Math.hypot(c.standoff, c.height - c.aimH);
-    const tilt = clamp(Math.atan2(c.height - c.aimH, c.standoff) + look.dy, -0.14, 1.35);
+    // Under a ceiling the view does not climb above the player: it stays behind, at a distance.
+    const over = (terrain.ceiling?.(player.x, player.z) ?? Infinity) - 0.35 - this.center.y - c.aimH;
+    this.highest += (Math.asin(clamp(over / arm, 0, 1)) - this.highest) * smoothed(5);
+    const tilt = clamp(Math.atan2(c.height - c.aimH, c.standoff) + look.dy, -0.14, Math.min(1.35, this.highest));
     const wanted = arm * Math.cos(tilt);
 
     // The shoulder tightens along a wall, then the camera moves closer if a wall is behind.

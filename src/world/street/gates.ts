@@ -27,8 +27,10 @@ export interface Door {
 
 /** How far somebody is noticed, in meters: a car needs time to stop. */
 const REACH = { foot: 2.6, wheels: 8 };
-/** Time to open, in seconds, and how long it stays open once nobody is there. */
-const TIME = { swing: 1.1, slide: 2.2, lift: 2.4 };
+/** Time to open, in seconds, slow enough to be seen moving; for somebody in a hurry, at this speed in m/s, a gate starts sooner and goes twice as fast. */
+const TIME = { swing: 2, slide: 3.2, lift: 3.4 };
+const HURRY = 14;
+/** How long it stays open once nobody is there. */
 const WAITS = 2.5;
 /** One gets through once it is this open, from 0 to 1. */
 const PASSABLE = 0.45;
@@ -141,13 +143,15 @@ export class Gates {
   }
 
   /** `wheels`: the player drives or rides. Returns the gate that starts to move, for its sound. */
-  animate(dt: number, player: { x: number; z: number }, wheels: boolean): V2 | null {
+  animate(dt: number, player: { x: number; z: number; v: number }, wheels: boolean): V2 | null {
     let starts: V2 | null = null;
+    const pace = 1 + Math.min(1, Math.abs(player.v) / HURRY);
     for (const s of this.states) {
       const far = Math.hypot(s.center[0] - player.x, s.center[1] - player.z);
       if (far > 45 && !s.open) continue;
       const near = projected([player.x, player.z], s.a, s.b).d;
-      const reach = wheels && s.wide > TWO ? REACH.wheels : REACH.foot;
+      const time = TIME[s.move] / pace;
+      const reach = wheels && s.wide > TWO ? REACH.wheels + Math.abs(player.v) * time * PASSABLE : REACH.foot;
       if (near < reach && (!s.approach || inPolygon([player.x, player.z], [s.approach]))) {
         if (s.alone > WAITS && !s.open) {
           starts = s.center;
@@ -158,7 +162,7 @@ export class Gates {
       } else s.alone += dt;
       const before = s.open;
       const wanted = s.alone < WAITS ? 1 : 0;
-      s.open = wanted > s.open ? Math.min(1, s.open + dt / TIME[s.move]) : Math.max(0, s.open - dt / TIME[s.move]);
+      s.open = wanted > s.open ? Math.min(1, s.open + dt / time) : Math.max(0, s.open - dt / TIME[s.move]);
       if (s.open === before) continue;
       if (before < PASSABLE !== s.open < PASSABLE) this.walls.lift(s.wall, s.open < PASSABLE);
       this.pose(s);

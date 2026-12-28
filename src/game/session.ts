@@ -179,6 +179,8 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
 const IDLE = 5;
 /** A workshop repairs cars that stop this close to it, in meters. */
 const WORKSHOP = 13;
+/** Damage from which a driver is shown the way to a garage, from 0 to 1. */
+const LIMPS = 0.25;
 /** Words said farther than this are not heard, in meters. */
 const HEARD = 18;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
@@ -783,6 +785,7 @@ export class Session {
   private act(held: boolean) {
     if (!held) return this.ringBell(false);
     if (this.workshop()) return this.getRepaired();
+    if (this.limps()) return this.toWorkshop();
     if (this.mode !== "foot" || this.canal?.boat) return this.ringBell(true);
     this.offer()?.act();
   }
@@ -858,13 +861,13 @@ export class Session {
   /** Puts the bike in the street nearest to `p`, facing `look` if given. */
   goTo(requested: V2, look?: { x: number; z: number }) {
     const p = this.terrain.limits.hold(...requested);
-    const nearest = this.street(p);
-    const [dx, dz] = nearest ? [Math.cos(nearest.heading), Math.sin(nearest.heading)] : [0, 0];
-    const sameDirection = !look || dx * look.x + dz * look.z >= 0;
-    const heading = nearest ? nearest.heading + (sameDirection ? 0 : Math.PI) : look ? Math.atan2(look.z, look.x) : this.player.heading;
-    // On the right side of a street; anywhere else, right there.
-    const right = nearest ? Math.max(0.9, nearest.r.l * 0.25) : 0;
-    const [qx, qz] = nearest?.q ?? p;
+    // Never in a closed yard: far from every street, the nearest path that people use.
+    const nearest = this.street(p) ?? closest(p, streets(this.zone));
+    const sameDirection = !look || Math.cos(nearest.heading) * look.x + Math.sin(nearest.heading) * look.z >= 0;
+    const heading = nearest.heading + (sameDirection ? 0 : Math.PI);
+    // On the right side of the street.
+    const right = Math.max(0.9, nearest.r.l * 0.25);
+    const [qx, qz] = nearest.q;
     const [x, z] = this.clear(qx - Math.sin(heading) * right, qz + Math.cos(heading) * right, 0.6);
     Object.assign(this.cyclist, { x, z, y: this.country.ground(x, z), heading, v: 0, steering: 0, h: 0, vh: 0 });
     this.view.hop();
@@ -891,6 +894,7 @@ export class Session {
   /** The bottom button is for the bike station, or for switching cars. */
   bottomButton() {
     if (this.workshop()) return this.getRepaired();
+    if (this.limps()) return this.toWorkshop();
     if (this.mode === "car") return void this.switchCar();
     const offer = this.offer();
     if (offer) offer.act();
@@ -1341,11 +1345,29 @@ export class Session {
     this.car.repair();
   }
 
+  /** Every garage of the districts that are open. */
+  private workshops() {
+    return this.country.districts.flatMap((d) => d.workshops);
+  }
+
   /** The workshop next to a stopped car that needs it. */
   private workshop() {
     const { driver: a } = this;
-    if (this.mode !== "car" || Math.abs(a.v) > 3 || (a.damage < 0.01 && a.worn.every((w) => w < 0.2))) return null;
-    return this.country.districts.some((d) => d.street.workshops.some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < WORKSHOP)) || null;
+    if (this.mode !== "car" || Math.abs(a.v) > 3 || (a.damage < 0.01 && a.worn.every((w) => w < 0.2))) return false;
+    return this.workshops().some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < WORKSHOP);
+  }
+
+  /** A car in bad shape, whose driver has not been told the way to a garage yet. */
+  private limps() {
+    return this.mode === "car" && this.driver.damage > LIMPS && !this.guide.goal && this.workshops().length > 0;
+  }
+
+  /** The GPS leads to the closest garage. */
+  private toWorkshop() {
+    const { x, z } = this.driver;
+    const [nearest] = this.workshops().sort((p, q) => Math.hypot(p[0] - x, p[1] - z) - Math.hypot(q[0] - x, q[1] - z));
+    this.guide.start([x, z], nearest, true);
+    this.dashboard.announce("GPS : le garage le plus proche");
   }
 
   private getRepaired() {
@@ -1418,7 +1440,8 @@ export class Session {
     dashboard.guide(this.guide.left);
     const station = this.station();
     const offer = this.offer();
-    if (this.workshop()) dashboard.spot("Faire réparer la voiture", keys.name("act"));
+    if (this.workshop()) dashboard.spot("Réparer la voiture", keys.name("act"), true);
+    else if (this.limps()) dashboard.spot("Voiture abîmée : aller au garage", keys.name("act"), true);
     else if (this.mode === "car") dashboard.spot("Changer de voiture", keys.name("switchCar"));
     else if (offer) dashboard.spot(offer.text, keys.name(offer.talks ? "act" : "ride"));
     else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), keys.name("ride"));
@@ -1432,6 +1455,7 @@ export class Session {
       [
         ...tramsets.map((p): [number, number, string] => [p.x, p.z, "#8f8821"]),
         ...this.traffic.cars.map(({ object: { position: p } }): [number, number, string] => [p.x, p.z, "#5b646b"]),
+        ...(this.driver.damage > LIMPS ? this.workshops().map(([a, b]): [number, number, string] => [a, b, "#ffb454"]) : []),
       ],
       this.guide.line,
     );

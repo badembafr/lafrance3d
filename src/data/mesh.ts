@@ -75,3 +75,26 @@ export async function readTexture(url: string, width = 0, height = 0): Promise<T
     }
   return new THREE.TextureLoader().loadAsync(url);
 }
+
+/** A texture that is never black: a plain color until its file arrives, and the file is asked for again when a weak network drops it. */
+export function picture(url: string, color: [number, number, number, number]): THREE.Texture {
+  const dot = document.createElement("canvas");
+  dot.width = dot.height = 1;
+  dot.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(color), 1), 0, 0);
+  const texture = new THREE.Texture<HTMLCanvasElement | HTMLImageElement>(dot);
+  texture.needsUpdate = true;
+  const ask = (attempt: number) => {
+    new THREE.ImageLoader().loadAsync(url).then(
+      (image) => {
+        texture.dispose(); // another size: the graphics card starts it again
+        texture.image = image;
+        texture.needsUpdate = true;
+      },
+      () => {
+        if (attempt < 6) setTimeout(() => ask(attempt + 1), 1000 * 2 ** attempt);
+      },
+    );
+  };
+  ask(0);
+  return texture;
+}

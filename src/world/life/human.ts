@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { decode, type MeshData } from "../../data/mesh.ts";
+import { decode, type MeshData, picture } from "../../data/mesh.ts";
 import { bytes, readJSON } from "../../data/reading.ts";
 import { bend } from "../../game/bike.ts";
 import { applyLighting, shared } from "../../rendering/atmosphere.ts";
@@ -46,9 +46,8 @@ const mats = new Map<string, THREE.MeshStandardMaterial>();
 function material(name: string) {
   const already = mats.get(name);
   if (already) return already;
-  const T = new THREE.TextureLoader();
-  const map = T.load(`materials/people/${name}.webp`);
-  const rel = T.load(`materials/people/${name}-relief.webp`);
+  const map = picture(`materials/people/${name}.webp`, [122, 104, 92, 255]);
+  const rel = picture(`materials/people/${name}-relief.webp`, [128, 128, 255, 128]);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const material2 = new THREE.MeshStandardMaterial({

@@ -28,7 +28,7 @@ import { loadFurniture } from "./street/furniture.ts";
 import { Gates } from "./street/gates.ts";
 import { segments } from "./street/low-walls.ts";
 import { inRamp } from "./street/relief.ts";
-import { Rooms } from "./street/rooms.ts";
+import { placeIn, Rooms } from "./street/rooms.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
 import { platforms, withPlatforms } from "./street/tram-stop.ts";
 import { furnishWorkshop } from "./street/workshops.ts";
@@ -46,6 +46,8 @@ export interface Scenery {
   panels: Panel[];
   gates: Gates;
   rooms: Rooms;
+  /** Where a car can be repaired. */
+  workshops: V2[];
   /** The canal, if the district has one. */
   water: Water | null;
   tracks: Tracks;
@@ -219,6 +221,8 @@ export async function buildScenery(
     light,
     city,
     street,
+    // Those of the map, then the one that can be entered, wherever its car stops inside.
+    workshops: [...street.workshops, ...city.rooms.filter((r) => !r.parking).map((r) => placeIn(r, r.depth / 2, (r.sides[0] + r.sides[1]) / 2))],
     panels: fences.panels,
     gates,
     rooms,
