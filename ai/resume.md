@@ -19,15 +19,16 @@
 **Reported by a player on 28 December 2026, in this order.** Remove a line once it is fixed, seen in the game, and put back to the test beside what already worked.
 
 1. An invisible wall in front of the supermarket next to the tram stop. Then a check for every district: a wall that stops a car must have something to see.
-2. Shrubs stop a car like concrete. They should slow it down and be flattened, according to the speed.
-3. Loading fails once and never tries again by itself: retry when the network is back, and at each press on play. The message overflows its button.
-4. North-east carriageway of boulevard Marcel Sembat: one lane and parking spaces on the right, not two lanes with a dashed line between them. Check the other streets for the same mistake.
-5. A light, a sign or a mast of the tram that is hit must bend or fall; the car must take less than the post, not the opposite.
-6. A badly dented car should smoke, then mend by itself after a while, according to the mode.
-7. Fronts of the shops near the tram stop: the supermarket stands opposite the crossing as one leaves the stop.
-8. Zebra crossings wherever the law and the map want one, drawn by themselves.
-9. Walls that make sense: a plot is closed up to the building, with a gate where one enters, never a lone wall beside an open gap. Corner of rue Denfert-Rochereau.
-10. From afar the slats of a wooden fence vanish and only its posts remain; a shrub hangs over the water of the quay; grass grows on a sidewalk in front of a door.
+2. North-east carriageway of boulevard Marcel Sembat: one lane and parking spaces on the right, not two lanes with a dashed line between them. Check the other streets for the same mistake.
+3. Fronts of the shops near the tram stop: the supermarket stands opposite the crossing as one leaves the stop.
+4. Zebra crossings wherever the law and the map want one, drawn by themselves.
+5. Walls that make sense: a plot is closed up to the building, with a gate where one enters, never a lone wall beside an open gap. Corner of rue Denfert-Rochereau.
+6. From afar the slats of a wooden fence vanish and only its posts remain; a shrub hangs over the water of the quay; grass grows on a sidewalk in front of a door.
+7. People talk too much, always to complain, and always with the same words: a few of them only, kind or funny most of the time, never when the player comes from behind, with natural voices.
+8. People step aside by themselves from far away, and whoever bumps into them is the one who is pushed: they must be pushed, and still walk where they were going. Some walk on the rails.
+9. The noise of a skid is ugly: tires that really scream, according to the car, with the turbo and its valve.
+10. The clipped limes of square Pierre de Geyter are perfect boxes: uneven leaves, gaps, trunks that go up into them.
+11. The streets around the square, on the side of the canal, and the school Les Gueldres are still too simple: a wish of a player, right after the bugs.
 
 **Then:**
 

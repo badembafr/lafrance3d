@@ -4,7 +4,10 @@ import { projected } from "../../shared/geometry.ts";
 import type { Panel } from "./fences.ts";
 
 /** Speed at which each kind of street furniture gives way, in m/s: a bin at 12 km/h, a street lamp at 43. */
-export const GIVES_WAY = { bin: 3.4, fence: 4.6, letterBox: 5.5, sign: 5.8, bollard: 7.2, light: 9.5, lamp: 12 };
+export const GIVES_WAY = { bin: 3.4, fence: 4.6, letterBox: 5.5, sign: 5.8, bollard: 7.2, signal: 7.5, light: 9.5, lamp: 12 };
+/** Hit less hard than that, but at least at this share of that speed, it stays up and leans, a little more at each blow, in radians. */
+const BENDS = { from: 0.45, most: 0.3 };
+const FLAT = Math.PI / 2 - 0.04;
 
 /** Share of that speed taken from whoever hits it. */
 const COST = 0.6;
@@ -35,6 +38,10 @@ interface Fallen {
   tall: number;
   slide: THREE.Vector3;
   age: number;
+  /** Where it stops: on the ground, or leaning. */
+  rest: number;
+  /** What it still stops while it leans. */
+  leaning: Disc | null;
 }
 export interface Crash {
   /** How hard, from 0 to 1. */
@@ -54,7 +61,7 @@ export class Breakables {
   private readonly fallen: Fallen[] = [];
 
   constructor(
-    private readonly street: THREE.Object3D,
+    private readonly drawn: THREE.Object3D[],
     discs: Disc[],
     panels: Panel[],
     private readonly walls: Obstacles,
@@ -90,8 +97,13 @@ export class Breakables {
     for (const disc of [...this.near(at.x, at.z)]) {
       const [x, z, r, holds = Infinity] = disc;
       const [dx, dz] = [x - at.x, z - at.z];
-      if (Math.hypot(dx, dz) > r + radius + 0.06 || dx * vx + dz * vz < 0 || speed < holds) continue;
-      this.topple(disc, new THREE.Vector3(vx / speed, 0, vz / speed), speed);
+      if (Math.hypot(dx, dz) > r + radius + 0.06 || dx * vx + dz * vz < 0 || speed < holds * BENDS.from) continue;
+      const way = new THREE.Vector3(vx / speed, 0, vz / speed);
+      if (speed < holds) {
+        this.bend(disc, way, speed);
+        continue;
+      }
+      this.topple(disc, way, speed);
       spent = Math.hypot(spent, holds * COST);
     }
     for (const panel of [...this.fences(at.x, at.z)]) {
@@ -120,7 +132,24 @@ export class Breakables {
     this.fell({ discs: [], panel, parts: this.partsAt(x, z, 0.3), x, z, way, speed, holds });
   }
 
+  /** Not hard enough to break it: the post leans, and still stops the car. */
+  private bend(hit: Disc, way: THREE.Vector3, speed: number) {
+    const holds = hit[3]!;
+    const lean = BENDS.most * (speed / holds - BENDS.from + 0.1);
+    const already = this.fallen.find((f) => f.leaning === hit);
+    if (already) {
+      if (already.age < 0.6) return;
+      Object.assign(already, { rest: Math.min(BENDS.most * 1.6, already.rest + lean * 0.5), spin: 1, age: 0 });
+      return;
+    }
+    const parts = this.partsAt(hit[0], hit[1]);
+    if (parts.length) this.fell({ discs: [], panel: null, parts, x: hit[0], z: hit[1], way, speed, holds, rest: lean, leaning: hit });
+  }
+
   private topple(hit: Disc, way: THREE.Vector3, speed: number) {
+    // It was leaning: it stands up again for an instant, and falls for good.
+    const leaning = this.fallen.findIndex((f) => f.leaning === hit);
+    if (leaning >= 0) this.repair(this.fallen.splice(leaning, 1)[0]);
     const parts = this.partsAt(hit[0], hit[1]);
     const [x, z] = parts.length ? [parts[0].upright.elements[12], parts[0].upright.elements[14]] : hit;
     const discs = [...this.near(x, z)].filter((d) => d === hit || (d[3] === hit[3] && Math.hypot(d[0] - x, d[1] - z) < TOGETHER));
@@ -136,8 +165,11 @@ export class Breakables {
   }
 
   /** Takes the parts out of the scenery and lets a copy of them fall. */
-  private fell(o: Pick<Fallen, "discs" | "panel" | "parts"> & { x: number; z: number; way: THREE.Vector3; speed: number; holds: number }) {
-    const { discs, panel, parts, x, z, way, speed, holds } = o;
+  private fell(
+    o: Pick<Fallen, "discs" | "panel" | "parts"> &
+      Partial<Pick<Fallen, "rest" | "leaning">> & { x: number; z: number; way: THREE.Vector3; speed: number; holds: number },
+  ) {
+    const { discs, panel, parts, x, z, way, speed, holds, rest = FLAT, leaning = null } = o;
     const y = this.ground(x, z);
     const shown = new THREE.Group();
     shown.position.set(x, y, z);
@@ -172,12 +204,14 @@ export class Breakables {
       parts,
       shown,
       axis: new THREE.Vector3(way.z, 0, -way.x),
-      tilt: 0.05,
-      spin: Math.min(7, (0.9 * speed) / tall),
+      tilt: leaning ? 0 : 0.05,
+      spin: Math.min(leaning ? 1.6 : 7, (0.9 * speed) / tall),
       tall,
       // Hit much faster than needed, it leaves the ground and slides away. A panel is held by its neighbors.
       slide: way.clone().multiplyScalar(panel ? 0 : Math.min(9, Math.max(0, speed - holds * 1.2) * 0.55)),
       age: 0,
+      rest,
+      leaning,
     });
     this.broke({ strength: Math.min(1, speed / 25), metal: holds > GIVES_WAY.bin }, x, z);
   }
@@ -186,7 +220,7 @@ export class Breakables {
   private partsAt(x: number, z: number, reach = TOGETHER) {
     const parts: (Part & { d: number })[] = [];
     const upright = new THREE.Matrix4();
-    this.street.traverse((o) => {
+    const search = (o: THREE.Object3D) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
       const e = o.instanceMatrix.array;
       for (let index = 0; index < o.count; index++) {
@@ -195,7 +229,8 @@ export class Breakables {
         o.getMatrixAt(index, upright);
         parts.push({ mesh: o, index, upright: upright.clone(), d });
       }
-    });
+    };
+    for (const group of this.drawn) group.traverse(search);
     return parts.sort((a, b) => a.d - b.d);
   }
 
@@ -210,12 +245,11 @@ export class Breakables {
         continue;
       }
       if (f.age > 6) continue;
-      const flat = Math.PI / 2 - 0.04;
       f.spin += ((1.5 * GRAVITY) / f.tall) * Math.sin(f.tilt) * dt;
       f.tilt += f.spin * dt;
-      if (f.tilt > flat) {
-        f.tilt = flat;
-        f.spin = f.spin > 0.8 ? -0.28 * f.spin : 0;
+      if (f.tilt > f.rest) {
+        f.tilt = f.rest;
+        f.spin = f.spin > 0.8 && !f.leaning ? -0.28 * f.spin : 0;
       }
       f.slide.multiplyScalar(Math.exp(-dt * 2.6));
       position.addScaledVector(f.slide, dt);

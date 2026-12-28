@@ -36,6 +36,29 @@ export function closest(p: V2, rs: Street[]) {
   return m;
 }
 
+/** Where a path goes on foot, one list of points for each. */
+export const footpaths = (zone: Pick<Zone, "osm">): V2[][] =>
+  zone.osm.filter((o) => o.pts.length > 1 && /^(footway|path|pedestrian|cycleway)$/.test(o.tags.highway ?? "")).map((o) => o.pts);
+
+/**
+ * The street that people cross at `p`. Where several of them meet, at the foot of a lane for example, the closest one says nothing:
+ * the path drawn through the crossing does, since nobody crosses a street along its length; without a path, the street that has a name, then the widest.
+ */
+export function crossed(p: V2, rs: Street[], paths: V2[][], reach = 1.5) {
+  const nearest = closest(p, rs);
+  const here = rs.map((r) => closest(p, [r])).filter((k) => k.d < nearest.d + reach);
+  if (here.length < 2) return nearest;
+  let walk: number | null = null;
+  let off = 1;
+  for (const path of paths)
+    for (let i = 1; i < path.length; i++) {
+      const k = projected(p, path[i - 1], path[i]);
+      if (k.d < off) [off, walk] = [k.d, k.heading];
+    }
+  const square = (k: (typeof here)[number]) => (walk === null ? 0 : Math.round(Math.abs(Math.cos(k.heading - walk)) * 4));
+  return here.sort((a, b) => square(a) - square(b) || Number(!a.r.name) - Number(!b.r.name) || b.r.l - a.r.l || a.d - b.d)[0];
+}
+
 /** Realigns a two-way street on its real axis, surveyed on the photo: [x, z, offsets to the right of cars southbound and northbound, then of bikes]. The streets that join it follow. */
 export function straighten(zone: Zone, name: string, axis: number[][]) {
   const key = (p: V2) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;

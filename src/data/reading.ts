@@ -1,10 +1,26 @@
+/** A phone loses its network in a tunnel and finds it back: a file that did not come is asked again after these waits, in seconds. */
+const WAITS = [0.6, 1.5, 3.5];
+
 /** The only place in the project that reads files, always on this site: an outside address is refused. */
 async function read(path: string, priority: RequestPriority = "auto"): Promise<Response> {
   if (!/^[a-z0-9][\w./-]*$/i.test(path) || path.includes("..")) throw new Error(`path refused: ${path}`);
-  const response = await fetch(path, { priority });
-  if (!response.ok) throw new Error(`${path} : ${response.status}`);
-  return response;
+  for (let k = 0; ; k++) {
+    const response = await fetch(path, { priority }).catch((e) => {
+      if (k === WAITS.length) throw e;
+    });
+    if (response?.ok) return response;
+    // A file that does not exist will not come later; a busy server or a lost network may.
+    if (response && ((response.status < 500 && response.status !== 429) || k === WAITS.length)) throw new Error(`${path} : ${response.status}`);
+    await new Promise((resume) => setTimeout(resume, WAITS[k] * 1000));
+  }
 }
+
+/** The page itself answers: the network is there. The browser then keeps the version that is online today. */
+export const reachable = () =>
+  fetch("./", { cache: "reload" }).then(
+    (r) => r.ok,
+    () => false,
+  );
 
 export const readJSON = async <T>(path: string): Promise<T> => (await read(path)).json();
 

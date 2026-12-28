@@ -119,6 +119,31 @@ export class Home {
     this.state.textContent = message;
   }
 
+  /** The network is gone: the game tries again by itself after this many seconds, as soon as the network is back, or at a touch on the button. */
+  async lost(seconds: number) {
+    this.label.textContent = "Réessayer";
+    this.button.ariaBusy = "false";
+    await new Promise<void>((resume) => {
+      const waiting = new AbortController();
+      const { signal } = waiting;
+      const again = () => {
+        waiting.abort();
+        resume();
+      };
+      const say = () => {
+        if (seconds < 0 || this.end.signal.aborted) again();
+        else this.state.textContent = `Connexion perdue. Nouvel essai dans ${seconds--} s.`;
+      };
+      const clock = setInterval(say, 1000);
+      signal.addEventListener("abort", () => clearInterval(clock));
+      addEventListener("online", again, { signal });
+      this.button.addEventListener("click", again, { signal });
+      say();
+    });
+    this.button.ariaBusy = "true";
+    this.advance(this.part);
+  }
+
   private busy(yes: boolean) {
     this.requested = yes;
     this.button.ariaBusy = String(yes);

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import type { Disc } from "../game/obstacles.ts";
 import { applyLighting, shared } from "../rendering/lighting.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { rand } from "../shared/random.ts";
@@ -8,6 +9,7 @@ import { box, cylinder, drawing, type Pose, parts, repeat } from "./helpers3d.ts
 import { materialMaps, WALL } from "./material-maps.ts";
 import { hedgeMaterial } from "./nature/hedges.ts";
 import type { LockSurvey } from "./nature/lock.ts";
+import { GIVES_WAY } from "./street/breakables.ts";
 import type { Door } from "./street/gates.ts";
 import { erect, type Signal } from "./street/signs.ts";
 import type { ShopSurvey } from "./street/trades.ts";
@@ -401,7 +403,7 @@ export interface Built {
   obstacles: [V2, V2][];
   /** What is too low to stop anyone: the ground simply rises there. */
   steps: Step[];
-  discs: [number, number, number][];
+  discs: Disc[];
   deck: ((x: number, z: number) => number) | null;
   bridge: [V2, V2][];
   /** Gates that open by themselves. */
@@ -420,7 +422,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   const glass: Part[] = [];
   const obstacles: [V2, V2][] = [];
   const steps: Step[] = [];
-  const discs: [number, number, number][] = [];
+  const discs: Disc[] = [];
   const lamps: Built["lamps"] = [];
   let deck: Built["deck"] = null;
   const bridge: [V2, V2][] = [];
@@ -790,7 +792,6 @@ export function buildStructures(structures: Structures, supports: Support[], raw
           e,
         );
   };
-  for (const m of structures.flowerBeds ?? []) if (!m.top && m.h[0] > 0.5) follow([...m.poly, m.poly[0]]);
   for (const h of structures.hedges ?? []) if (h.type === "shrubs") paling(h); // the shrubs themselves are planted with the LiDAR bushes
   for (const type of ["thuja", "boxwood"]) {
     const l = (structures.hedges ?? []).filter((h) => h.type === type || (type === "thuja" && h.type === "thuyas"));
@@ -849,7 +850,8 @@ export function buildStructures(structures: Structures, supports: Support[], raw
     );
     for (const s of structures.signals) {
       const y = rawGround(...s.p) + (s.bottom ?? 2.3);
-      discs.push([...s.p, 0.08]);
+      // A plate is a mesh of its own: it would stay in the air without its post.
+      discs.push(s.plate ? [...s.p, 0.08] : [...s.p, 0.08, GIVES_WAY.sign]);
       if (s.plate) group.add(rosettePlate(s.plate, s.lines ?? [], s.p[0], y - 0.19, s.p[1], s.heading, (s.r ?? 0.03) + 0.022));
     }
   }

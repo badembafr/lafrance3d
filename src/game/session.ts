@@ -182,6 +182,8 @@ const IDLE = 5;
 const WORKSHOP = 13;
 /** Damage from which a driver is shown the way to a garage, from 0 to 1. */
 const LIMPS = 0.25;
+/** Without a garage, a car is mended after this long without a blow, in seconds. */
+const MENDS = 60;
 /** Words said farther than this are not heard, in meters. */
 const HEARD = 18;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
@@ -255,6 +257,8 @@ export class Session {
   private readonly smoke = new Smoke();
   /** Turns of the wheels since the start, for the flap of an empty tire; time before the next splash of each front wheel. */
   private turned = 0;
+  /** Seconds since the last blow. */
+  private spared = 0;
   private readonly splashes = [0, 0];
   private readonly bikeShadow = shadow(2.1, 0.75, 0.55);
   private readonly carShadow = shadow(5.2, 2.7, 0.9);
@@ -475,7 +479,9 @@ export class Session {
   /** A district has just been opened: its furniture can fall, its lamps shine. */
   private settle(district: Scenery) {
     const { street, panels, walls, ground, city } = district;
-    const breakables = new Breakables(street.group, street.discs, panels, walls, ground, (crash, x, z) => {
+    const { structures } = city;
+    const drawn = structures ? [street.group, structures.group] : [street.group];
+    const breakables = new Breakables(drawn, [...street.discs, ...(structures?.discs ?? [])], panels, walls, ground, (crash, x, z) => {
       const { d, side } = this.hear({ x, z });
       this.sounds.smash(crash.strength, crash.metal, d, side);
     });
@@ -1284,7 +1290,12 @@ export class Session {
     const floats = wet && a.v > 13 ? 0.5 * puddleAt(a.x, a.z) : 0;
     const before = a.worn.filter((w) => w >= FLAT).length;
     driver(a, this.controls.read(), dt, this.terrain, this.inTheWay(), car.handling, wet + floats);
+    this.spared = a.impact > unhurt + 0.5 ? 0 : this.spared + dt;
     if (!this.settings.damage) this.heal();
+    else if (this.settings.mends && this.spared > MENDS && a.damage) {
+      this.heal();
+      this.dashboard.announce("Ta voiture est comme neuve");
+    }
     for (const { speed, ...blow } of a.blows) if (this.settings.damage) car.dent({ ...blow, hard: clamp((speed - 3) / 20, 0, 1) });
     if (a.impact > unhurt + 1.2) this.sounds.crash(Math.min(1, a.impact / 14));
     const under = underWheels(ground, a, car.dimensions);
@@ -1333,7 +1344,7 @@ export class Session {
     this.turned = turns;
     const [c, s] = [Math.cos(a.heading), Math.sin(a.heading)];
     this.ahead.set(a.x + c * front * 0.9, a.y + 0.85, a.z + s * front * 0.9);
-    this.smoke.animate(dt, clamp((a.damage - 0.5) * 2, 0, 1), this.ahead, c * a.v, s * a.v);
+    this.smoke.animate(dt, a.damage > LIMPS ? clamp((a.damage - LIMPS) * 1.6, 0.2, 1) : 0, this.ahead, c * a.v, s * a.v);
     if (wet < 0.3) return;
     for (const k of [0, 1]) {
       this.splashes[k] -= dt;

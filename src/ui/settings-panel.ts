@@ -124,6 +124,7 @@ export class SettingsPanel {
         choice("motor", MOTORS, r.motor, (motor) => this.actions.change({ ...r, motor })),
         this.check("assist", "Freiner tout seul devant les passants", r.assist, (assist) => ({ assist })),
         this.check("damage", "La voiture s'abîme dans les chocs", r.damage, (damage) => ({ damage })),
+        this.check("mends", "Elle se répare seule après une minute sans choc", r.mends, (mends) => ({ mends })),
       ),
       group(
         "Son",

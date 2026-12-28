@@ -62,3 +62,6 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | The player rose through the floor | the ground had one height per place | a place may have two levels: the height of the player decides. `Obstacles.cellar`, `terrain.ground` |
 | Stripes of shadow on a flat floor | a thin sheet shaded itself | sheets receive shadows, only solid things cast them |
 | Ten seconds lost on each command | the whole output was read | cut every output, and stop at the first error of the page. `tools/game-page.ts` |
+| The game said "check your connection" for ever, until the page was closed | one file lost in a tunnel stops a whole district, and a page kept by a phone asks for files that a newer version has replaced | each file is asked again, `src/data/reading.ts`; `enter` in `src/main.ts` tries again by itself and takes the page again when it is too old |
+| A zebra crossing painted along the street instead of across | several streets meet at its point, and the closest one was a lane | the path that people walk through it decides, `crossed` in `src/world/street/network.ts` |
+| A light between the rails, solid as a wall, and a bed of shrubs too | an object without a breaking speed holds for ever | what is thin leans, then falls, `GIVES_WAY` in `breakables.ts`; leaves only slow down |

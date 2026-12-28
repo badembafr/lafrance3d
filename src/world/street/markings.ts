@@ -4,7 +4,7 @@ import { applyLighting, shared } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { d2 } from "../../shared/geometry.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
-import { closest, type Street } from "./network.ts";
+import { closest, crossed, footpaths, type Street } from "./network.ts";
 
 /**
  * Ground paint in clean strokes. `c`: 0 white, 1 yellow, 2 dark joint between two slabs, 3 grassy joint, 4 sheet metal, 5 large worn white area on concrete,
@@ -311,11 +311,12 @@ export function strokes(zone: Zone, P: Paint, RC: Street[], road: (x: number, z:
         }
     }
   const facts: V2[] = [];
+  const paths = footpaths(zone);
   for (const o of zone.osm)
     if (o.pts.length === 1) {
       const p = o.pts[0];
       if (o.tags.highway === "crossing" && o.tags["crossing:markings"] !== "no") {
-        const k = closest(p, RC);
+        const k = crossed(p, RC, paths);
         if (k.d > 8 || stride.some((q) => d2(q.p, k.q) < 11) || groups.some((g) => d2(g, k.q) < 7) || facts.some((g) => d2(g, k.q) < 6)) continue;
         facts.push(k.q);
         const w = k.r.l / 2 - 0.2;

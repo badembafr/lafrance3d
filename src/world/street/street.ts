@@ -11,7 +11,7 @@ import { box, cylinder, drawing, type Pose, panel, parts, repeat, text } from ".
 import { heightOf, type Kind, parkedCars, TINTS } from "../life/cars/traffic-cars.ts";
 import { GIVES_WAY } from "./breakables.ts";
 import { empties, LAMP, type LampSurvey, lampPost, pose as placeFurniture, planMaterial } from "./furniture.ts";
-import { closest, type Line, streets } from "./network.ts";
+import { closest, crossed, footpaths, type Line, streets } from "./network.ts";
 import { Placing } from "./placing.ts";
 import { type BadSign, buildRoadSigns, judge } from "./road-signs.ts";
 import { placeShelters, type Shelter } from "./shelter.ts";
@@ -664,7 +664,7 @@ export function buildStreet(
         const p: V2 = [q.x - Math.sin(q.heading) * 1.95 * s, q.z + Math.cos(q.heading) * 1.95 * s];
         if (onRoad(p) || !isFree(p, 0.15)) continue;
         M.signals.push(pose(p, q.heading + Math.PI));
-        placing.take(p, 0.12);
+        placing.take(p, 0.12, GIVES_WAY.signal);
         break;
       }
     }
@@ -734,10 +734,11 @@ export function buildStreet(
       k.q[0] + Math.cos(k.heading) * u - Math.sin(k.heading) * s * (k.r.l / 2 + m),
       k.q[1] + Math.sin(k.heading) * u + Math.cos(k.heading) * s * (k.r.l / 2 + m),
     ]);
+  const paths = footpaths(zone);
   const alongBuildings = (p: V2) => F.some((f) => projected(p, f.a, f.b).d < SIDEWALK);
   for (const o of nodeList)
     if (o.t.highway === "crossing" && o.t["crossing:markings"] !== "no") {
-      const k = closest(o.p, RC);
+      const k = crossed(o.p, RC, paths);
       if (k.d > 5) continue;
       const signals = o.t.crossing === "traffic_signals";
       for (const s of [1, -1])

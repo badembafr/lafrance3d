@@ -54,6 +54,8 @@ export interface Settings {
   assist: boolean;
   /** Blows damage the car, until a garage repairs it. */
   damage: boolean;
+  /** Without a garage, it is mended by itself after a while without any blow. */
+  mends: boolean;
   motor: Motor;
 }
 export const FINENESS = { min: 0.5, max: 2 };
@@ -63,7 +65,7 @@ const effects = (quality: Quality) => {
   const yes = quality !== "low";
   return { contact: yes, reflections: yes, blur: yes };
 };
-type Image = Omit<Settings, "limit" | "counter" | "volume" | "look" | "assist" | "damage" | "motor">;
+type Image = Omit<Settings, "limit" | "counter" | "volume" | "look" | "assist" | "damage" | "mends" | "motor">;
 export type Preset = "low" | "medium" | "high" | "ultra";
 export const PRESETS: [Preset, string][] = [
   ["low", "Bas"],
@@ -91,6 +93,7 @@ export const defaultSettings = (mobile: boolean): Settings => ({
   // Thumbs brake late; a keyboard wants full control.
   assist: mobile,
   damage: true,
+  mends: true,
   motor: "own",
 });
 /** Preset that matches the settings exactly, if there is one. */
@@ -126,6 +129,7 @@ export function readSettings(mobile: boolean): Settings {
     look: num(keep.look, LOOK.min, LOOK.max, departure.look),
     assist: yes(keep.assist, departure.assist),
     damage: yes(keep.damage, departure.damage),
+    mends: yes(keep.mends, departure.mends),
     motor: MOTORS.find(([v]) => v === keep.motor)?.[0] ?? departure.motor,
   };
 }

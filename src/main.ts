@@ -1,9 +1,11 @@
+import { reachable } from "./data/reading.ts";
 import { type Entry, loadIndex, loadZone } from "./data/zone.ts";
 import type { Bookmark, Session } from "./game/session.ts";
 import { Home } from "./home/home.ts";
 import { PROJECT } from "./project.ts";
 import { painted } from "./shared/pacing.ts";
 import { holdPage, listenToScreen } from "./shared/screen.ts";
+import { storage } from "./shared/storage.ts";
 import { Curtain } from "./ui/curtain.ts";
 
 const page = document.querySelector<HTMLElement>("#home")!;
@@ -50,6 +52,42 @@ function prepare(id: string): Promise<Session> {
 async function enter(id: string) {
   if (home && !home.wait()) return; // already on the way
   await painted();
+  const asked = home;
+  let answered = 0;
+  for (const wait of RETRIES) {
+    const failure = await attempt(id);
+    if (!failure || home !== asked) return;
+    console.error(failure);
+    if (!home || !canDraw()) break;
+    if (await reachable()) {
+      if (outdated(failure)) {
+        history.replaceState(null, "", `#${id}`);
+        return location.reload();
+      }
+      // The network is there, and it still fails: waiting longer would change nothing.
+      if (++answered > 2) break;
+    }
+    await home.lost(wait);
+    if (home !== asked) return;
+  }
+  home?.fail(reason());
+}
+
+/** Waits before each new try, in seconds. */
+const RETRIES = [3, 5, 10, 15, 30, 60, 60, 60];
+/** Two reloads of the page are never closer than this, in milliseconds. */
+const RELOADS = 60_000;
+
+/** A new version of the game replaces the files of the previous one: a page kept by a phone for days asks for files that are gone, and no new try finds them. */
+function outdated(failure: unknown) {
+  const missing = failure instanceof TypeError && /import|module/i.test(failure.message);
+  if (!missing || Date.now() - Number(storage.read("reloaded") ?? 0) < RELOADS) return false;
+  storage.write("reloaded", String(Date.now()));
+  return true;
+}
+
+/** Opens the district. Returns what went wrong, if anything did. */
+async function attempt(id: string): Promise<unknown> {
   try {
     let session = await prepare(id);
     if (preparation?.id !== id && !session.stopped) return; // another district was picked meanwhile
@@ -60,9 +98,9 @@ async function enter(id: string) {
     home?.fadeOut();
     home = null;
     opened(session);
+    return null;
   } catch (e) {
-    console.error(e);
-    home?.fail(reason());
+    return e;
   }
 }
 
@@ -115,8 +153,9 @@ async function reopen(id: string) {
 }
 
 /** What to tell the player when a district does not open. */
+const canDraw = () => Boolean(document.createElement("canvas").getContext("webgl2"));
 const reason = () =>
-  document.createElement("canvas").getContext("webgl2")
+  canDraw()
     ? "Le quartier n'a pas pu se charger. Vérifie ta connexion, puis réessaie."
     : "Ton navigateur ne peut pas afficher la 3D. Mets-le à jour, ou active l'accélération graphique dans ses réglages.";
 
