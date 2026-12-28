@@ -32,6 +32,7 @@ Short missions given by people met in the street, without any server.
 
 - The player starts on foot, then rides a bike, passes the driving test, works as a driver, chooses a job, and settles. Each step teaches itself by playing. In the free mode everything is open.
 - In the story, a vehicle never appears from nowhere: shared bike from its dock, a car that is lent, rented, bought, or taken with its consequences. It stays where it was left.
+- **The ride that tells the town.** The stroll becomes a story: one sits in the tram, or in an old bus, and it goes by itself from one monument to the next, slows down in front of each, and says its history aloud, with the text, in a minute at most. True facts only, each with its source. One can get off, visit, and take the next one.
 - Games tied to places, with a tab for the rules: first a quiz with a host who teases kindly, then a village werewolf game with our own rules, roles and drawings, then hide and seek. Teasing never touches origin, religion, body or disability.
 - A mission is a **data file**, not code: who gives it, where to go, what to do there, what they say. One small engine reads them, so that anyone can write one. The same goes for mods: data, never code.
 - Steps that already exist: reach a place, talk, take a tram or a boat, follow, deliver, photograph a building.
