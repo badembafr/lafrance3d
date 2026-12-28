@@ -55,7 +55,7 @@ function insideOut(shape: THREE.BufferGeometry) {
 /** Everything added to the painted body: underside, wheel arches, mirrors, number plates without a number. */
 function trim(design: CarDesign, segments: number): [THREE.BufferGeometry, number][] {
   const { front, rear, radius, arch, track, length } = design.dimensions;
-  const l: [THREE.BufferGeometry, number][] = [[box(length - 1, 0.05, 1.4, 0, 0.21), BLACK], ...design.parts()];
+  const l: [THREE.BufferGeometry, number][] = [[box(length - 1, 0.05, 1.4, 0, radius * 0.62), BLACK], ...design.parts()];
   for (const side of [-1, 1])
     for (const axle of [front, rear]) {
       const barrel = new THREE.CylinderGeometry(arch + 0.012, arch + 0.012, 0.44, segments, 1, true).rotateX(Math.PI / 2);

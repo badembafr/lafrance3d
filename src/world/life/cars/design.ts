@@ -46,6 +46,8 @@ export interface CarDesign {
    * `dark` fills `black` (plastic) and `seam` (gaps between panels); `windows` fills `pane` and `black`; `lights` fills `white` and `red`.
    */
   dark: string;
+  /** Second color of the paint: a linear GLSL color, then where `second` is 1 on the body and on the cabin. */
+  livery?: { color: string; body: string; cabin: string };
   windows: string;
   lights: string;
   interior: Interior;

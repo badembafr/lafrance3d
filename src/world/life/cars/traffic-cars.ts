@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { underside } from "../../../game/bike.ts";
 import { shared } from "../../../rendering/atmosphere.ts";
-import { drawing } from "../../helpers3d.ts";
+import { drawing, text } from "../../helpers3d.ts";
 import { assemble, FAR, NEAR, shadowShell, wheel } from "./assembly.ts";
+import { BUS } from "./bus.ts";
 import type { CarDesign } from "./design.ts";
 import { ESTATE } from "./estate.ts";
 import { HATCHBACK } from "./hatchback.ts";
@@ -10,7 +12,7 @@ import { colored, paint } from "./paint.ts";
 import { SEDAN } from "./sedan.ts";
 import { VAN } from "./van.ts";
 
-const DESIGNS = { sedan: SEDAN, estate: ESTATE, hatchback: HATCHBACK, van: VAN };
+const DESIGNS = { sedan: SEDAN, estate: ESTATE, hatchback: HATCHBACK, van: VAN, bus: BUS };
 export type Kind = keyof typeof DESIGNS;
 export const heightOf = (kind: Kind) => DESIGNS[kind].dimensions.height;
 
@@ -39,7 +41,7 @@ function modelOf(kind: Kind): Model {
   const known = models.get(kind);
   if (known) return known;
   const design = DESIGNS[kind];
-  const rim = kind === "van" ? design.rim : 0x8d9195;
+  const rim = kind === "van" || kind === "bus" ? design.rim : 0x8d9195;
   const model = {
     design,
     near: { body: assemble(design, NEAR), wheel: wheel(design.dimensions, rim, 22) },
@@ -62,6 +64,8 @@ export interface Shape {
   wheels?: number;
   /** Lit sign on the roof, or box of a delivery truck. */
   extra?: "taxi" | "truck";
+  /** Where a bus goes, written above its windshield, on its side and at the back. */
+  destination?: string;
 }
 export interface TrafficCar {
   group: THREE.Group;
@@ -76,7 +80,11 @@ export interface TrafficCar {
 const scaled = ([x, y, z]: [number, number, number], [long, tall, wide]: number[]): [number, number, number] => [x * long, y * tall, z * wide];
 
 /** A moving car: wheels that spin and steer, headlights at night, brake lights when braking. */
-export function trafficCar({ kind, long = 1, tall = 1, wide = 1, wheels: big = 1, extra }: Shape, hue: number, lite: boolean): TrafficCar {
+export function trafficCar(
+  { kind, long = 1, tall = 1, wide = 1, wheels: big = 1, extra, destination }: Shape,
+  hue: number,
+  lite: boolean,
+): TrafficCar {
   const { design, near, far, shell } = modelOf(kind);
   const group = new THREE.Group();
   const lights = { value: new THREE.Vector2() };
@@ -89,6 +97,7 @@ export function trafficCar({ kind, long = 1, tall = 1, wide = 1, wheels: big = 1
   for (const part of [body, shadow]) part.scale.set(long, tall, wide);
   group.add(body, shadow);
   if (extra) group.add(extra === "taxi" ? taxiSign(design.dimensions.height * tall) : cargoBox());
+  if (destination) group.add(destinationSigns(destination));
   const rubber = colored(true);
   const wheels = positionsOf(design).map(({ x, y, z, side, front }) => {
     const steered = new THREE.Object3D();
@@ -146,6 +155,26 @@ function taxiSign(height: number) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.14).rotateY(Math.PI / 2), material);
   mesh.position.set(-0.15, height + 0.06, 0);
   return mesh;
+}
+
+/** Amber letters on black, lit day and night. */
+function destinationSigns(words: string) {
+  const sign = drawing(1.9, 0.26, 220, (c, W, H) => {
+    c.fillStyle = "#060605";
+    c.fillRect(0, 0, W, H);
+    c.fillStyle = "#ffa928";
+    text(c, words, W / 2, H * 0.55, H * 0.78, W * 0.94, "700 {}px Arial, sans-serif");
+  });
+  const material = new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.4 });
+  material.userData.vanishes = true;
+  const face = (wide: number, high: number, turn: number, x: number, y: number, z: number) =>
+    new THREE.PlaneGeometry(wide, high).rotateY(turn).translate(x, y, z);
+  const shape = mergeGeometries([
+    face(1.86, 0.25, Math.PI / 2, 5.945, 2.7, 0),
+    face(1.3, 0.18, 0, 3.1, 2.52, 1.28),
+    face(0.9, 0.16, -Math.PI / 2, -6.02, 2.62, 0),
+  ]);
+  return new THREE.Mesh(shape, material);
 }
 
 /** White box behind the cabin of a van. */

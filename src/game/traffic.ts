@@ -40,6 +40,14 @@ const PARIS: typeof SUBURB = [
   { kind: "estate", tall: 1.15, wide: 1.04, wheels: 1.08, tint: 0x4b5249 },
   { kind: "estate", extra: "taxi", tint: 0xe9eae8 },
 ];
+/** City buses, where the map has a stop: a destination that belongs to nobody, no number of a real line. */
+const BUSES: typeof SUBURB = [
+  { kind: "bus", tint: 0xf0f1ee, destination: "CENTRE-VILLE" },
+  { kind: "bus", tint: 0xf0f1ee, destination: "LES JARDINS" },
+];
+/** A bus halts this close to a stop on its right, in meters, for this long, in seconds; and it is calm. */
+const AT_STOP = { reach: 12, wait: [6, 11] as const };
+const CALM = 0.8;
 const FLEET_SIZE = { phone: 5, computer: SUBURB.length };
 /** Meters of street per moving car: more of them would only make a traffic jam. */
 const METERS_PER_CAR = 140;
@@ -88,6 +96,10 @@ export interface DrivingCar {
   d: number;
   v: number;
   lights: { s: number; light: Light }[];
+  /** Where a bus halts along its way, the seconds left there, and the last stop it has served. */
+  stops: number[];
+  halt: number;
+  served: number;
   /** Distance beside the itinerary, to the right, and the one aimed at to pass an obstacle. */
   side: number;
   aim: number;
@@ -162,12 +174,15 @@ export class Traffic {
     const around = (angle: number, part: number): V2 => onEllipse(zone.frame, angle, part);
     const streets = zone.roads.filter((r) => r.level === 0 && r.name).reduce((sum, r) => sum + inside(r.pts, zone.frame), 0);
     const count = clamp(Math.round(streets / METERS_PER_CAR), 3, FLEET_SIZE[mobile ? "phone" : "computer"]);
-    fleet.slice(0, count).forEach((shape, i) => {
+    const stops = zone.osm.filter((o) => o.tags.highway === "bus_stop" && o.pts.length === 1).map((o) => o.pts[0]);
+    const buses = stops.length ? BUSES.slice(0, mobile ? 1 : 2) : [];
+    [...buses, ...fleet.slice(0, count)].forEach((shape, i) => {
+      const bus = shape.kind === "bus";
       const options = { seed: SEEDS.cars + i * 31, length: 3000, bike: false, margin: 6, departure: around(i * 2.1, 0.5), through: true };
-      const itinerary = new Itinerary(zone, walls, options);
-      if (itinerary.length <= 30) return;
+      const itinerary = new Itinerary(zone, walls, bus ? { ...options, stops, line: i } : options);
+      if (itinerary.length <= (bus ? 200 : 30)) return;
       const model = trafficCar(shape, shape.tint ?? TINTS[(i * 5 + 3) % TINTS.length], mobile);
-      const underBody = underside(model.design.dimensions.length, 1.8);
+      const underBody = underside(model.design.dimensions.length, bus ? 2.5 : 1.8);
       scene.add(model.group, underBody);
       const lights = lightsOn(itinerary, street.lights);
       const car: DrivingCar = {
@@ -178,12 +193,15 @@ export class Traffic {
         d: 10,
         v: 6,
         lights,
+        stops: bus ? stopsOn(itinerary, stops, model.design.dimensions.length / 2 - 2) : [],
+        halt: 0,
+        served: -1,
         side: 0,
         aim: 0,
         stuck: 0,
         back: 0,
-        nerve: 0.86 + ((i * 0.618) % 1) * 0.32 + (shape.extra === "taxi" ? 0.1 : 0),
-        horn: shape.extra === "truck" ? "truck" : shape.kind === "hatchback" ? "small" : "big",
+        nerve: bus ? CALM : 0.86 + ((i * 0.618) % 1) * 0.32 + (shape.extra === "taxi" ? 0.1 : 0),
+        horn: shape.extra === "truck" || bus ? "truck" : shape.kind === "hatchback" ? "small" : "big",
         waiting: 0,
         losesTemper: between(TEMPER.first),
         behind: 0,
@@ -210,8 +228,10 @@ export class Traffic {
   /** Space taken by vehicles and trams, as circles. */
   *circles(): Generator<Circle> {
     for (const { object, model } of this.cars) {
-      const end = model.design.dimensions.length / 2 - 0.95;
-      for (const k of [-end, 0, end]) yield [...along(object, k), 0.95];
+      const { wide } = model;
+      const end = model.design.dimensions.length / 2 - wide;
+      const n = Math.max(2, Math.round((end * 2) / 1.7));
+      for (let i = 0; i <= n; i++) yield [...along(object, -end + (end * 2 * i) / n), wide];
     }
     for (const { bike } of this.cyclists) yield [bike.group.position.x, bike.group.position.z, 0.45];
     for (const tramset of this.street.tramsets()) {
@@ -371,7 +391,7 @@ export class Traffic {
       const bend = Math.abs(wrapAngle(this.boxAhead(v, 7, 0).heading - v.itinerary.en(v.d).heading));
       const pace = CRUISE * v.nerve * (v.hurry > 0 ? 1.35 : 1);
       const cruise = clamp(pace - bend * 6, 2.8, pace) * (Math.abs(v.aim - v.side) > 0.3 && v.v < 3 ? 0.6 : 1);
-      const speed = Math.min(cruise, stopping(free < SIGHT ? free - GAP : Infinity), stopping(this.redLight(v, time)));
+      const speed = Math.min(cruise, stopping(free < SIGHT ? free - GAP : Infinity), stopping(this.redLight(v, time)), this.nextStop(v, dt));
       v.v += clamp(speed - v.v, -8 * dt, 2.2 * dt);
       if (v.v < 0.05 && speed < 0.3) v.v = 0;
       v.stuck = free < GAP + 1 && v.v < 0.4 ? v.stuck + dt : Math.max(0, v.stuck - dt * 2);
@@ -416,6 +436,17 @@ export class Traffic {
     v.shadow.rotation.y = -turned;
   }
 
+  /** Speed allowed by the next stop of a bus: people get on and off, then it goes on. */
+  private nextStop(v: DrivingCar, dt: number) {
+    const s = v.stops.find((s) => s !== v.served && s > v.d - 0.5 && s < v.d + 40);
+    if (s === undefined) return Infinity;
+    if (s - v.d > 0.4) return Math.max(0.5, stopping(s - v.d - 0.2));
+    v.halt ||= between(AT_STOP.wait);
+    v.halt = Math.max(0, v.halt - dt);
+    if (!v.halt) v.served = s;
+    return 0;
+  }
+
   /** Distance left before the red light, in meters. */
   private redLight(v: DrivingCar, time: number) {
     const front = v.model.design.dimensions.length / 2 + 1.2;
@@ -431,6 +462,8 @@ export class Traffic {
 
   /** Passes beside what does not move, then comes back to its lane as soon as there is room. */
   private goAround(v: DrivingCar, list: Box[]) {
+    // Twelve meters do not slip past anything: a bus waits.
+    if (v.stops.length) return;
     if (v.aim !== 0 && this.room(v, 0, list, 12) >= 12) v.aim = 0;
     const overtakes = v.behind > 1 && v.aim === 0;
     if ((v.stuck < PATIENCE.around / v.nerve && !overtakes) || Math.abs(v.aim - v.side) > 0.3) return;
@@ -450,7 +483,7 @@ export class Traffic {
     const d = Math.hypot(p.x - camera.x, p.z - camera.z);
     if (d > this.gone + 4) return true;
     if (d < 14) return false;
-    this.sphere.set(p, 4.5);
+    this.sphere.set(p, 6.5);
     return !this.frustum.intersectsSphere(this.sphere) || this.behindBuildings(p, camera);
   }
 
@@ -481,7 +514,7 @@ export class Traffic {
     const box = this.boxOf(v, d, 0);
     for (const [o, other] of this.boxes) if (o !== v && touch(box, other, 3)) return false;
     if (this.others.some((o) => touch(box, o, 3))) return false;
-    Object.assign(v, { d, v: 4, side: 0, aim: 0, stuck: 0, back: 0, waiting: 0, behind: 0 });
+    Object.assign(v, { d, v: 4, side: 0, aim: 0, stuck: 0, back: 0, waiting: 0, behind: 0, halt: 0, served: -1 });
     v.object.rotation.y = -box.heading;
     this.boxes.set(v, box);
     return true;
@@ -563,6 +596,23 @@ const inside = (pts: V2[], frame: Frame) => pts.reduce((sum, p, i) => (i && inFr
 function onEllipse(c: Frame, angle: number, part: number): V2 {
   const half = [(c.x1 - c.x0) / 2, (c.z1 - c.z0) / 2];
   return [c.x0 + half[0] * (1 + Math.cos(angle) * part), c.z0 + half[1] * (1 + Math.sin(angle) * part)];
+}
+
+/** Where a bus halts: beside each stop on its right, its front door in front of the sign. `ahead`: from its middle to that door. */
+function stopsOn(itinerary: Itinerary, stops: V2[], ahead: number) {
+  const halts: number[] = [];
+  for (let from = 0; from < itinerary.length; from = itinerary.end(from) + 3)
+    for (const stop of stops) {
+      let best = { d: AT_STOP.reach, s: -1 };
+      for (let s = from + 20; s < itinerary.end(from) - 25; s++) {
+        const d = d2(itinerary.pts[s], stop);
+        if (d < best.d) best = { d, s };
+      }
+      if (best.s < 0) continue;
+      const { x, z, heading } = itinerary.en(best.s);
+      if ((stop[1] - z) * Math.cos(heading) - (stop[0] - x) * Math.sin(heading) > 0) halts.push(best.s - ahead);
+    }
+  return halts.sort((a, b) => a - b);
 }
 
 /** Traffic lights met along an itinerary, at the distance where it passes closest. */

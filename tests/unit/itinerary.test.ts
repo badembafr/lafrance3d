@@ -189,3 +189,15 @@ test("a building hides the street behind it, a shed or a low wall does not", () 
   assert.equal(walls.hides([0, 0], [-20, 0]), false);
   assert.equal(walls.hides([2, 0], [2, 20]), false);
 });
+
+test("journey of a bus: it stays on the street that has its stop, straight on, and comes back the other way", () => {
+  const zone = zoneOf(crossroads);
+  const bus = new Itinerary(zone, new Obstacles([], zone), { ...car, stops: [[-40, 5]] });
+  assert.deepEqual([...new Set(bus.names)], ["Rue du Test"]);
+  const ways = waysOf(bus);
+  assert.ok(ways.length > 3, `${ways.length} ways`);
+  for (const [i, { from, to }] of ways.entries()) {
+    assert.ok(Math.abs(to.x - from.x) > 180, `way ${i} crosses the district`);
+    if (i) assert.ok((to.x - from.x) * (ways[i - 1].to.x - ways[i - 1].from.x) < 0, `way ${i} comes back`);
+  }
+});

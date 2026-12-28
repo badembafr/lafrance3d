@@ -129,14 +129,17 @@ export function paint(design: CarDesign, o: PaintOptions) {
         /* glsl */ `
           #include <color_fragment>
           vec3 q = vCar;
-          float az = abs(q.z), s = vAround, part = step(1.5, vPiece.w), black = 0., seam = 0., pane = 0., white = 0., red = 0.;
+          float az = abs(q.z), s = vAround, part = step(1.5, vPiece.w), black = 0., seam = 0., pane = 0., white = 0., red = 0., second = 0.;
           if (vPiece.w < .5) {
             ${design.dark}
             ${design.lights}
+            ${design.livery?.body ?? ""}
             if (${arches}) ${o.simple ? "{ black = 1.; white = red = 0.; }" : "discard;"}
           } else if (vPiece.w < 1.5) {
             ${design.windows}
+            ${design.livery?.cabin ?? ""}
           }
+          ${design.livery ? `diffuseColor.rgb = mix(diffuseColor.rgb, ${design.livery.color}, clamp(second, 0., 1.));` : ""}
           float plastic = max(black, seam) * (1. - pane);
           diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.006), max(plastic, pane)), vPiece.rgb, part);
           ${

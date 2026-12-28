@@ -1,6 +1,6 @@
 import type { Zone } from "../data/zone.ts";
 import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
-import { clamp, d2, wrapAngle } from "../shared/geometry.ts";
+import { clamp, d2, projected, wrapAngle } from "../shared/geometry.ts";
 import { rand } from "../shared/random.ts";
 import type { Obstacles } from "./obstacles.ts";
 
@@ -39,6 +39,10 @@ export interface ItineraryOptions {
   departure?: V2;
   /** Leaves the district by a street that goes on outside, then comes in by another one: one way after the other, with a gap between them. */
   through?: boolean;
+  /** A bus: it keeps to a street that has one of these stops and to those that go straight on, in the bus lane where there is one. */
+  stops?: V2[];
+  /** Which of these streets, for the second bus and the next ones. */
+  line?: number;
 }
 export interface Position {
   x: number;
@@ -52,6 +56,11 @@ const key = (p: V2) => `${Math.round(p[0])},${Math.round(p[1])}`;
 const SHORTEST = 40;
 /** Cars leave the district this far from its edge, in meters, by steps, and with this much room on each side. */
 const AWAY = { reach: 95, step: 5, room: 3 };
+/** From a bus stop to the axis of its street, at most; and the sharpest bend of a bus route, in radians. */
+const AT_STOP = 16;
+const STRAIGHT = 0.9;
+/** In meters: a shorter bus route is not one. */
+const LEADS_SOMEWHERE = 250;
 const NOT_DRIVABLE = /Escalier/;
 const CAR_FREE = /Sentier|empierr|Chemin/;
 /** Most of the traffic goes there: cars take these streets more often than the others. */
@@ -75,12 +84,13 @@ export class Itinerary {
   constructor(zone: Zone, obstacles: Obstacles, options: ItineraryOptions) {
     const outer = new Set<string>();
     const mapped = stretchesOf(zone, obstacles, options, outer);
-    const stretches = withoutDeadEnds(mapped.concat(goingOn(mapped, outer, zone.frame, obstacles)), outer);
+    const streets = withoutDeadEnds(mapped.concat(goingOn(mapped, outer, zone.frame, obstacles)), outer);
+    const stretches = options.stops ? busRoute(streets, options.stops, options.line ?? 0, outer) : streets;
     if (!stretches.length) return;
     for (const way of ways(stretches, outer, options)) {
       const line = soften(sample(way));
       if (line.filter(({ p }) => inFrame(p, zone.frame)).length < SHORTEST) continue;
-      const offsets = discard(line, obstacles, options.bike ? 0.75 : 1.2);
+      const offsets = discard(line, obstacles, options.stops ? 1.4 : options.bike ? 0.75 : 1.2);
       const last = this.pts.length + line.length - 1;
       line.forEach((q, i) => {
         const d = Math.hypot(...offsets[i]);
@@ -216,6 +226,44 @@ function withoutDeadEnds(stretches: Stretch[], outer: Set<string>) {
   return rest;
 }
 
+/** The other carriageway of a street starts beside the end of this one. */
+const near = (junction: string, t: Stretch) => {
+  const p = junction.split(",").map(Number) as V2;
+  return [t.pts[0], t.pts[t.pts.length - 1]].some((q) => d2(p, q) < 40);
+};
+
+/** From each stop, the street straight on both ways, as far as it goes. */
+function busRoute(stretches: Stretch[], stops: V2[], line: number, outer: Set<string>) {
+  const route = new Set<Stretch>();
+  const away = (t: Stretch, p: V2) => Math.min(...t.pts.slice(1).map((q, i) => projected(p, t.pts[i], q).d));
+  /** Direction in which a stretch leaves a junction. */
+  const leaves = (t: Stretch, junction: string) => {
+    const [a, b] = t.start === junction ? t.pts : t.pts.slice(-2).reverse();
+    return Math.atan2(b[1] - a[1], b[0] - a[0]);
+  };
+  const served = stops.flatMap((stop) => {
+    const closest = stretches.filter((t) => t.name && t.wide === t.doubled).sort((a, b) => away(a, stop) - away(b, stop))[0];
+    return closest && away(closest, stop) < AT_STOP ? [closest] : [];
+  });
+  const names = [...new Set(served.map((t) => t.name))];
+  for (const first of served.filter((t) => t.name === names[line % names.length])) {
+    route.add(first);
+    for (const end of [first.start, first.end]) {
+      let [t, junction] = [first, end];
+      while (!outer.has(junction)) {
+        const turn = (x: Stretch) => Math.abs(wrapAngle(leaves(x, junction) - leaves(t, junction) - Math.PI));
+        const next = stretches.filter((x) => x !== t && (x.start === junction || x.end === junction)).sort((a, b) => turn(a) - turn(b))[0];
+        if (!next || turn(next) > STRAIGHT || route.has(next)) break;
+        route.add(next);
+        [t, junction] = [next, otherEnd(next, junction)];
+      }
+    }
+  }
+  // Stops around a square lead nowhere: buses take the boulevards then.
+  const long = [...route].reduce((sum, t) => sum + t.length, 0) > LEADS_SOMEWHERE;
+  return long ? [...route] : stretches.filter((t) => BUSY.test(t.name ?? ""));
+}
+
 const otherEnd = (t: Stretch, end: string) => (t.start === end ? t.end : t.start);
 
 /** For each stretch, the ends worth driving to: outside the district, or where another stretch goes on, and so on for ever. One-way streets make traps. */
@@ -230,7 +278,7 @@ function leadingOn(stretches: Stretch[], links: Map<string, Stretch[]>, outer: S
 }
 
 /** Links the stretches: the least visited first, without sharp turns, in the direction of traffic when possible. A new way starts each time one leaves the district. */
-function ways(stretches: Stretch[], outer: Set<string>, { seed, length, bike, departure }: ItineraryOptions): RawPoint[][] {
+function ways(stretches: Stretch[], outer: Set<string>, { seed, length, bike, departure, stops }: ItineraryOptions): RawPoint[][] {
   const random = rand(seed);
   const links = new Map<string, Stretch[]>();
   for (const t of stretches) for (const c of [t.start, t.end]) links.set(c, [...(links.get(c) ?? []), t]);
@@ -252,7 +300,7 @@ function ways(stretches: Stretch[], outer: Set<string>, { seed, length, bike, de
     for (const [i, p] of pts.entries()) {
       const southward = pts[Math.min(pts.length - 1, i + 1)][1] - pts[Math.max(0, i - 1)][1] > 0;
       const survey = offsets?.[i];
-      res[res.length - 1].push({ p, name: t.name, gap: survey ? survey[(bike ? 2 : 0) + (southward ? 0 : 1)] : usual });
+      res[res.length - 1].push({ p, name: t.name, gap: survey ? survey[(bike || stops ? 2 : 0) + (southward ? 0 : 1)] : usual });
     }
     total += t.length;
     passages.set(t, (passages.get(t) ?? 0) + 1);
@@ -262,7 +310,11 @@ function ways(stretches: Stretch[], outer: Set<string>, { seed, length, bike, de
     if (!proceed.length && outer.has(here)) {
       // Out of the district: in again by the street that has been used the least.
       const ins = [...outer].flatMap((junction) =>
-        from(junction).map((x) => ({ x, junction, note: (passages.get(x) ?? 0) * x.wear + random() + (x === previous ? 2 : 0) })),
+        // A bus comes back by the same street, cars by another one.
+        from(junction).map((x) => {
+          const again = stops ? (x.name === previous.name && near(junction, previous) ? -99 : 0) : x === previous ? 2 : 0;
+          return { x, junction, note: (passages.get(x) ?? 0) * x.wear + random() + again };
+        }),
       );
       if (!ins.length) break;
       ({ x: t, junction: here } = ins.reduce((m, x) => (x.note < m.note ? x : m)));
