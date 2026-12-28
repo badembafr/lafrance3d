@@ -5,6 +5,7 @@ import type { Handling } from "../../../game/car-driving.ts";
 import type { Motor } from "../../../game/settings.ts";
 import { type Plane, settle } from "../../../game/stance.ts";
 import { applyLighting, shared } from "../../../rendering/atmosphere.ts";
+import { type Blow, Dents } from "./dents.ts";
 import { type Finish, finishOf } from "./finishes.ts";
 import { GARAGE, type Model, modelOf } from "./garage.ts";
 import { Instruments } from "./instruments.ts";
@@ -158,6 +159,8 @@ export class PlayerCar {
   private readonly files = new Map<string, Promise<BodyFile>>();
   private inside = false;
   private angle = 0;
+  /** What blows have done to the bodywork. */
+  private dents!: Dents;
 
   static async load(lite: boolean, model: string | null, finish: string | null) {
     const car = new PlayerCar(await readJSON<CabinFile>("models/cars/cabin.json"), lite, finishOf(finish));
@@ -218,7 +221,7 @@ export class PlayerCar {
       if (o === this.shell) o.clear();
       else o.removeFromParent();
     }
-    this.add(this.shape(parts.body), this.varnished, this.shell);
+    this.dents = new Dents(this.add(this.shape(parts.body), this.varnished, this.shell).geometry);
     this.glass.geometry.dispose();
     this.glass.geometry = this.shape(parts.glass);
     // Without a cabin of its own, nothing must show through the windows.
@@ -270,6 +273,22 @@ export class PlayerCar {
     return HANDLING[this.motor];
   }
 
+  /** Sheet metal gives way, lamps and mirrors break. */
+  dent(blow: Blow) {
+    this.dents.hit(blow);
+    const [left, right] = this.dents.lit;
+    // With one headlight left, the beam comes from its side.
+    this.headlight.position.z = left === right ? 0 : (right ? 1 : -1) * this.lamps.front[2];
+  }
+  /** Share of the headlights that still work. */
+  get beam() {
+    return (Number(this.dents.lit[0]) + Number(this.dents.lit[1])) / 2;
+  }
+  repair() {
+    this.dents.repair();
+    this.headlight.position.z = 0;
+  }
+
   paint(finish: Finish) {
     this.finish = finish;
     const { r, g, b } = new THREE.Color(finish.paint);
@@ -291,11 +310,14 @@ export class PlayerCar {
 
   /** Up or down from its place, for each wheel, in meters. */
   private readonly travel = [0, 0, 0, 0];
-  /** Puts each wheel on its own ground: a curb lifts one of them, not the whole car. */
-  rest(under: number[], plane: Plane, dt: number) {
+  /** Puts each wheel on its own ground: a curb lifts one of them, not the whole car. `flat`: tires without air, from 0 to 1. */
+  rest(under: number[], plane: Plane, dt: number, flat: number[] = []) {
     settle(this.travel, under, plane, this.dimensions, dt);
     this.wheels.forEach((w, i) => {
-      w.steered.position.y = this.dimensions.radius + this.travel[i];
+      const empty = flat[i] ?? 0;
+      w.steered.position.y = this.dimensions.radius * (1 - 0.13 * empty) + this.travel[i];
+      // An empty tire is crushed under its rim, and wobbles as it rolls.
+      w.steered.scale.set(1, 1 - 0.13 * empty, 1 + 0.12 * empty);
     });
   }
 

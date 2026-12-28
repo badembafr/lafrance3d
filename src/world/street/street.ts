@@ -54,6 +54,8 @@ export interface Scenery {
   station: Station[];
   lamps: [number, number, number][];
   shops: { p: V2; heading: number; name: string }[];
+  /** Where cars are repaired. */
+  workshops: V2[];
   shelters: V2[] /** Shelters and benches, to seat people. */;
   shelterPoses: Pose[];
   seats: Pose[];
@@ -804,6 +806,7 @@ export function buildStreet(
         placing,
         shelters.map((v): V2 => [v.x, v.z]),
       ),
+    workshops: nodeList.filter((o) => /^(car_repair|tyres|motorcycle_repair)$/.test(o.t.shop ?? "")).map((o) => o.p),
     signs: signs.mats,
     seats: M.benches,
     lamps: lamps.map(({ x, y, z, heading = 0, e = 1 }): [number, number, number] => [

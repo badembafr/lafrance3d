@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bump, type Driver, driver, type Handling, newDriver } from "../../src/game/car-driving.ts";
+import { bump, type Driver, driver, FLAT, type Handling, newDriver } from "../../src/game/car-driving.ts";
 import type { Command, Terrain } from "../../src/game/riding.ts";
 
 const CAR: Handling = { power: 270, pull: 10.4, rear: 0.6, grip: 1.12, topSpeed: 72, gears: null };
@@ -122,4 +122,28 @@ test("driving: damage grows with speed, and a damaged car is slower", () => {
   drive(wreck, { advance: 1 }, 6);
   drive(sound, { advance: 1 }, 6);
   assert.ok(wreck.v < sound.v * 0.8, `${wreck.v} ${sound.v}`);
+});
+
+test("on a wet road the car needs more room to stop, and slides further in a bend", () => {
+  const brakes = (rain: number) => {
+    const car = Object.assign(newDriver(), { v: 20 });
+    let far = 0;
+    for (let t = 0; t < 12 && car.v > 0.2; t += 1 / 60) {
+      driver(car, { ...IDLE, brake: 1 }, 1 / 60, LOT, [], CAR, rain);
+      far = car.x;
+    }
+    return far;
+  };
+  assert.ok(brakes(1) > brakes(0) * 1.2, `${brakes(0).toFixed(1)} m dry, ${brakes(1).toFixed(1)} m wet`);
+});
+
+test("a flat tire pulls to its side and holds the car back; hard curbs end up bursting it", () => {
+  const car = Object.assign(newDriver(), { worn: [FLAT, 0, 0, 0] });
+  for (let t = 0; t < 4; t += 1 / 60) driver(car, { ...IDLE, advance: 1 }, 1 / 60, LOT, [], CAR);
+  assert.ok(car.v < 27, `${car.v.toFixed(1)} m/s`);
+  assert.ok(car.heading < -0.05, "the left tire is flat: it turns to the left");
+  const hit = newDriver();
+  for (let k = 0; k < 12; k++) bump(Object.assign(hit, { v: 16 }), 0.16, true, 0.1);
+  assert.equal(hit.worn[0], FLAT);
+  assert.equal(hit.worn[1], 0);
 });

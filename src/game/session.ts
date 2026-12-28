@@ -23,6 +23,7 @@ import { Shouts, type Why } from "../ui/shouts.ts";
 import { finishOf } from "../world/life/cars/finishes.ts";
 import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
+import { Smoke } from "../world/life/cars/smoke.ts";
 import { Crowd, type Walker } from "../world/life/crowd.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
 import { MODULES } from "../world/life/tramset.ts";
@@ -32,10 +33,11 @@ import { sunDir } from "../world/nature/trees.ts";
 import { buildScenery, type Scenery } from "../world/scenery.ts";
 import { Breakables } from "../world/street/breakables.ts";
 import { closest, streets } from "../world/street/network.ts";
+import { puddleAt } from "../world/street/puddles.ts";
 import { Bike, shadow } from "./bike.ts";
 import { GameCamera } from "./camera.ts";
 import { Canal } from "./canal.ts";
-import { bump, driver, newDriver } from "./car-driving.ts";
+import { bump, driver, FLAT, newDriver } from "./car-driving.ts";
 import { Controls } from "./controls.ts";
 import { conversation } from "./dialogue.ts";
 import { Encounters } from "./encounters.ts";
@@ -157,6 +159,8 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   return session;
 }
 
+/** A workshop repairs cars that stop this close to it, in meters. */
+const WORKSHOP = 13;
 /** Words said farther than this are not heard, in meters. */
 const HEARD = 18;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
@@ -214,6 +218,10 @@ export class Session {
   private readonly breakables: Breakables;
   private readonly torn = new LeafBurst();
   private readonly spray = new Spray();
+  private readonly smoke = new Smoke();
+  /** Turns of the wheels since the start, for the flap of an empty tire; time before the next splash of each front wheel. */
+  private turned = 0;
+  private readonly splashes = [0, 0];
   private readonly bikeShadow = shadow(2.1, 0.75, 0.55);
   private readonly carShadow = shadow(5.2, 2.7, 0.9);
   private readonly pedestrianShadow = shadow(0.9, 0.9, 0.5);
@@ -308,7 +316,7 @@ export class Session {
       walls,
       movers: () => this.movers(),
       limits: scenery.limits,
-      wet: (p) => scenery.water?.way.levelAt(p) != null,
+      water: (p) => scenery.water?.way.levelAt(p) != null,
       knock: (at, radius, vx, vz) => this.breakables.knock(at, radius, vx, vz),
     };
 
@@ -387,7 +395,7 @@ export class Session {
       mobile,
     );
     this.marks = new TireMarks(() => car.dimensions, scenery.ground);
-    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group);
+    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group, this.smoke.points);
     this.studio = this.preparePhoto();
     this.outOfReflections = this.objectsOutOfReflections();
     this.image.sun = atmosphere.sun;
@@ -570,6 +578,9 @@ export class Session {
     storage.write("car", next.id);
     await this.car.become(next);
     if (this.stopped) return;
+    // Another car, without the blows of the first one.
+    this.driver.damage = 0;
+    this.driver.worn = [0, 0, 0, 0];
     this.configure(this.settings);
     this.takeSeat();
     this.dashboard.announce(next.name);
@@ -593,6 +604,7 @@ export class Session {
   }
 
   private getOnOrOff() {
+    if (this.workshop()) return this.getRepaired();
     const offer = this.offer();
     if (offer) return offer.act();
     if (this.encounters.aboard) return this.dashboard.announce("Attends l'arrêt pour descendre");
@@ -692,6 +704,7 @@ export class Session {
 
   /** The bottom button is for the bike station, or for switching cars. */
   bottomButton() {
+    if (this.workshop()) return this.getRepaired();
     if (this.mode === "car") return void this.switchCar();
     const offer = this.offer();
     if (offer) offer.act();
@@ -1055,10 +1068,19 @@ export class Session {
     const { driver: a, car, carShadow } = this;
     const { ground } = this.scenery;
     const unhurt = a.impact;
-    driver(a, this.controls.read(), dt, this.terrain, this.inTheWay(), car.handling);
-    if (!this.settings.damage) a.damage = 0;
+    const wet = shared.wet.value;
+    // Fast in a puddle, the tires float.
+    const floats = wet && a.v > 13 ? 0.5 * puddleAt(a.x, a.z) : 0;
+    const before = a.worn.filter((w) => w >= FLAT).length;
+    driver(a, this.controls.read(), dt, this.terrain, this.inTheWay(), car.handling, wet + floats);
+    if (!this.settings.damage) this.heal();
+    for (const { speed, ...blow } of a.blows) if (this.settings.damage) car.dent({ ...blow, hard: clamp((speed - 3) / 20, 0, 1) });
     if (a.impact > unhurt + 1.2) this.sounds.crash(Math.min(1, a.impact / 14));
     const under = underWheels(ground, a, car.dimensions);
+    const flat = a.worn.map((w) => Number(w >= FLAT));
+    flat.forEach((yes, i) => {
+      under[i] -= yes * 0.045;
+    });
     const plane = planeOf(under, car.dimensions);
     const [ahead, behind] = [(under[0] + under[1]) / 2, (under[2] + under[3]) / 2];
     const tilt = (under[0] + under[2] - under[1] - under[3]) / 2;
@@ -1066,23 +1088,77 @@ export class Session {
     const heights: [number, number] = [ahead, behind];
     if (this.wheelHeights) {
       const expected = Math.tan(a.slope) * a.v * dt;
-      const before = a.impact;
+      const calm = a.impact;
       heights.forEach((h, k) => {
         bump(a, h - this.wheelHeights![k] - expected, (k === 0) === a.v > 0, tilt);
       });
-      if (a.impact > before + 0.1) this.sounds.thud(Math.min(1, a.impact / 4));
+      if (a.impact > calm + 0.1) this.sounds.thud(Math.min(1, a.impact / 4));
     }
+    this.roadNoises(dt, flat, before);
     this.wheelHeights = heights;
     a.y += (plane.y - a.y) * (a.y ? Math.min(1, dt * 14) : 1);
     a.slope += (plane.slope - a.slope) * Math.min(1, dt * 10);
     const camber = car.group.rotation.x + (plane.camber - car.group.rotation.x) * Math.min(1, dt * 10);
     car.group.position.set(a.x, a.y + a.heave, a.z);
     car.group.rotation.set(camber, -a.heading, a.slope);
-    car.rest(under, { y: a.y + a.heave, slope: a.slope, camber }, dt);
+    car.rest(under, { y: a.y + a.heave, slope: a.slope, camber }, dt, flat);
     car.animate(a.v * dt, a.steering, a.bodyRoll, a.pitch, a.brake);
     carShadow.position.set(a.x, a.y + 0.025, a.z);
     carShadow.rotation.set(0, -a.heading, a.slope, "YZX");
     this.sounds.updateMotor({ speed: a.v, rpm: a.rpm, gear: a.gear, throttle: a.throttle, brake: a.brake }, Math.max(...a.slip), shared.wet.value);
+  }
+
+  /** An empty tire flaps, puddles fly, a hurt motor smokes. `empty`: flat tires at the last step. */
+  private roadNoises(dt: number, flat: number[], empty: number) {
+    const { driver: a, car } = this;
+    const now = a.worn.filter((w) => w >= FLAT).length;
+    if (now > empty) {
+      this.sounds.burst();
+      this.dashboard.announce("Pneu crevé : roule doucement jusqu'à un garage");
+    }
+    const { radius, front, track } = car.dimensions;
+    const turns = this.turned + (Math.abs(a.v) * dt) / (2 * Math.PI * radius);
+    if (now && Math.floor(turns) !== Math.floor(this.turned)) this.sounds.thud(0.1 + 0.02 * Math.min(8, Math.abs(a.v)));
+    this.turned = turns;
+    const [c, s] = [Math.cos(a.heading), Math.sin(a.heading)];
+    this.ahead.set(a.x + c * front * 0.9, a.y + 0.85, a.z + s * front * 0.9);
+    this.smoke.animate(dt, clamp((a.damage - 0.5) * 2, 0, 1), this.ahead, c * a.v, s * a.v);
+    if (shared.wet.value < 0.3) return;
+    for (const k of [0, 1]) {
+      this.splashes[k] -= dt;
+      const side = k ? 1 : -1;
+      const [x, z] = [a.x + c * front - s * track * side, a.z + s * front + c * track * side];
+      const pace = Math.abs(a.v);
+      const deep = pace > 3 && this.splashes[k] <= 0 ? puddleAt(x, z) * shared.wet.value : 0;
+      if (deep < 0.35) continue;
+      const strength = clamp(pace / 20, 0.1, 1) * deep;
+      const out = side * (1.5 + pace * 0.35);
+      this.spray.burst(x, this.scenery.ground(x, z), z, strength * 0.7, -s * out * 2 + c * a.v * 0.5, c * out * 2 + s * a.v * 0.5, false);
+      this.sounds.splash(strength * 0.4);
+      this.splashes[k] = 0.09;
+    }
+  }
+
+  /** As new: bodywork, lamps, tires, motor. */
+  private heal() {
+    const { driver: a } = this;
+    if (!a.damage && a.worn.every((w) => !w)) return;
+    a.damage = 0;
+    a.worn = [0, 0, 0, 0];
+    this.car.repair();
+  }
+
+  /** The workshop next to a stopped car that needs it. */
+  private workshop() {
+    const { driver: a } = this;
+    if (this.mode !== "car" || Math.abs(a.v) > 3 || (a.damage < 0.01 && a.worn.every((w) => w < 0.2))) return null;
+    return this.scenery.street.workshops.some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < WORKSHOP) || null;
+  }
+
+  private getRepaired() {
+    this.heal();
+    this.sounds.wrench();
+    this.dashboard.announce("Voiture réparée, comme neuve");
   }
 
   draw() {
@@ -1096,7 +1172,8 @@ export class Session {
     const headlight = shared.beamP.value.setFromMatrixPosition(carrier.headlight.matrixWorld);
     shared.beamD.value.setFromMatrixPosition(carrier.aim.matrixWorld).sub(headlight).normalize();
     shared.beamF.value =
-      carrier === car && car.flashing ? 5200 : shared.night.value > 0.5 && carrier.group.visible ? (carrier === car ? 2200 : 60) : 0;
+      (carrier === car ? car.beam : 1) *
+      (carrier === car && car.flashing ? 5200 : shared.night.value > 0.5 && carrier.group.visible ? (carrier === car ? 2200 : 60) : 0);
 
     const range = atmosphere.range(clamp(120 + (height - 9) * 11, 120, 950));
     camera.getWorldDirection(ahead);
@@ -1130,7 +1207,8 @@ export class Session {
     dashboard.guide(this.guide.left);
     const station = this.station();
     const offer = this.offer();
-    if (this.mode === "car") dashboard.spot("Changer de voiture", "G");
+    if (this.workshop()) dashboard.spot("Faire réparer la voiture", "E");
+    else if (this.mode === "car") dashboard.spot("Changer de voiture", "G");
     else if (offer) dashboard.spot(offer.text, "E");
     else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), "E");
     dashboard.pass(this.places.here([x, z]));
@@ -1331,6 +1409,7 @@ export class Session {
       this.marks.group,
       this.torn.mesh,
       this.spray.group,
+      this.smoke.points,
       skyDome,
       rain,
       horizon,

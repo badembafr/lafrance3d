@@ -189,6 +189,23 @@ export class Sounds {
       hit.start(at, Math.random() * 3, last + 0.03);
     }
   }
+  /** A tire gives up: a bang, then the air that leaves. */
+  burst() {
+    this.thud(1);
+    this.splash(0.35);
+  }
+  /** The mechanic at work: a ratchet, then a tap on the bodywork. */
+  wrench() {
+    if (!this.active || !this.c) return;
+    for (let k = 0; k < 7; k++) this.note(2300 + (k % 2) * 160, k * 0.07, 0.05, 0.06);
+    for (const [f, t] of [
+      [940, 0.62],
+      [1410, 0.62],
+      [940, 0.86],
+      [1880, 0.86],
+    ])
+      this.note(f, t, 0.35, 0.09);
+  }
   private falls: { gain: GainNode; source: AudioBufferSourceNode } | null = null;
   private lastFalls = 0;
   /** Water that rushes, `d` meters away: called as long as it flows, it dies by itself. */

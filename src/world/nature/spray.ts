@@ -55,7 +55,7 @@ export class Spray {
   constructor() {
     const water = (o: THREE.MeshStandardMaterialParameters) =>
       applyLighting(new THREE.MeshStandardMaterial({ color: 0xc3d0d1, roughness: 0.35, transparent: true, depthWrite: false, ...o }));
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.017, 1), water({ opacity: 0.5 }), DROPS);
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.012, 1), water({ opacity: 0.45 }), DROPS);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
     const wave = ripple();

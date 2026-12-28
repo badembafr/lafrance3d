@@ -31,7 +31,7 @@ function canal() {
     walls,
     movers: () => [],
     limits: { x0: -95, z0: -50, x1: 135, z1: 50 },
-    wet: (p) => water.levelAt(p) !== null,
+    water: (p) => water.levelAt(p) !== null,
   };
   return { water, walls, lock, terrain };
 }

@@ -45,7 +45,14 @@ export interface Driver extends Mobile {
   impact: number;
   /** From 0, as new, to 1, a wreck that still limps home. */
   damage: number;
+  /** Tires, front left, front right, rear left, rear right: from 0, as new, to 1, flat. Each hard edge wears them. */
+  worn: [number, number, number, number];
+  /** Blows of the last step, in the frame of the car, for whoever dents it: where, which way it pushes, and speed in m/s. */
+  blows: { x: number; z: number; dx: number; dz: number; speed: number }[];
 }
+/** A tire is empty from here; an edge met harder than this, in meters times m/s, starts to wear it. */
+export const FLAT = 1;
+const TOUGH = 1.35;
 /** Lowest edge that is felt, height from which it costs its full price, and beyond which the car was simply moved elsewhere; in meters. */
 const EDGE = { felt: 0.035, full: 0.22, moved: 0.6 };
 
@@ -63,7 +70,18 @@ export function bump(p: Driver, rise: number, front: boolean, tilt: number) {
   p.rollSpeed += clamp(tilt * Math.min(pace, 12) * 0.9, -1.2, 1.2);
   p.heaveSpeed += clamp(rise * Math.min(pace, 14) * 0.55, -1.4, 1.4);
   p.impact = Math.max(p.impact, Math.min(4, hard * (rise > 0 ? 1.4 : 0.8)));
+  if (rise > 0 && hard > TOUGH) {
+    const left = tilt >= -0.02;
+    const right = tilt <= 0.02;
+    wear(p, front ? 0 : 2, (hard - TOUGH) * (left ? 0.3 : 0));
+    wear(p, front ? 1 : 3, (hard - TOUGH) * (right ? 0.3 : 0));
+  }
 }
+function wear(p: Driver, wheel: number, how: number) {
+  p.worn[wheel] = Math.min(FLAT, p.worn[wheel] + how);
+}
+/** Flat tires, front then rear, on each side. */
+const flats = (p: Driver) => p.worn.map((w) => (w >= FLAT ? 1 : 0));
 
 export const newDriver = (): Driver => ({
   x: 0,
@@ -91,6 +109,8 @@ export const newDriver = (): Driver => ({
   heaveSpeed: 0,
   impact: 0,
   damage: 0,
+  worn: [0, 0, 0, 0],
+  blows: [],
 });
 
 const G = 9.81;
@@ -128,9 +148,17 @@ function emergencyBraking(p: Driver, k: Command, people: Iterable<{ x: number; z
 /** Damage done by a blow, in m/s: nothing at walking pace, a scratch at 30 km/h, half a wreck at 100. */
 const hurt = (blow: number) => 0.6 * (Math.max(0, blow - 4) / 26) ** 1.5;
 
-/** Free driving: weight that shifts, tires that let go little by little, a handbrake that throws the rear out. */
-export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, people: Iterable<{ x: number; z: number }>, car: Handling) {
+/** What is left of the grip on a wet road. */
+const WET = 0.62;
+
+/** Free driving: weight that shifts, tires that let go little by little, a handbrake that throws the rear out. `rain`: from 0, dry, to 1. */
+export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, people: Iterable<{ x: number; z: number }>, asNew: Handling, rain = 0) {
   const before: V2 = [p.x, p.z];
+  p.blows.length = 0;
+  const [fl, fr, rl, rr] = flats(p);
+  const flat = fl + fr + rl + rr;
+  const car =
+    flat || rain ? { ...asNew, grip: asNew.grip * (1 - (1 - WET) * rain) * (1 - 0.11 * flat), topSpeed: asNew.topSpeed * (flat ? 0.3 : 1) } : asNew;
   const emergency = emergencyBraking(p, k, people);
   const reversing = k.brake > 0.1 && p.v < 0.8 && !k.advance && !emergency;
   const goal = emergency ? 0 : reversing ? k.brake * 0.6 : k.advance;
@@ -140,7 +168,9 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, peop
   // Steering: full lock when parking, a few degrees on the highway, and quicker to straighten than to turn. It helps catch a slide.
   const lock = clamp(0.7 / (1 + (Math.abs(p.v) / 19) ** 1.7), 0.07, 0.7);
   const catching = Math.abs(p.v) > 6 ? clamp(Math.atan2(p.drift, Math.abs(p.v)) * 0.75, -0.42, 0.42) : 0;
-  const wanted = clamp(k.turn, -1, 1) * lock + catching;
+  // A flat tire drags the car to its side.
+  const drags = (fr - fl + (rr - rl) * 0.4) * 0.055 * clamp(p.v / 6, 0, 1);
+  const wanted = clamp(k.turn, -1, 1) * lock + catching + drags;
   const quick = Math.sign(wanted - p.steering) === Math.sign(p.steering) ? 9.5 : 15;
   p.steering += (wanted - p.steering) * Math.min(1, dt * quick);
 
@@ -255,6 +285,7 @@ function collide(p: Driver, terrain: Terrain, dt: number) {
       p.spin += d * 0.02 * spent * (p.spin < 0 ? -1 : 1);
       p.impact = Math.max(p.impact, 1.5 + spent * 0.4);
       p.damage = Math.min(1, p.damage + hurt(spent) * 0.5);
+      if (spent > 3) p.blows.push({ x: Math.sign(d) * 2.1, z: 0, dx: -Math.sign(d), dz: 0, speed: spent });
     }
     const impact = push(terrain, at, HALF_WIDTH);
     if (!impact.hit) continue;
@@ -270,6 +301,12 @@ function collide(p: Driver, terrain: Terrain, dt: number) {
     if (toward <= 0) continue;
     p.impact = Math.max(p.impact, toward);
     p.damage = Math.min(1, p.damage + hurt(toward));
+    if (toward > 3) {
+      // In the frame of the car: ahead, and to the right.
+      const [ahead, right] = [nx * cx + nz * cz, nz * cx - nx * cz];
+      p.blows.push({ x: d - ahead * (Math.abs(d) > 1 ? 0.85 : 0.2), z: -right * HALF_WIDTH, dx: ahead, dz: right, speed: toward });
+      if (toward > 9 && Math.abs(d) > 1) wear(p, (d > 0 ? 0 : 2) + (right < 0 ? 1 : 0), (toward - 9) * 0.06);
+    }
     const lever = d * (cx * nz - cz * nx);
     const kick = (toward * 1.18) / (1 + (lever * lever) / INERTIA);
     p.v += (nx * cx + nz * cz) * kick;
