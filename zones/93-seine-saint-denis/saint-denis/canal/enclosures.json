@@ -1,0 +1,227 @@
+[
+  { "plot": "AH0102", "kind": "empty", "a": [-776.44, 98.69], "b": [-773.17, 98.57], "gates": [], "seen": 2.89 },
+  { "plot": "AH0104", "kind": "residence", "a": [-743.03, 133.33], "b": [-755.29, 120.62], "gates": [], "seen": 1.14 },
+  {
+    "plot": "AH0104",
+    "kind": "residence",
+    "a": [-766.61, 98.3],
+    "b": [-751.31, 97.6],
+    "gates": [{ "at": [-765.51, 98.25], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 7.12,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  { "plot": "AJ0130", "kind": "empty", "a": [-662.12, 217.35], "b": [-673.61, 205.62], "gates": [], "seen": 4.29 },
+  {
+    "plot": "AH0134",
+    "kind": "residence",
+    "a": [-805.63, 108.97],
+    "b": [-791.75, 123.33],
+    "gates": [{ "at": [-796.75, 118.7], "w": 1.5, "foot": true, "mapped": true }],
+    "seen": 0.09,
+    "checked": true
+  },
+  {
+    "plot": "AH0134",
+    "kind": "residence",
+    "a": [-787.93, 127.29],
+    "b": [-759.47, 156.74],
+    "gates": [{ "at": [-777.55, 138.5], "w": 1.5, "foot": true, "mapped": true }, { "at": [-764.5, 151.9], "w": 1.5, "foot": true, "mapped": true }],
+    "seen": 0.11,
+    "checked": true
+  },
+  {
+    "plot": "AH0154",
+    "kind": "residence",
+    "a": [-743.43, 97.23],
+    "b": [-728.59, 96.53],
+    "gates": [],
+    "seen": 1.37,
+    "look": "mesh",
+    "h": 1.9,
+    "checked": true
+  },
+  {
+    "plot": "AH0154",
+    "kind": "residence",
+    "a": [-731.93, 144.86],
+    "b": [-740.94, 135.5],
+    "gates": [{ "at": [-739.97, 136.5], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 2.44
+  },
+  {
+    "plot": "AJ0002",
+    "kind": "house",
+    "a": [-695.03, 321.46],
+    "b": [-694.57, 329.87],
+    "gates": [{ "at": [-694.97, 322.55], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 0.54
+  },
+  {
+    "plot": "AJ0043",
+    "kind": "residence",
+    "a": [-686.03, 270.01],
+    "b": [-686.2, 267.06],
+    "gates": [{ "at": [-686.09, 268.92], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 5.37
+  },
+  { "plot": "AJ0048", "kind": "house", "a": [-684.05, 160.89], "b": [-684.6, 152.34], "gates": [], "seen": 0.31 },
+  { "plot": "AJ0048", "kind": "house", "a": [-684.69, 150.83], "b": [-684.79, 149.32], "gates": [], "seen": 4 },
+  {
+    "plot": "AJ0048",
+    "kind": "house",
+    "a": [-670.62, 142.65],
+    "b": [-666.69, 142.5],
+    "gates": [{ "at": [-669.52, 142.61], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 0.27
+  },
+  {
+    "plot": "AJ0049",
+    "kind": "house",
+    "a": [-666.69, 142.5],
+    "b": [-662.11, 142.33],
+    "gates": [{ "at": [-663.59, 142.39], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 0.45
+  },
+  {
+    "plot": "AH0063",
+    "kind": "residence",
+    "a": [-716.2, 90.8],
+    "b": [-737.56, 91.91],
+    "gates": [],
+    "seen": 1.83,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0064",
+    "kind": "house",
+    "a": [-737.56, 91.91],
+    "b": [-744.29, 92.24],
+    "gates": [{ "at": [-743.15, 92.18], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 0.94,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0065",
+    "kind": "residence",
+    "a": [-744.29, 92.24],
+    "b": [-748.42, 92.44],
+    "gates": [{ "at": [-745.39, 92.29], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 1.11,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0066",
+    "kind": "residence",
+    "a": [-748.42, 92.44],
+    "b": [-759.45, 92.99],
+    "gates": [{ "at": [-749.52, 92.5], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 1.16,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0067",
+    "kind": "residence",
+    "a": [-759.45, 92.99],
+    "b": [-767.33, 93.35],
+    "gates": [{ "at": [-760.55, 93.04], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 3.82,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0068",
+    "kind": "residence",
+    "a": [-767.33, 93.35],
+    "b": [-775.4, 93.74],
+    "gates": [{ "at": [-773.92, 93.67], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 1.23,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0082",
+    "kind": "residence",
+    "a": [-723.02, 96.26],
+    "b": [-716.02, 95.93],
+    "gates": [],
+    "seen": 2.69,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0082",
+    "kind": "residence",
+    "a": [-728.59, 96.53],
+    "b": [-723.02, 96.26],
+    "gates": [{ "at": [-727.49, 96.48], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 5.5,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0088",
+    "kind": "residence",
+    "a": [-700.85, 217.37],
+    "b": [-700.62, 223.27],
+    "gates": [{ "at": [-700.81, 218.47], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 10.99
+  },
+  { "plot": "AH0088", "kind": "residence", "a": [-700.59, 224.19], "b": [-700.42, 227.01], "gates": [], "seen": 1.94 },
+  { "plot": "AH0088", "kind": "residence", "a": [-700.4, 227.76], "b": [-699.65, 239.39], "gates": [], "seen": 2.75 },
+  { "plot": "AH0088", "kind": "residence", "a": [-699.65, 239.39], "b": [-699.02, 250.5], "gates": [], "seen": 0.54 },
+  {
+    "plot": "AH0089",
+    "kind": "residence",
+    "a": [-697.86, 269.58],
+    "b": [-697.05, 282.68],
+    "gates": [{ "at": [-697.52, 275.12], "w": 3.6, "foot": false, "mapped": true }],
+    "seen": 3.64
+  },
+  {
+    "plot": "AH0097",
+    "kind": "residence",
+    "a": [-775.4, 93.74],
+    "b": [-781.04, 94],
+    "gates": [],
+    "seen": 0.39,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  },
+  {
+    "plot": "AH0097",
+    "kind": "residence",
+    "a": [-781.04, 94],
+    "b": [-782.77, 92.21],
+    "gates": [{ "at": [-781.8, 93.21], "w": 1.2, "foot": true, "mapped": false }],
+    "seen": 3.43,
+    "look": "piers",
+    "h": 2.0,
+    "tint": "#a2957f",
+    "checked": true
+  }
+]

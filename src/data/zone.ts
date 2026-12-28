@@ -50,6 +50,8 @@ export interface Road {
   nature: string;
   direction: string;
   level: number;
+  /** Width of the carriageway between its curbs, once measured on a photo. */
+  carriageway?: number;
   /** Hand survey: offsets from the axis of cars (south, north) then bikes (south, north), at each point. */
   offsets?: number[][];
 }

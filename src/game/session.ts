@@ -851,6 +851,8 @@ export class Session {
 
     this.crossLeaves(dt);
     this.breakables.animate(dt, this.player);
+    const opening = this.scenery.gates.animate(dt, this.player, this.mode === "car" || this.mode === "bike");
+    if (opening) this.sounds.gate(Math.hypot(opening[0] - this.player.x, opening[1] - this.player.z));
 
     const { x, z } = this.player;
     if (this.encounters.sailing) this.boat!.steer(this.controls.read(), dt, this.terrain);

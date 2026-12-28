@@ -104,6 +104,14 @@ function bin() {
     bag,
   };
 }
+/** A real street lamp read on a photo: its foot, the heading of its arm, and its height when its shadow gives it. */
+export interface LampSurvey {
+  p: V2;
+  heading: number;
+  h?: number;
+}
+/** Height of the usual street lamp, and how far its lantern reaches. */
+export const LAMP = { high: 7.77, arm: 1.72 };
 /** Street lamp: bolted base, hatch, tapered shaft, one-piece curved arm and flat LED lantern. Returns the metal and the glass. */
 export function lampPost(): { mat: THREE.BufferGeometry; pane: THREE.BufferGeometry } {
   const n = 0x232c2c;

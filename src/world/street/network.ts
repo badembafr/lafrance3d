@@ -19,7 +19,7 @@ export function streets(zone: Zone): Street[] {
     .map((r) => ({
       pts: r.pts.slice(),
       name: r.name,
-      l: Math.max(3.4, Math.min(18, (r.width ?? 4) + (r.direction === "Double sens" ? 1.6 : 1))),
+      l: r.carriageway ?? Math.max(3.4, Math.min(18, (r.width ?? 4) + (r.direction === "Double sens" ? 1.6 : 1))),
       direction: r.direction,
       doubled: r.direction === "Double sens",
       road: !/Sentier|Escalier|empierr|Chemin/.test(r.nature),

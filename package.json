@@ -26,6 +26,7 @@
     "next": "tsx tools/helpers/next.ts",
     "compare": "tsx tools/helpers/compare.ts",
     "overhead": "tsx tools/helpers/overhead.ts",
+    "plots": "tsx tools/helpers/plots.ts",
     "temperature": "tsx tools/helpers/temperature.ts",
     "drive": "tsx tools/helpers/drive.ts",
     "inspect": "tsx tools/inspect.ts",

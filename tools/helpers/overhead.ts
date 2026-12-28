@@ -11,10 +11,10 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { openGame } from "../game-page.ts";
-import { RASTER_LAYERS } from "../zone/config.ts";
 import { type P, toL93 } from "../zone/geo.ts";
-import { download, throughProxy } from "../zone/sources/cache.ts";
-import { mapUrl, wfs } from "../zone/sources/ign.ts";
+import { throughProxy } from "../zone/sources/cache.ts";
+import { wfs } from "../zone/sources/ign.ts";
+import { aerial } from "./aerial.ts";
 import { inGame, openDistrict, streetAt } from "./district.ts";
 import { boundaries, followed, type Piece, UNLIKELY } from "./property-lines.ts";
 import { lookDown } from "./viewer.ts";
@@ -38,12 +38,7 @@ const center: P = [zone.origin.x + x, zone.origin.y - z];
 const half = side / 2;
 const bounds = { xmin: center[0] - half, xmax: center[0] + half, ymin: center[1] - half, ymax: center[1] + half };
 
-const aerial = (layer: string) => download(mapUrl(layer, bounds, SIZE, SIZE, "image/jpeg"), { source: "overhead", ext: "jpg", type: /jpe?g/ });
-/** Where the sharpest photo has nothing, the service answers one flat color. */
-const blank = async (picture: Buffer) => (await sharp(picture).stats()).channels.every((c) => c.stdev < 2);
-let photo = await aerial(RASTER_LAYERS.sharp);
-let grain = "5 to 10 cm";
-if (await blank(photo.bytes)) [photo, grain] = [await aerial(RASTER_LAYERS.ortho), "20 cm"];
+const photo = await aerial(bounds, SIZE, SIZE);
 const cell = Math.round(SIZE / 6);
 const real = values.shadows ? await sharp(photo.bytes).clahe({ width: cell, height: cell, maxSlope: 6 }).toBuffer() : photo.bytes;
 
@@ -99,7 +94,7 @@ await sharp({ create: { width: SIZE * pictures.length + 8 * (pictures.length - 1
   .jpeg({ quality: 88 })
   .toFile(output);
 console.log(
-  `${output}\n${alone ? "aerial photo" : "left: aerial photo"} (IGN, ${grain} a pixel), asked on ${photo.date.slice(0, 10)}${alone ? "" : "; right: the game, without trees nor people"}. ${streetAt(zone, center)}, ${side} m wide, north up.`,
+  `${output}\n${alone ? "aerial photo" : "left: aerial photo"} (IGN, ${photo.grain} a pixel), asked on ${photo.date.slice(0, 10)}${alone ? "" : "; right: the game, without trees nor people"}. ${streetAt(zone, center)}, ${side} m wide, north up.`,
 );
 for (const { wall, unlikely } of here)
   if (unlikely)

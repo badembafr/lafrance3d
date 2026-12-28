@@ -20,6 +20,7 @@ import { type Plantation, plantTrees } from "./nature/trees.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
 import { buildFences, type Panel } from "./street/fences.ts";
 import { loadFurniture } from "./street/furniture.ts";
+import { Gates } from "./street/gates.ts";
 import { segments } from "./street/low-walls.ts";
 import { inRamp } from "./street/relief.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
@@ -33,6 +34,7 @@ export interface Scenery {
   street: StreetScenery;
   /** Low fences that a fast car flattens. */
   panels: Panel[];
+  gates: Gates;
   tram: Tram;
   railway: Railway;
   wood: Plantation;
@@ -140,6 +142,8 @@ export async function buildScenery(
   walls.addWalls(railway.walls);
   walls.addWalls(tram.railings, () => RAILING);
   const fences = buildFences(city.fences, city.ground);
+  const gates = new Gates(city.structures?.doors ?? [], walls, city.ground);
+  scene.add(gates.group);
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
   city.cars = city.cars.filter(([x, z]) => offRails(x, z));
@@ -149,7 +153,21 @@ export async function buildScenery(
   // A tram needs its clearance: no trunk stands next to a track. The laser measures crowns, and puts their trunk under the middle.
   plants.trees = plants.trees.filter((t) => !tram.lines.some((l) => l.chainage([t[0], t[2]]).d < 3.7));
   const street = await step(
-    buildStreet(zone, city.panels, city.cars, walls, city.ground, tram.lines, plants.trees, lamps.drop, mobile, city.road, city.supports, city.shops),
+    buildStreet(
+      zone,
+      city.panels,
+      city.cars,
+      walls,
+      city.ground,
+      tram.lines,
+      plants.trees,
+      lamps.drop,
+      mobile,
+      city.road,
+      city.supports,
+      city.shops,
+      city.streetLamps,
+    ),
   );
   street.group.add(fences.group);
   scene.add(tram.group, street.group);
@@ -182,6 +200,7 @@ export async function buildScenery(
     surroundings,
     street,
     panels: fences.panels,
+    gates,
     tram,
     railway,
     wood,

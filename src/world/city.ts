@@ -13,6 +13,7 @@ import type { Attitude } from "./life/human.ts";
 import { WALL } from "./material-maps.ts";
 import { waterMaterial } from "./nature/water.ts";
 import type { FenceSurvey } from "./street/fences.ts";
+import type { LampSurvey } from "./street/furniture.ts";
 import { buildGround } from "./street/ground.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
@@ -53,6 +54,9 @@ interface Data {
       cobbleBond?: { west: number; south: number; scale: number };
       tram?: { destSigns: string[]; masts?: V2[] };
       fences?: FenceSurvey[];
+      /** Width of the carriageway of a street, between its two curbs, in meters. */
+      widths?: Record<string, number>;
+      streetLamps?: LampSurvey[];
     };
   pedestrianAreas?: number[];
   marks?: number[][];
@@ -90,6 +94,7 @@ export interface City {
   /** Low fences seen on a photo, and the feet of the tram masts. */
   fences: FenceSurvey[];
   masts: V2[];
+  streetLamps: LampSurvey[];
   grassed: Stroke[] /** Tram lines and destinations, surveyed by hand. */;
   destSigns: string[];
   /** Real shops surveyed by hand, under an invented name. */
@@ -122,6 +127,11 @@ export async function loadCity(
   const Z0 = v.origin.y - ymax;
   for (const i of v.pedestrianAreas ?? []) if (zone.roads[i]) zone.roads[i].nature = "Sentier";
   for (const a of v.structures?.axes ?? []) straighten(zone, a.name, a.pts);
+  // Carriageways measured on the aerial photo: the national map often gives a narrow street the room of its sidewalks.
+  for (const r of zone.roads) {
+    const real = v.structures?.widths?.[r.name ?? ""];
+    if (real) r.carriageway = real;
+  }
   const relF = v.structures?.fountains ?? [];
   if (relF.length)
     zone.osm = zone.osm.filter(
@@ -499,6 +509,7 @@ export async function loadCity(
     shops: v.structures?.shops ?? [],
     fences: v.structures?.fences ?? [],
     masts: v.structures?.tram?.masts ?? [],
+    streetLamps: v.structures?.streetLamps ?? [],
     people: v.structures?.people ?? [],
     group,
     ground: groundHeight,

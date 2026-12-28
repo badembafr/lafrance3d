@@ -10,7 +10,7 @@ import { rand } from "../../shared/random.ts";
 import { box, cylinder, drawing, type Pose, panel, parts, repeat, text } from "../helpers3d.ts";
 import { heightOf, type Kind, parkedCars, TINTS } from "../life/cars/traffic-cars.ts";
 import { GIVES_WAY } from "./breakables.ts";
-import { empties, lampPost, pose as placeFurniture, planMaterial } from "./furniture.ts";
+import { empties, LAMP, type LampSurvey, lampPost, pose as placeFurniture, planMaterial } from "./furniture.ts";
 import { closest, type Line, streets } from "./network.ts";
 import { Placing } from "./placing.ts";
 import { type BadSign, buildRoadSigns, judge } from "./road-signs.ts";
@@ -75,6 +75,7 @@ export function buildStreet(
   road: (x: number, z: number) => number,
   supports: { p: number[][]; side: number }[] = [],
   surveyed: ShopSurvey[] = [],
+  realLamps: LampSurvey[] = [],
 ): Scenery {
   /** Nearest retaining wall: foot, direction, and normal toward the upper ground. */
   const wall = (p: V2) => {
@@ -135,8 +136,17 @@ export function buildStreet(
   const post = parts(mat);
   const metal = std({ roughness: 0.4, metalness: 0.7 });
   const M = empties();
-  // Street lamps: no public data here, placed every 28 m along named streets.
+  // Street lamps: those read on the aerial photo first; elsewhere no public data, so one every 28 m along named streets.
   const lamps: Pose[] = [];
+  const light = (p: V2, heading: number, high = LAMP.high) => {
+    const e = high / LAMP.high;
+    lamps.push({ ...pose(p, heading), e });
+    placing.take(p, 0.16, GIVES_WAY.lamp);
+    lightSpots(p[0] + Math.cos(heading) * LAMP.arm * e, p[1] + Math.sin(heading) * LAMP.arm * e, 16 * e, 0xffdcb8, 1);
+  };
+  for (const { p, heading, h } of realLamps) light(p, heading, h);
+  /** Along a street whose lamps are known, none is made up between them. */
+  const known = (p: V2) => realLamps.some((l) => d2(l.p, p) < 25);
   for (const street of RC)
     if (street.name) {
       let s = 9;
@@ -148,10 +158,8 @@ export function buildStreet(
         for (; s < L; s += 28, side = street.doubled ? -side : 1) {
           const w = street.l / 2 + 1;
           const p: V2 = placing.offRoad([a[0] + Math.cos(c) * s - Math.sin(c) * w * side, a[1] + Math.sin(c) * s + Math.cos(c) * w * side]);
-          if (onRoad(p) || !isFree(p, 0.45) || onTram(p, 2.2) || !trot(p, 0.3) || lamps.some((q) => d2(p, [q.x, q.z]) < 17)) continue;
-          lamps.push(pose(p, c - (Math.PI / 2) * side));
-          placing.take(p, 0.16, GIVES_WAY.lamp);
-          lightSpots(p[0] + Math.sin(c) * 1.6 * side, p[1] - Math.cos(c) * 1.6 * side, 16, 0xffdcb8, 1);
+          if (onRoad(p) || known(p) || !isFree(p, 0.45) || onTram(p, 2.2) || !trot(p, 0.3) || lamps.some((q) => d2(p, [q.x, q.z]) < 17)) continue;
+          light(p, c - (Math.PI / 2) * side);
         }
         s -= L;
       }
@@ -798,7 +806,11 @@ export function buildStreet(
       ),
     signs: signs.mats,
     seats: M.benches,
-    lamps: lamps.map((p): [number, number, number] => [p.x + Math.cos(p.heading!) * 1.75, p.y + 7.6, p.z + Math.sin(p.heading!) * 1.75]),
+    lamps: lamps.map(({ x, y, z, heading = 0, e = 1 }): [number, number, number] => [
+      x + Math.cos(heading) * LAMP.arm * e,
+      y + (LAMP.high - 0.17) * e,
+      z + Math.sin(heading) * LAMP.arm * e,
+    ]),
     animate: (t, night) => {
       for (const row of shelterRows) row.night(night);
       lampGlass.emissiveIntensity = night > 0.1 ? 20 + night * 55 : 0;

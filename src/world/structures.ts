@@ -7,6 +7,7 @@ import { Heap } from "./buildings/buildings.ts";
 import { box, cylinder, drawing, type Pose, parts, repeat } from "./helpers3d.ts";
 import { materialMaps, WALL } from "./material-maps.ts";
 import { hedgeMaterial } from "./nature/hedges.ts";
+import type { Door } from "./street/gates.ts";
 import { erect, type Signal } from "./street/signs.ts";
 import type { ShopSurvey } from "./street/trades.ts";
 
@@ -46,7 +47,21 @@ export interface Structures {
   surfaces?: { s: string; poly: V2[] }[];
   walls?: (Line2 & { h: number; ep: number; mat: string; tint: string; wireFence?: number; coping?: string })[];
   /** Low walls with ironwork: solid parts and gates in meters from the first point. */
-  gates?: { de: V2; a: V2; h: number; iron: number; solids: [number, number, string, string][]; doors: [number, number, string][] }[];
+  gates?: {
+    de: V2;
+    a: V2;
+    h: number;
+    iron: number;
+    solids: [number, number, string, string][];
+    doors: [number, number, string][];
+    /** Color of the ironwork, and brick piers at regular intervals. */
+    bars?: string;
+    piers?: { stride: number; h: number; tint: string };
+  }[];
+  /** Gates that open when the player comes near. */
+  doors?: Door[];
+  /** Places where nothing closes a plot, seen on a photo: `npm run plots` leaves them alone. */
+  open?: [number, number, number, number][];
   hedges?: (Line2 & { l: number; h: number; bottom: number; type: string; slatFence?: number })[];
   grilles?: (Line2 & {
     h: number;
@@ -393,6 +408,8 @@ export interface Built {
   discs: [number, number, number][];
   deck: ((x: number, z: number) => number) | null;
   bridge: [V2, V2][];
+  /** Gates that open by themselves. */
+  doors: Door[];
   /** Outline walked across, landings included: walls are open there. */
   passage: V2[];
   lamps: { x: number; z: number; r: number; h: number }[];
@@ -536,11 +553,11 @@ export function buildStructures(structures: Structures, supports: Support[], raw
     if (m.h > CLIMB || m.wireFence) follow(m.pts);
     else for (let i = 1; i < m.pts.length; i++) steps.push({ a: m.pts[i - 1], b: m.pts[i], half: m.ep / 2, h: m.h });
   }
+  const doors: Door[] = [...(structures.doors ?? [])];
   for (const g of structures.gates ?? []) {
     const L = Math.hypot(g.a[0] - g.de[0], g.a[1] - g.de[1]);
     const P = (t: number): V2 => [g.de[0] + ((g.a[0] - g.de[0]) * t) / L, g.de[1] + ((g.a[1] - g.de[1]) * t) / L];
     const bottom = Math.max(...[0, 0.5, 1].map((k) => rawGround(...P(L * k))));
-    const heading = -Math.atan2(g.a[1] - g.de[1], g.a[0] - g.de[0]);
     for (const [t0, t1, mat, tint] of g.solids) {
       const q = [t0, (t0 + t1) / 2, t1].map(P);
       ribbon(
@@ -562,33 +579,37 @@ export function buildStructures(structures: Structures, supports: Support[], raw
         q.map(() => bottom),
       );
     }
-    for (const [t0, t1, tint] of g.doors) {
-      const m = P((t0 + t1) / 2);
-      const l = t1 - t0;
-      const k = hexa(tint);
-      const b = (w: number, h: number, e: number, dx: number, y: number) => {
-        const geometry = new THREE.BoxGeometry(w, h, e).rotateY(heading);
-        geometry.translate(m[0] + Math.cos(heading) * dx, bottom + y, m[1] - Math.sin(heading) * dx);
-        return geometry;
-      };
-      metal.push(
-        [b(l, g.h - 0.04, 0.045, 0, (g.h + 0.04) / 2), k],
-        [b(0.05, g.h + g.iron * 0.75, 0.07, -l / 2 + 0.025, (g.h + g.iron * 0.75) / 2), k],
-        [b(0.05, g.h + g.iron * 0.75, 0.07, l / 2 - 0.025, (g.h + g.iron * 0.75) / 2), k],
-        [b(0.16, 0.025, 0.1, l * 0.32, g.h - 0.3), 0x20211f],
+    for (const [t0, t1, tint] of g.doors) doors.push({ a: P(t0), b: P(t1), h: g.h, iron: g.iron, tint: hexa(tint), move: "swing", y: bottom });
+    // Ironwork on the walls only: each gate carries its own.
+    for (const [t0, t1] of g.solids) {
+      enclosure(
+        grilles,
+        [t0, (t0 + t1) / 2, t1].map((t) => [...P(t), bottom + g.h]),
+        g.iron,
+        g.piers ? 1 : 7,
+        hexa(g.bars ?? "#20241f"),
       );
+      follow([P(t0), P(t1)]);
+      const { piers } = g;
+      if (!piers) continue;
+      const n = Math.max(1, Math.round((t1 - t0) / piers.stride));
+      const heading = Math.atan2(g.a[1] - g.de[1], g.a[0] - g.de[0]);
+      const [ux, uz] = [Math.cos(heading) * 0.2, Math.sin(heading) * 0.2];
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = P(t0 + ((t1 - t0) * k) / n);
+        const foot = (top: number) => [-1, 1].map((e) => [x + ux * e, z + uz * e, bottom - 0.3, bottom + top]);
+        ribbon(walls, foot(piers.h), -0.2, 0.2, oct(hexa(piers.tint), WALL.brick), true, [bottom, bottom]);
+        ribbon(
+          walls,
+          [-1, 1].map((e) => [x + ux * e * 1.25, z + uz * e * 1.25, bottom + piers.h, bottom + piers.h + 0.09]),
+          -0.25,
+          0.25,
+          oct(0xb7ada0, WALL.concrete),
+          true,
+          [bottom, bottom],
+        );
+      }
     }
-    enclosure(
-      grilles,
-      [0, 0.5, 1].map((k) => {
-        const p = P(L * k);
-        return [p[0], p[1], bottom + g.h];
-      }),
-      g.iron,
-      7,
-      0x20241f,
-    );
-    follow([g.de, g.a]);
   }
   // "Reed" railing of the lock keepers: round stems with a bulging head, of uneven heights, held by a rail and flat posts; a gate where the stems lie down in a sheaf
   {
@@ -884,7 +905,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   if (mat.length) pose(parts(mat), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })), "structures-mats");
   if (glass.length)
     pose(parts(glass), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.1 })), "structures-glass");
-  return { group, walls, grilles, dirt, obstacles, steps, discs, deck, bridge, passage, lamps };
+  return { group, walls, grilles, dirt, obstacles, steps, discs, deck, bridge, passage, lamps, doors };
 
   function face3(T: Heap, P: number[][], N: number[], u0: number, u1: number, H: number, f: number) {
     const uv = [

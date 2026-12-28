@@ -7,6 +7,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { FOLDERS } from "./config.ts";
+import { enclose } from "./enclosures.ts";
 import { evidence } from "./evidence.ts";
 import { withRecipes } from "./recipes.ts";
 import { regionOf } from "./regions.ts";
@@ -24,6 +25,8 @@ const [city, zone, facades, structures] = [
   await read(FOLDERS.surveys, id, "facades.json"),
   await read(FOLDERS.surveys, id, "structures.json"),
 ];
+/** What `npm run plots` found: a missing file only means that nobody asked yet. */
+const enclosures = enclose((await read(FOLDERS.surveys, id, "enclosures.json")) ?? []);
 const surveys: Record<string, Survey> = withRecipes(facades ?? {});
 const { buildings, osm } = zone as {
   buildings: Parameters<typeof styleOf>[0][];
@@ -64,8 +67,9 @@ buildings.forEach((b, i) => {
 });
 const before = city.balconies.length;
 city.balconies = balcony;
-if (structures) {
-  const { _note, earthworks: _e, retainingWalls: _r, ...rest } = structures;
+if (structures || enclosures.doors.length || enclosures.walls.length) {
+  const { _note, earthworks: _e, retainingWalls: _r, ...rest } = structures ?? {};
+  for (const k of ["walls", "grilles", "gates", "doors"] as const) if (enclosures[k].length) rest[k] = [...(rest[k] ?? []), ...enclosures[k]];
   city.structures = rest;
 }
 await writeFile(file, JSON.stringify(city));

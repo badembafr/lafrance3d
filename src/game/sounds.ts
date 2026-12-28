@@ -204,6 +204,28 @@ export class Sounds {
     }
   }
 
+  /** A gate starts to move, `d` meters away: the click of its lock, then the hum of its motor. */
+  gate(d: number) {
+    if (!this.active || !this.c || d > 25) return;
+    const { c: audio } = this;
+    const now = audio.currentTime;
+    const loud = 0.09 / (1 + d / 7);
+    const volume = new GainNode(audio, { gain: 0.0001 });
+    const filter = new BiquadFilterNode(audio, { type: "lowpass", frequency: 620 });
+    filter.connect(volume).connect(this.output);
+    volume.gain.setValueAtTime(loud * 1.6, now);
+    volume.gain.exponentialRampToValueAtTime(loud * 0.5, now + 0.09);
+    volume.gain.setValueAtTime(loud * 0.5, now + 0.95);
+    volume.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
+    for (const frequency of [96, 143]) {
+      const motor = new OscillatorNode(audio, { type: "sawtooth", frequency });
+      motor.frequency.linearRampToValueAtTime(frequency * 1.12, now + 0.3);
+      motor.connect(filter);
+      motor.start(now);
+      motor.stop(now + 1.35);
+    }
+  }
+
   /** Something falls in the street: a post rings, a bin tumbles. `strength` from 0 to 1, `d` meters away. */
   smash(strength: number, metal: boolean, d: number, side: number) {
     if (!this.active || !this.c || !this.white) return;
