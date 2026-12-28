@@ -18,7 +18,10 @@ export interface ShopSurvey {
   band?: { tint: string; from: V2; to: V2; y: [number, number] };
 }
 
-/** For each kind of shop of OpenStreetMap: its colors, and names that belong to nobody. */
+/**
+ * For each kind of shop of OpenStreetMap: its colors, and names that belong to nobody.
+ * Read each name alone on a sign, as a stranger would: none may be taken for a word about people, their skin, origin, religion or body.
+ */
 const TRADES: Record<string, { board: number; glow: number; names: string[] }> = {
   bakery: {
     board: 0x7a3b1c,
@@ -62,7 +65,7 @@ const TRADES: Record<string, { board: number; glow: number; names: string[] }> =
   cafe: {
     board: 0x3a2a20,
     glow: 0xffc27a,
-    names: ["CAFÉ DES HABITUÉS", "LE PETIT NOIR", "CAFÉ DE L'ANGLE", "LA TASSE", "CAFÉ DU TROTTOIR", "LE ZINC D'EN BAS"],
+    names: ["CAFÉ DES HABITUÉS", "LE PERCOLATEUR", "CAFÉ DE L'ANGLE", "LA TASSE", "CAFÉ DU TROTTOIR", "LE ZINC D'EN BAS"],
   },
   bar: { board: 0x1d2b46, glow: 0x6aa8ff, names: ["LE COMPTOIR", "BAR DE LA PLACE", "LE TABOURET", "LA PENDULE ARRÊTÉE"] },
   bank: { board: 0x18406e, glow: 0x7fb8ff, names: ["BANQUE DU QUARTIER"] },
@@ -70,7 +73,7 @@ const TRADES: Record<string, { board: number; glow: number; names: string[] }> =
   laundry: { board: 0x1b6d8a, glow: 0x6fe3ff, names: ["LA BULLE", "LAVERIE DU COIN", "TOUT PROPRE"] },
   clothes: { board: 0x2c2c30, glow: 0xffffff, names: ["LE CINTRE", "FIL ET TISSU", "LA DOUBLURE"] },
   mobile_phone: { board: 0x4b2a78, glow: 0xc08aff, names: ["ALLÔ RÉPARE", "ÉCRAN NET"] },
-  beauty: { board: 0x7b3359, glow: 0xff8ad2, names: ["LE BOUDOIR", "PEAU DOUCE"] },
+  beauty: { board: 0x7b3359, glow: 0xff8ad2, names: ["LE BOUDOIR", "LA PAUSE SOIN"] },
   optician: { board: 0x23505f, glow: 0x9fe8ff, names: ["VUE CLAIRE", "L'ŒIL DU QUARTIER"] },
   tobacco: { board: 0x8c1d1d, glow: 0xff5040, names: ["TABAC PRESSE"] },
   florist: { board: 0x2f6a3a, glow: 0x9dff9a, names: ["LE BOUQUET", "TIGE ET PÉTALE"] },

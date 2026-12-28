@@ -44,6 +44,7 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Shops 1.8 m under the sidewalk, and no alarm | surveyed fronts were counted from the lowest corner, and declared no door | their ground floor goes up with the street, and their doors are measured too. `buildings/climb.ts` |
 | Four fronts of the wrong color, although a free photo of them was already in the folder | the photo had only been used for one sign | take every photo of a place out again before touching it |
 | Hedges in front of shops | the laser took a terrace for a bush | nothing grows at the door of a shop. `atItsDoor` |
+| A café whose name, a familiar word for a black coffee, read like a remark about people | the name was chosen without being read alone on a wall | read every invented name as a stranger would. `street/trades.ts` |
 | Three cafés of the same name | short lists of names, dealt by position | a district never uses a name twice while others remain. `street/trades.ts` |
 | Two people alike side by side | faces were dealt in turn | never the same person within 9 m. `crowd.ts` |
 | Every shop sold books | one window for all | bread at the baker's, packets, clothes. `buildings/walls.ts` |
