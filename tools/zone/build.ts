@@ -5,6 +5,7 @@ import { gzipSync } from "node:zlib";
 import sharp from "sharp";
 import { HOURS } from "../../src/rendering/times-of-day.ts";
 import { FOLDERS } from "./config.ts";
+import { withoutMistakes } from "./enclosures.ts";
 import { evidence, proofShares } from "./evidence.ts";
 import { distSegment, inPolygon, type P } from "./geo.ts";
 import { bareGround } from "./ground-photo.ts";
@@ -495,6 +496,7 @@ dit(
       const p: P = [(m[0] + m[2]) / 2 + ORIGIN.x, ORIGIN.y - (m[1] + m[3]) / 2];
       return !shelters.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 8) && (L > 9 || (n === 1 && L > 4) || (n === 2 && L > 2));
     });
+    output.lowWalls = withoutMistakes(output.lowWalls as number[][], (structures as any)?.notWalls);
   }
   dit(
     `${(output.cars as any[]).length} parked cars and ${(output.lowWalls as any[]).length} walls or fences read from the LiDAR (${r.moving.length} cars were moving that day, not kept)`,

@@ -94,3 +94,9 @@ export function enclose(list: Enclosure[]): Added {
   }
   return out;
 }
+
+/** Laser walls, without those that somebody recognized as something else on a photo: `notWalls` in `structures.json`. */
+export const withoutMistakes = (walls: number[][], mistakes: number[][] = []) => {
+  const same = (w: number[], m: number[]) => Math.hypot(w[0] - m[0], w[1] - m[1]) < 0.6 && Math.hypot(w[2] - m[2], w[3] - m[3]) < 0.6;
+  return walls.filter((w) => !mistakes.some((m) => same(w, m) || same(w, [m[2], m[3], m[0], m[1]])));
+};

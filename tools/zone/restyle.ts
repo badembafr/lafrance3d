@@ -9,7 +9,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { layGround } from "../../src/world/street/relief.ts";
 import { FOLDERS } from "./config.ts";
-import { enclose } from "./enclosures.ts";
+import { enclose, withoutMistakes } from "./enclosures.ts";
 import { evidence } from "./evidence.ts";
 import type { P } from "./geo.ts";
 import { withRecipes } from "./recipes.ts";
@@ -80,6 +80,7 @@ if (structures || enclosures.doors.length || enclosures.walls.length) {
   for (const k of ["walls", "grilles", "gates", "doors"] as const) if (enclosures[k].length) rest[k] = [...(rest[k] ?? []), ...enclosures[k]];
   city.structures = rest;
 }
+city.lowWalls = withoutMistakes(city.lowWalls, structures?.notWalls);
 await writeFile(file, JSON.stringify(city));
 // Flower beds and clipped hedges are planted again; what a photo no longer shows goes away.
 const green = (await read(FOLDERS.output, id, "trees.json")) as { trees: number[][]; bushes: number[][] } | null;

@@ -8,7 +8,7 @@ const GEARED: Handling = { ...CAR, power: 225, gears: [14, 21, 29, 38, 48, 59, 7
 /** A flat, empty and endless parking lot. */
 const LOT = {
   ground: () => 0,
-  walls: { isFree: () => true, pushOut: () => ({ x: 0, z: 0, hit: false }) },
+  walls: { cellar: () => null, isFree: () => true, pushOut: () => ({ x: 0, z: 0, hit: false }) },
   movers: () => [],
   limits: { x0: -1e6, z0: -1e6, x1: 1e6, z1: 1e6 },
 } as unknown as Terrain;
@@ -110,7 +110,10 @@ test("driving: nobody who cannot move is hit, forward or backward", () => {
 test("driving: damage grows with speed, and a damaged car is slower", () => {
   const wall = (v: number) => {
     const car = Object.assign(newDriver(), { v });
-    const terrain = { ...LOT, walls: { isFree: () => true, pushOut: (p: { x: number }) => ({ x: Math.min(0, 5 - p.x), z: 0, hit: p.x > 5 }) } };
+    const terrain = {
+      ...LOT,
+      walls: { cellar: () => null, isFree: () => true, pushOut: (p: { x: number }) => ({ x: Math.min(0, 5 - p.x), z: 0, hit: p.x > 5 }) },
+    };
     for (let t = 0; t < 2; t += 1 / 60) driver(car, IDLE, 1 / 60, terrain as unknown as Terrain, [], CAR);
     return car.damage;
   };

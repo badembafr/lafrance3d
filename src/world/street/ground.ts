@@ -257,15 +257,13 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
       [s.poly],
       s.s === "plates"
         ? "rgb(0,200,0)"
-        : s.s === "grass"
-          ? "#000"
-          : s.s === "friche"
-            ? "rgb(0,255,255)"
-            : s.s === "soil"
-              ? "rgb(255,0,255)"
-              : s.s === "tarmac"
-                ? "rgb(92,92,92)"
-                : "rgb(255,0,0)",
+        : s.s === "grass" || s.s === "friche"
+          ? "rgb(0,255,255)"
+          : s.s === "soil"
+            ? "rgb(255,0,255)"
+            : s.s === "tarmac"
+              ? "rgb(92,92,92)"
+              : "rgb(255,0,0)",
     );
   }
   A.x.lineCap = "butt";

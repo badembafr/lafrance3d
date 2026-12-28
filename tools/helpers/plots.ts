@@ -1,8 +1,10 @@
 /**
- * npm run plots -- --zone <id> [--at x,z] [--side 60] [--write]
+ * npm run plots -- --zone <id> [--at x,z] [--side 60] [--write] [--doubts]
  * Finds what the game forgets: walls, fences and gates between a private plot and the street. The land registry says where somebody's land begins, the laser and the
  * surveys what already closes it, the map where one gets in, and the sharpest aerial photo whether something stands on the line.
  * `--at` draws a picture of one place. Green: closed already. Orange: nothing in the game, but the photo shows a line. Red: only likely. White: gates, hollow when guessed.
+ * `--doubts` shows, on one picture, the laser walls that follow no property line and leave nothing on the photo: rows of cars, hedges, buses, and also real walls in the
+ * shade. Judge the ground, not the roofs, which lean over it. Those that are not there go into `notWalls` of `structures.json`, as `[x, z, x, z]`.
  * `--write` keeps the list in `zones/<id>/enclosures.json`, which `npm run restyle` adds to the game. Read that file and look at the pictures first: this helper proposes, you decide.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,9 +17,17 @@ import { wfs } from "../zone/sources/ign.ts";
 import { aerial, brightness } from "./aerial.ts";
 import { inGame, openDistrict } from "./district.ts";
 import { type Closed, frontages, lineSeen, SEEN, type Way } from "./enclosures.ts";
+import { boundaries, followed, UNLIKELY } from "./property-lines.ts";
+import { sheet } from "./sheet.ts";
 
 const { values } = parseArgs({
-  options: { zone: { type: "string" }, at: { type: "string" }, side: { type: "string", default: "60" }, write: { type: "boolean", default: false } },
+  options: {
+    zone: { type: "string" },
+    at: { type: "string" },
+    side: { type: "string", default: "60" },
+    write: { type: "boolean", default: false },
+    doubts: { type: "boolean", default: false },
+  },
 });
 throughProxy();
 const { id, zone } = openDistrict(values.zone);
@@ -138,6 +148,27 @@ if (values.at) {
     .jpeg({ quality: 88 })
     .toFile(output);
   console.log(output);
+}
+if (values.doubts) {
+  const lines = boundaries(parcels, (p) => {
+    const [X, Y] = toL93(p[0], p[1]);
+    return [X - zone.origin.x, zone.origin.y - Y];
+  });
+  const doubtful = (city.lowWalls as number[][])
+    .map((w) => ({ w, seen: lineSeen([w[0], w[1]], [w[2], w[3]], photo.light) }))
+    .filter(({ w, seen }) => seen < SEEN / 2 && followed(w.slice(0, 4), lines) < UNLIKELY)
+    .sort((p, q) => p.seen - q.seen)
+    .slice(0, 24);
+  for (const [i, { w }] of doubtful.entries()) console.log(`  ${i + 1}. ${w.slice(0, 4).join(",")}, ${w[4]} m high`);
+  const doubts = doubtful.map(({ w: [a, b, c, d, h] }) => ({
+    at: [(a + c) / 2, (b + d) / 2] as P,
+    name: `${h} m high`,
+    line: [
+      [a, b],
+      [c, d],
+    ] as [P, P],
+  }));
+  if (doubts.length) console.log(await sheet(doubts, zone.origin, `cache/plots/${id.split("/").slice(1).join("-")}-doubts.jpg`));
 }
 if (values.write) {
   const file = `zones/${id}/enclosures.json`;
