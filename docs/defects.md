@@ -37,6 +37,13 @@ The list that `ai/resume.md` starts with.
    Players do not know the keys: horn, headlights, flash, change of car, getting out. The hints come one at a time, fade, and the bottom of the screen may hide them. Show the useful ones long enough the first times, in each mode, and one key or button that opens the whole list, on a phone too.
    The button that repairs the car is sometimes missing at a garage. Known reasons: the car has no damage left, since it mends by itself after a minute, or it still rolls. Say so on the screen, such as "Rien à réparer", and check at every garage of the map that the button comes.
    At night, a straight vertical line cuts the picture in two on boulevard Marcel Sembat, near the limit between the canal and the next district: the light and the grass change at once on the road, the tram lawn and even the player's car. The place where two districts meet must never be seen. To check first: the limit of the shadows or of the lamps, since the car is cut too, then the grass and the ground of each side.
+   Place du Colonel Fabien, boulevard de la Villette (28 December, 22:23, reported before and still there), on one crossing:
+   - a white line joins two traffic islands straight through the stripes: a line painted on the road must stop before a crossing;
+   - the stripes on each side of that line do not have the same direction or length, as if two crossings were laid one over the other;
+   - the islands end in a sharp square block on the crossing: compare with the sharp aerial photo, their ends are usually round or lowered;
+   - white shapes without any meaning lie on the road next to it, at the top and at the bottom right of the picture;
+   - thin black outlines are drawn on the asphalt.
+   Look at the whole square from above with `npm run overhead`, beside the aerial photo, then at every crossing of the district: the same rule makes them all.
 12. Fronts without any free photo: look on the net for free photos of the same kind of shop and building of that time, take the usual parts from them, and write assumed.
 
 Fixed that day and still to be judged by a player: the low quality, which stayed on a tiny blurred image; the brake that stopped the car for people behind a wall; the slower car on grass; the skid, the turbo valve and the voices.
