@@ -55,16 +55,16 @@
   align-items: center;
   gap: 8px;
 }
-dl {
+.plan dl {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 2px 12px;
   margin: 6px 0;
 }
-dt {
+.plan dt {
   color: var(--soft);
 }
-dd {
+.plan dd {
   margin: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
