@@ -11,9 +11,9 @@ x, z, y, c = [d[k] for k in ("x", "z", "y", "c")]
 ground = np.load(TMP + "solplein.npy")
 P = 0.2
 N = 5000
-i = ((x - X0) / P).astype(int).clip(0, N - 1)
-j = ((z - Z0) / P).astype(int).clip(0, N - 1)
-g = ground[((z - Z0) / 0.5).astype(int).clip(0, 1999), ((x - X0) / 0.5).astype(int).clip(0, 1999)]
+i = (x / P).astype(int).clip(0, N - 1)
+j = (z / P).astype(int).clip(0, N - 1)
+g = ground[(z / 0.5).astype(int).clip(0, 1999), (x / 0.5).astype(int).clip(0, 1999)]
 h = y - g
 m = (c == 1) & (h > 0.35) & (h < 2.9)
 k = j[m] * N + i[m]
@@ -85,18 +85,16 @@ for q in range(1, nb):
         rej += 1
 res = []
 for cx, cy, an, l, w, H in out:
-    X, Z = cx * P + X0, cy * P + Z0
-    if FRAME[0] - 1 < X < FRAME[2] + 1 and FRAME[1] - 1 < Z < FRAME[3] + 1:
-        continue
+    X, Z = cx * P, cy * P
     res.append(
         [
             round(float(X), 1),
-            round(float(ground[min(1999, int((Z - Z0) / 0.5)), min(1999, int((X - X0) / 0.5))]), 1),
+            round(float(ground[min(1999, int(Z / 0.5)), min(1999, int(X / 0.5))]), 1),
             round(float(Z), 1),
             round(float(an % math.pi), 2),
             round(float(min(l, 6.6)), 1),
             round(float(H), 1),
         ]
     )
-print(len(out), "outside the district", len(res), "rejected", rej)
+print(len(res), "parked, rejected", rej)
 json.dump(res, open(TMP + "cars.json", "w"))

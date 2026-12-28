@@ -4,7 +4,7 @@ import { applyLighting } from "../../rendering/atmosphere.ts";
 import type { Frame, V2 } from "../../shared/coordinates.ts";
 import { d2 } from "../../shared/geometry.ts";
 import { box, cylinder, drawing, type Pose, parts, repeat } from "../helpers3d.ts";
-import { Line } from "../street/network.ts";
+import { Line, type Within } from "../street/network.ts";
 
 type Height = (x: number, z: number) => number;
 /** Tracks closer than this belong to the same railway land, in meters. */
@@ -146,10 +146,9 @@ export interface Railway {
 }
 
 /** Tracks on their ballast, catenary, fences, and trains that go by. Tracks: OpenStreetMap; livery and timetable: made up. */
-export function buildRailway(zone: Zone, land: RailwayLand, ground: Height, limits: Frame): Railway {
+export function buildRailway(zone: Zone, land: RailwayLand, ground: Height, within: Within): Railway {
   const group = new THREE.Group();
   if (!land.exists) return { group, walls: [], advance: () => {} };
-  const within = ([x, z]: V2) => x > limits.x0 + 3 && x < limits.x1 - 3 && z > limits.z0 + 3 && z < limits.z1 - 3;
   const lines = joined(zone.osm.filter(isTrack).map((o) => o.pts))
     .map((pts) => {
       const { p } = new Line(pts);

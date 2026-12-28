@@ -23,4 +23,14 @@ Some places are never rebuilt: `docs/sensitive-places.md`. The download refuses 
 
 In the game, `#<id>-plan` shows which facades are covered by free photos, and where to stand for the others. Photos stay with their authors: `sources.csv` links to them, the files are never committed.
 
-Optional surroundings: `pip install -r tools/requirements.txt`, then `python3 -I tools/surroundings/build.py <tile>.copc.laz <id>`.
+## What one sees around
+
+`pip install -r tools/requirements.txt`, `npm run surroundings -- --zone <id>`, then `npm run district:build -- --zone <id>` again, because what stands around also shades the edges. It makes the squares of one kilometer that are missing, from the LiDAR and the aerial photo, in about a minute each. Neighbors share them: most of the time they are here already, and one build is enough.
+
+## A district that touches another one
+
+The player goes from one to the other without stopping: this is how the map grows into a long road.
+
+`npm run district -- --place "<public place, town>" --name "<public name>" --joined <id> --frame=<west>,<north>,<east>,<south>`: a rectangle in the coordinates of the game, that shares a side with `<id>`. Multiples of 5 m, sides from 100 to 500 m. Cut it along the real streets, so that a street crosses the common side straight, away from a crossroads. Then build, and drive through the join both ways: ground, light, rails, cars, people, map.
+
+Without OpenStreetMap, `--draft` prepares the work: no shop, and sensitive places are not checked. A draft is never published.

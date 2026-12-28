@@ -13,6 +13,7 @@ import { type BikeStation, bikeStations } from "./sources/bikes.ts";
 import { download, settings, throughProxy } from "./sources/cache.ts";
 import { commons } from "./sources/commons.ts";
 import { altitudes, type Grid, geocode, lidarTiles, ortho, read, wfs } from "./sources/ign.ts";
+import { nationalPlaces } from "./sources/national-places.ts";
 import { osm } from "./sources/openstreetmap.ts";
 import { type Photo, panoramax } from "./sources/panoramax.ts";
 import { findZone, touching, writeIndex } from "./zone-index.ts";
@@ -190,6 +191,20 @@ async function beside(asked: string, frame: string): Promise<{ bounds: Bounds; o
   return { bounds: e, origin, chain: chain ?? id };
 }
 
+type Mapped = Awaited<ReturnType<typeof osm>>[number];
+/** For a draft: what crosses its sides, tram tracks above all, is whole in the files of the districts it touches. */
+async function fromNeighbors(e: Bounds, chain?: string): Promise<Mapped[]> {
+  if (!chain) return [];
+  const list: { id: string }[] = JSON.parse(await readFile(path.join(FOLDERS.output, "index.json"), "utf8"));
+  const found = new Map<string, Mapped>();
+  for (const { id } of list) {
+    const z = JSON.parse(await readFile(path.join(FOLDERS.output, id, "zone.json"), "utf8"));
+    if ((z.id === chain || z.chain === chain) && !z.draft)
+      for (const o of z.osm as Mapped[]) if (o.pts.some((p) => inBounds(p, e))) found.set(o.id, o);
+  }
+  return [...found.values()];
+}
+
 /** The district that already covers this square, if there is one. Two districts never rebuild the same ground. */
 async function alreadyHere(e: Bounds) {
   const index = path.join(FOLDERS.output, "index.json");
@@ -231,11 +246,13 @@ async function main() {
       await step(`LiDAR HD, point cloud ${d.slab}`, pointCloud, false);
     }
   }
-  // Required: without it, nothing tells whether the square touches a sensitive place.
-  const surveyed = await step("OpenStreetMap", () => osm(e), options.draft ? [] : undefined);
-  const refused = refusedIn(surveyed);
+  // Both are required: without them, nothing tells whether the square touches a sensitive place.
+  const mapped = await step<Mapped[] | null>("OpenStreetMap", () => osm(e), options.draft ? null : undefined);
+  const national = await step("BD TOPO, sensitive places", () => nationalPlaces(e));
+  const surveyed = mapped ?? (await fromNeighbors(e, next?.chain));
+  const refused = refusedIn([...surveyed, ...national]);
   if (refused.length) throw new Error(`sensitive place in this square (${refused.join(", ")}): choose another one, see docs/sensitive-places.md`);
-  const discreet = discreetIn(surveyed);
+  const discreet = discreetIn([...surveyed, ...national]);
   if (discreet.length) console.log(`  shown without a name: ${discreet.join(", ")}`);
   // Large sites are relations: they only serve the check above, the city is drawn from points and lines.
   const objects = surveyed.filter((o) => !o.id.startsWith("relation/")).map(erased);
@@ -279,6 +296,7 @@ async function main() {
     bounds: e,
     origin: next?.origin ?? originOf(e),
     ...(next && { chain: next.chain }),
+    ...(!mapped && { draft: true }),
     created: new Date().toISOString().slice(0, 10),
     image,
     lidar,

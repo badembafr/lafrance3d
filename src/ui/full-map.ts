@@ -2,7 +2,7 @@ import type { Frame, V2 } from "../shared/coordinates.ts";
 import { el } from "../shared/dom.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { choice } from "./choice.ts";
-import { arrow, frameOfMap, type Mapped, mapBackdrop } from "./map-backdrop.ts";
+import { arrow, type Mapped, mapBackdrop } from "./map-backdrop.ts";
 
 /** Farther from a street than this, in meters, the player goes exactly where they click. */
 const REACH = 30;
@@ -32,7 +32,7 @@ export class FullMap {
     private readonly goTo: (p: V2, guided: boolean) => void,
     stopGuide: () => void,
   ) {
-    this.frame = frameOfMap(mapped);
+    this.frame = mapped.zone.frame;
     const closeButton = el("button", { type: "button" }, "Fermer");
     closeButton.addEventListener("click", () => this.close());
     this.stopButton.addEventListener("click", () => {
@@ -65,7 +65,7 @@ export class FullMap {
   /** The map has changed. */
   learn(mapped: Mapped) {
     this.mapped = mapped;
-    this.frame = frameOfMap(mapped);
+    this.frame = mapped.zone.frame;
     if (this.isOpen) this.fit();
   }
 

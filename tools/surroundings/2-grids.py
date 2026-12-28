@@ -5,8 +5,8 @@ from common import *
 
 d = np.load(TMP + "pts.npz")
 x, z, y, c, I, r = [d[k] for k in ("x", "z", "y", "c", "I", "r")]
-i = np.clip(((x - X0) / P).astype(int), 0, N - 1)
-j = np.clip(((z - Z0) / P).astype(int), 0, N - 1)
+i = np.clip((x / P).astype(int), 0, N - 1)
+j = np.clip((z / P).astype(int), 0, N - 1)
 k = j * N + i
 
 

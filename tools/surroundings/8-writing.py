@@ -13,26 +13,42 @@ ground = np.load(TMP + "solplein.npy")
 dsm = np.load(TMP + "dsm.npy")
 vid = np.load(TMP + "empties.npy")
 Cs = np.load(TMP + "csol2.npy")
-Zd = ZONE
 vols = json.load(open(TMP + "vol.json"))
-zone = FRAME
-inZ = lambda x, z, k=0: zone[0] - k < x < zone[2] + k and zone[1] - k < z < zone[3] + k
-# --- Water: canal basins outside the zone (no laser return), at the level surveyed inside it on each side of the lock
+# --- Water: canal basins (no laser return), at the level surveyed on each side of the lock
 water = []
 mw = np.zeros((N, N), np.uint8)
-for i, c in SURVEYS.get("basins", []):
-    w = (vid == i).astype(np.uint8)
-    w = cv2.morphologyEx(cv2.dilate(w, np.ones((5, 5), np.uint8)), cv2.MORPH_CLOSE, np.ones((41, 41), np.uint8))
-    a = [int((zone[0] - X0) / P) + 3, int((zone[1] - Z0) / P) + 3, int((zone[2] - X0) / P) - 3, int((zone[3] - Z0) / P) - 3]
-    w[a[1] : a[3], a[0] : a[2]] = 0
-    w[:, :1] = 0
-    mw |= w
-    cs, _ = cv2.findContours(w, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    for c1 in cs:
+
+
+def basin(w, level):
+    for c1 in cv2.findContours(w, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
         if cv2.contourArea(c1) * 0.25 < 150:
             continue
         ap = cv2.approxPolyDP(c1, 2.2, True)[:, 0, :]
-        water.append([c, [[round(float(x * P + X0 + 0.25), 1), round(float(z * P + Z0 + 0.25), 1)] for x, z in ap]])
+        water.append([level, [[round(float(x * P + 0.25), 1), round(float(z * P + 0.25), 1)] for x, z in ap]])
+
+
+for bx, bz, c in SHEET["basins"]:
+    around = vid[max(0, int(bz / P) - 8) : int(bz / P) + 9, max(0, int(bx / P) - 8) : int(bx / P) + 9]
+    if not around.any():
+        print("no water at", bx, bz)
+        continue
+    w = (vid == np.bincount(around[around > 0]).argmax()).astype(np.uint8)
+    w = cv2.morphologyEx(cv2.dilate(w, np.ones((5, 5), np.uint8)), cv2.MORPH_CLOSE, np.ones((41, 41), np.uint8))
+    w[:, :1] = 0
+    mw |= w
+    basin(w, c)
+# The other rivers and basins of the national map, at the level where the laser touched the water, or just under their banks.
+for poly in SHEET["water"]:
+    w = np.zeros((N, N), np.uint8)
+    cv2.fillPoly(w, [np.round(np.array(ring) / P).astype(np.int32) for ring in poly], 1)
+    if (w & mw).sum() > 0.3 * w.sum():
+        continue
+    touched = r["water"][(w > 0) & ~np.isnan(r["water"])]
+    banks = ground[(cv2.dilate(w, np.ones((9, 9), np.uint8)) > 0) & (w == 0)]
+    if w.sum() * 0.25 < 150 or not len(banks):
+        continue
+    mw |= w
+    basin(w, round(float(np.median(touched) if len(touched) > 40 else np.percentile(banks, 10) - 0.4), 2))
 # the road bridge to the north cuts the basin: water runs under it
 print("basins", [(e[0], len(e[1])) for e in water])
 # --- Bridges
@@ -41,8 +57,7 @@ mp = (~np.isnan(bridge)).astype(np.uint8)
 mp = cv2.morphologyEx(cv2.morphologyEx(mp, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 n, lab, st, ce = cv2.connectedComponentsWithStats(mp)
 for i in range(1, n):
-    x, z = ce[i][0] * P + X0, ce[i][1] * P + Z0
-    if st[i, 4] * 0.25 < 40 or inZ(x, z, -4):
+    if st[i, 4] * 0.25 < 40:
         continue
     c1 = max(cv2.findContours((lab == i).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)
     ap = cv2.approxPolyDP(c1, 2.5, True)[:, 0, :]
@@ -53,8 +68,8 @@ for i in range(1, n):
     p = np.linalg.lstsq(A, H, rcond=None)[0]
     bridges.append(
         [
-            [round(float(v), 4) for v in (p[0] / P, p[1] / P, p[2], X.mean() * P + X0 + 0.25, Y.mean() * P + Z0 + 0.25)],
-            [[round(float(x * P + X0 + 0.25), 1), round(float(z * P + Z0 + 0.25), 1)] for x, z in ap],
+            [round(float(v), 4) for v in (p[0] / P, p[1] / P, p[2], X.mean() * P + 0.25, Y.mean() * P + 0.25)],
+            [[round(float(x * P + 0.25), 1), round(float(z * P + 0.25), 1)] for x, z in ap],
         ]
     )
 print("bridges", len(bridges))
@@ -67,14 +82,12 @@ mx = cv2.dilate(g, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
 pic = (g == mx) & (g > 2.6)
 Y, X = np.nonzero(pic)
 arb = []
-av = json.load(open(Zd + "trees.json"))["trees"]
-av = np.array([[t[0], t[2]] for t in av])
 D5 = np.load(TMP + "pts.npz")
 q5 = D5["c"] == 5
 dens = (
     cv2.blur(
         np.bincount(
-            np.clip(((D5["z"][q5] - Z0) / P).astype(int), 0, N - 1) * N + np.clip(((D5["x"][q5] - X0) / P).astype(int), 0, N - 1),
+            np.clip((D5["z"][q5] / P).astype(int), 0, N - 1) * N + np.clip((D5["x"][q5] / P).astype(int), 0, N - 1),
             minlength=N * N,
         )
         .reshape(N, N)
@@ -83,25 +96,20 @@ dens = (
     )
     * 4
 )
-ZJ = json.load(open(Zd + "zone.json"))
 rails = np.zeros((N, N), np.uint8)
-for l in [r["pts"] if isinstance(r, dict) else r for r in ZJ.get("rails", [])] + [
-    o["pts"] for o in ZJ["osm"] if o["tags"].get("railway") in ("tram", "rail")
-]:
-    cv2.polylines(rails, [np.int32([[(e - OX - X0) / P, (OY - n - Z0) / P] for e, n, *_ in l])], False, 1, int(5.2 / P))
+for line in SHEET["rails"]:
+    cv2.polylines(rails, [np.int32([[x / P, z / P] for x, z in line])], False, 1, int(5.2 / P))
 occ = (chm > 2.2).astype(np.uint8)
 candidates = sorted(((float(chm[max(0, y - 4) : y + 5, max(0, x - 4) : x + 5].max()), x, y) for x, y in zip(X, Y)), reverse=True)
 taken = np.zeros((N, N), np.uint8)
 for H, x, y in candidates:
-    px, pz = x * P + X0 + 0.25, y * P + Z0 + 0.25
+    px, pz = x * P + 0.25, y * P + 0.25
     if (
         H < 4
         or dens[y, x] < 7
         or rails[y, x]
-        or inZ(px, pz, 1.5)
         or taken[y, x]
         or mw[y, x]
-        or np.min(np.hypot(av[:, 0] - px, av[:, 1] - pz)) < 3
     ):
         continue
     s = occ[max(0, y - 10) : y + 11, max(0, x - 10) : x + 11]
@@ -200,9 +208,6 @@ fl = cv2.GaussianBlur(v, (0, 0), 2.2) / np.maximum(cv2.GaussianBlur(w, (0, 0), 2
 det = np.where(mk, end - fl, 0)
 C *= np.clip(1 + 0.16 * det, 0.7, 1.35)[..., None]
 C = np.clip(C, 0, 255).astype(np.uint8)
-x1, z1 = int((zone[0] - X0 + 6) / P), int((zone[1] - Z0 + 6) / P)
-x2, z2 = int((zone[2] - X0 - 6) / P), int((zone[3] - Z0 - 6) / P)
-C[z1:z2, x1:x2] = C.reshape(-1, 3).mean(0)
 A = np.where(mw > 0, 0, 255).astype(np.uint8)
 cv2.imwrite(TMP + "ground-far.png", np.dstack([C, A]))
 # --- Terrain, 5 m step
@@ -237,14 +242,10 @@ for g, bottom, t, c, rs in vols:
             *ann,
         ]
     )
-# Facades of the opposite bank, read from photos
-fac = [[f["p"][0], f["p"][1], int(f["wall"][1:], 16), f["blind"]] for f in SURVEYS.get("facades", [])] if SURVEYS else []
 json.dump(
     {
-        "open": bool(SURVEYS and SURVEYS.get("open")),
-        "facades": fac,
-        "x0": X0,
-        "z0": Z0,
+        # Facades read from photos: a point inside the building, color, 1 when it is blind.
+        "facades": SHEET["facades"],
         "side": 1000,
         "stride": 5,
         "terrain": da,
@@ -252,15 +253,12 @@ json.dump(
         "bridges": bridges,
         "water": water,
         "trees": arb,
-        "cars": [v for v in json.load(open(TMP + "cars.json")) if not mw[int((v[2] - Z0) / P), int((v[0] - X0) / P)]],
+        "cars": [v for v in json.load(open(TMP + "cars.json")) if not mw[int(v[2] / P), int(v[0] / P)]],
     },
-    open(TMP + "surroundings.json", "w"),
+    open(OUTPUT + "shapes.json", "w"),
     separators=(",", ":"),
 )
 from PIL import Image
 
-Image.open(TMP + "ground-far.png").save(ZONE + "surroundings-ground.webp", quality=62, method=6)
-Image.open(TMP + "lightmap.png").save(ZONE + "surroundings-lighting.webp", quality=86, method=6)
-import shutil
-
-shutil.copy(TMP + "surroundings.json", ZONE + "surroundings.json")
+Image.open(TMP + "ground-far.png").save(OUTPUT + "ground.webp", quality=62, method=6)
+Image.open(TMP + "lightmap.png").save(OUTPUT + "lighting.webp", quality=86, method=6)

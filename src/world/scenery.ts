@@ -8,7 +8,6 @@ import { type Atmosphere, applyLighting, type TimeOfDay } from "../rendering/atm
 import { LampMap } from "../rendering/lamps.ts";
 import type { PlaceLight } from "../rendering/lighting.ts";
 import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
-import { inPolygon } from "../shared/geometry.ts";
 import { type Pace, painted } from "../shared/pacing.ts";
 import { type City, loadCity } from "./city.ts";
 import type { Pose } from "./helpers3d.ts";
@@ -33,16 +32,15 @@ import { Rooms } from "./street/rooms.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
 import { platforms, withPlatforms } from "./street/tram-stop.ts";
 import { furnishWorkshop } from "./street/workshops.ts";
-import { loadSurroundings, type Surroundings } from "./surroundings.ts";
+import type { Surroundings } from "./surroundings/surroundings.ts";
 
 /** Everything that does not move in a district, ready to be explored. */
 export interface Scenery {
   zone: Zone;
-  /** All of it, except its surroundings: it can be shown, and taken away. */
+  /** All of it: it can be shown, and taken away. */
   stage: THREE.Group;
   light: PlaceLight;
   city: City;
-  surroundings: Surroundings | null;
   street: StreetScenery;
   /** Low fences that a fast car flattens. */
   panels: Panel[];
@@ -87,18 +85,20 @@ export interface SceneryOptions {
   lite: boolean;
   /** Districts that touch this one: their own ground is theirs, even seen from here. */
   neighbors: Frame[];
-  /** It joins a game that is already running: textures and people are there, and the surroundings of another district are shown. */
+  /** It joins a game that is already running: textures and people are there. */
   joins?: boolean;
+  /** What one sees around it. */
+  around: Promise<Surroundings | null>;
   /** How long the work may last between two images. */
   pace: Pace;
 }
 
-/** Loads the files of a zone and builds the city, its surroundings, the street, the tracks and the vegetation. */
+/** Loads the files of a zone and builds the city, the street, the tracks and the vegetation. */
 export async function buildScenery(
   zone: Zone,
   atmosphere: Atmosphere,
   timeOfDay: TimeOfDay,
-  { mobile, lite, neighbors, joins, pace }: SceneryOptions,
+  { mobile, lite, neighbors, joins, around, pace }: SceneryOptions,
   progress: (part: number) => void,
 ): Promise<Scenery> {
   let apexes = 0;
@@ -131,7 +131,7 @@ export async function buildScenery(
   ]);
   stage.add(city.group);
 
-  const surroundings = joins ? null : await step(loadSurroundings(base, rect, city.ground, texture("materials/leaves.webp"), mobile, neighbors));
+  const surroundings = await step(around);
 
   const lamps = new LampMap(light);
   const walls = obstaclesOf(zone, city);
@@ -142,14 +142,14 @@ export async function buildScenery(
   if (surroundings) {
     const everywhere = new JoinedObstacles();
     everywhere.join(zone.frame, walls);
-    everywhere.outside = wallsAround(surroundings, [zone.frame]);
+    everywhere.outside = surroundings.walls;
     surroundings.pave(streetsOutside(zone, everywhere));
   }
-  // The rails go on in the surroundings, but stop where another district lays its own.
-  const tracks = await step(layTracks(zone, groundEverywhere, city.road, neighbors.length ? undefined : tramLimits(surroundings), city.masts));
+  // Rails go on in the surroundings, but stop where another district lays its own.
+  const followed = (p: V2) => (surroundings ? surroundings.belongs(p, zone.frame) : inFrame(p, zone.frame, 1));
+  const tracks = await step(layTracks(zone, groundEverywhere, city.road, followed, city.masts));
 
-  const span = surroundings?.bounds ?? rect;
-  const railway = buildRailway(zone, land, groundEverywhere, { x0: span[0], z0: span[1], x1: span[2], z1: span[3] });
+  const railway = buildRailway(zone, land, groundEverywhere, followed);
   stage.add(railway.group);
   walls.addWalls(railway.walls);
   walls.addWalls(tracks.railings, () => RAILING);
@@ -202,7 +202,7 @@ export async function buildScenery(
     plants.bushes.filter(([, , , high]) => high > 0.8).map(([x, , z]): Disc => [x, z, 0.4]),
     true,
   );
-  const wood = await step(plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.trees ?? []) }, mobile));
+  const wood = await step(plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.nearby(zone.frame) ?? []) }, mobile));
   const deck = city.structures?.deck;
   const grass = (x: number, z: number) => (outside(x, z) || (deck && !Number.isNaN(deck(x, z))) ? 0 : city.grass(x, z));
   const carpet = await step(buildGrass(grass, groundEverywhere, plants.trees, mobile, city.grassed));
@@ -218,7 +218,6 @@ export async function buildScenery(
     stage,
     light,
     city,
-    surroundings,
     street,
     panels: fences.panels,
     gates,
@@ -234,18 +233,6 @@ export async function buildScenery(
     leafy,
     spots: spotsOf(street, tracks, city),
   };
-}
-
-/** How far trams run around the open districts, as [x min, z min, x max, z max]. */
-export const tramLimits = (surroundings: Surroundings | null) => surroundings?.bounds.map((v, i) => v + (i < 2 ? 4 : -4));
-
-/** Walls, trunks and parked cars of the surroundings, where no open district has its own. */
-export function wallsAround(surroundings: Surroundings, districts: Frame[]) {
-  const outside = ([x, z]: V2) => !districts.some((frame) => inFrame([x, z], frame, 0.6));
-  const walls = new Obstacles([], { water: [] });
-  walls.addWalls(surroundings.walls.filter(([a, b]) => outside(a) || outside(b)));
-  walls.addDiscs(surroundings.discs.filter(([x, z]) => outside([x, z])));
-  return walls;
 }
 
 /** No surface is special: everything receives the same lighting. */
@@ -287,19 +274,9 @@ function buildWater(city: City, walls: Obstacles): Water | null {
   return { group, way: city.waterway, lock, ladders };
 }
 
-/** Ground of the detailed district, then of its surroundings; bridges carry whoever is already at their height. */
-function groundOf(city: City, surroundings: Surroundings | null, outside: (x: number, z: number) => boolean) {
-  return (x: number, z: number) => {
-    if (!surroundings || !outside(x, z)) return city.ground(x, z);
-    const low = surroundings.ground(x, z);
-    for (const { outline, height } of surroundings.decks) {
-      if (!inPolygon([x, z], [outline])) continue;
-      const deck = height(x, z);
-      if (city.localFrame.y > deck - 1.8) return Math.max(low, deck);
-    }
-    return low;
-  };
-}
+/** Ground of the detailed district, then of its surroundings. */
+const groundOf = (city: City, surroundings: Surroundings | null, outside: (x: number, z: number) => boolean) => (x: number, z: number) =>
+  surroundings && outside(x, z) ? surroundings.level(x, z, city.localFrame.y) : city.ground(x, z);
 
 function obstaclesOf(zone: Zone, city: City) {
   const walls = new Obstacles(city.panels, zone, city.quays);

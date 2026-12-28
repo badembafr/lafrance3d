@@ -6,6 +6,7 @@ The rules are in [AGENTS.md](../AGENTS.md), at the root, because tools look for 
 |---|---|
 | do anything well: a place, a bug, something to play with | [method.md](method.md) |
 | continue the project | [resume.md](resume.md) |
+| build the road to la Villette with others | [road.md](road.md), with `npm run road` |
 | know which sites to ask for, before you start | [../docs/access.md](../docs/access.md) |
 | understand a request of three words | [../docs/requests.md](../docs/requests.md), with `npm run brief` |
 | correct an agent, a guide or a tool without spoiling it | [replay.md](replay.md) |

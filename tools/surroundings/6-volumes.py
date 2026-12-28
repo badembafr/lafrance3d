@@ -3,43 +3,36 @@ import json
 import math
 
 import cv2
+import joblib
 import numpy as np
 from common import *
 
 q = np.load(TMP + "regions.npz")
-L, h, m, already = q["L"], q["h"], q["m"], q["already"]
+L, h, m = q["L"], q["h"], q["m"]
 ground = np.load(TMP + "solplein.npy")
 r = np.load(TMP + "r.npz")
 bat, veg, inten = r["bat"], r["veg"], r["inten"]
 Cs = np.load(TMP + "csol.npy").astype(np.float32)
-Ct = np.load(TMP + "ctoit.npy").astype(np.float32)
+# Roofs keep the color of the aerial photo.
+photo = cv2.resize(cv2.imread(TMP + "photo.jpg"), (N // 2, N // 2), interpolation=cv2.INTER_AREA).astype(np.float32).reshape(-1, 3)
 vid = np.load(TMP + "empties.npy")
-# --- Contrast matched to the real photo of the zone
-Zd = ZONE
-detailed = cv2.resize(
-    cv2.imread(Zd + "ground.webp"), (FRAME[2] - FRAME[0], FRAME[3] - FRAME[1]), interpolation=cv2.INTER_AREA
-).astype(np.float32)
-orth = cv2.resize(cv2.imread(Zd + "ortho.webp"), (FRAME[2] - FRAME[0], FRAME[3] - FRAME[1]), interpolation=cv2.INTER_AREA).astype(
-    np.float32
-)
-sl = np.s_[FRAME[1] - Z0 : FRAME[3] - Z0, FRAME[0] - X0 : FRAME[2] - X0]
-bz = ~np.isnan(bat[::2, ::2][sl])
-
-
-def cale(C, ref, mz):
-    lab = cv2.cvtColor(np.clip(C, 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
-    lr = cv2.cvtColor(ref.astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)[mz]
-    lc = lab[sl][mz]
-    for k in range(3):
-        lab[..., k] = (lab[..., k] - lc[:, k].mean()) * min(2.2, lr[:, k].std() / max(lc[:, k].std(), 1e-3)) * (
-            0.92 if k == 0 else 0.85
-        ) + lr[:, k].mean()
-    return cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
-
-
-Cs = cale(Cs, detailed, ~bz)
-lightmap = orth.mean(2)
-Ct = cale(Ct, orth, bz & (lightmap > 75))
+# --- Contrast of the ground matched to the photo of the district it was learned in
+lab = cv2.cvtColor(np.clip(Cs, 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
+lesson = joblib.load(SHEET["teacher"]["lesson"])
+if SHEET["teacher"]["inside"]:
+    x0, z0, x1, z1 = FRAME
+    free = np.isnan(bat[::2, ::2][z0:z1, x0:x1])
+    real = cv2.resize(cv2.imread(TEACHER + "ground.webp"), (x1 - x0, z1 - z0), interpolation=cv2.INTER_AREA)
+    real = cv2.cvtColor(real, cv2.COLOR_BGR2LAB).astype(np.float32)[free]
+    mine = lab[z0:z1, x0:x1][free]
+    lesson["contrast"] = [
+        (mine[:, k].mean(), min(2.2, real[:, k].std() / max(mine[:, k].std(), 1e-3)) * (0.92 if k == 0 else 0.85), real[:, k].mean())
+        for k in range(3)
+    ]
+    joblib.dump(lesson, SHEET["teacher"]["lesson"])
+for k, (mean, gain, target) in enumerate(lesson["contrast"]):
+    lab[..., k] = (lab[..., k] - mean) * gain + target
+Cs = cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
 # --- Roof planes
 ids = np.unique(L[L > 0])
 yy, xx = np.mgrid[0:N, 0:N]
@@ -69,8 +62,8 @@ for i, a, b in zip(ids, deb, end):
         p[0] / P,
         p[1] / P,
         p[2],
-        x0 * P + X0 + P / 2,
-        y0 * P + Z0 + P / 2,
+        x0 * P + P / 2,
+        y0 * P + P / 2,
         np.percentile(H, 3) - 0.3,
         np.percentile(H, 98) + 0.3,
         len(c) * P * P,
@@ -94,20 +87,20 @@ for dy, dx in ((0, 1), (1, 0)):
     k = (A != B) & (A > 0) & (B > 0)
     ya, xa = np.nonzero(k)
     for a, b, y, x in zip(A[k].tolist(), B[k].tolist(), ya.tolist(), xa.tolist()):
-        X = x * P + X0 + 0.5
-        Z = y * P + Z0 + 0.5
+        X = x * P + 0.5
+        Z = y * P + 0.5
         edges.setdefault((min(a, b), max(a, b)), []).append(abs(top(a, X, Z) - top(b, X, Z)))
 for (a, b), e in edges.items():
     if len(e) * P > 2.5 and np.median(e) < 0.7 and plans[a][7] + plans[b][7] < 900:
         parent[folder(a)] = folder(b)
 # --- Outlines
-dsm = np.where((m > 0) | (already > 0), np.where(np.isnan(bat), h, np.maximum(h, np.nan_to_num(bat, nan=0))), 0)
+dsm = np.where(m > 0, np.where(np.isnan(bat), h, np.maximum(h, np.nan_to_num(bat, nan=0))), 0)
 dsm = cv2.medianBlur(dsm.astype(np.float32), 3)
 
 
 def read(a, x, z):
-    i = min(N - 1, max(0, int((x - X0) / P)))
-    j = min(N - 1, max(0, int((z - Z0) / P)))
+    i = min(N - 1, max(0, int(x / P)))
+    j = min(N - 1, max(0, int(z / P)))
     return a[j, i]
 
 
@@ -139,7 +132,7 @@ for i in ids:
         ap = cv2.approxPolyDP(c1, 2.9, True)[:, 0, :].astype(np.float64)
         if len(ap) < 3:
             continue
-        ann.append((hh[3] >= 0, [(x / 4 + x1 * P + X0 + 0.125, z / 4 + y1 * P + Z0 + 0.125) for x, z in ap]))
+        ann.append((hh[3] >= 0, [(x / 4 + x1 * P + 0.125, z / 4 + y1 * P + 0.125) for x, z in ap]))
     if not ann or ann[0][0]:
         ann = [q for q in ann if not q[0]] + [q for q in ann if q[0]]
     if not ann:
@@ -148,9 +141,12 @@ for i in ids:
     g = gid.setdefault(folder(i), len(gid))
     pts = [p for _, r1 in ann for p in r1]
     bottom = min(read(ground, x, z) for x, z in pts) - 0.4
-    cx, cz = int(t[3] - X0), int(t[4] - Z0)
+    cx, cz = int(t[3]), int(t[4])
     cc = [c // N // 2 * (N // 2) + c % N // 2]
-    hue = np.median(Ct.reshape(-1, 3)[cc[0]], 0)
+    # Its sunny half: a chimney or a taller neighbor throws a shadow on the other one.
+    seen = photo[cc[0]]
+    light = seen.mean(1)
+    hue = np.median(seen[light >= np.median(light)], 0)
     rings = []
     for hole, r1 in ann:
         s = sum(r1[k][0] * r1[(k + 1) % len(r1)][1] - r1[(k + 1) % len(r1)][0] * r1[k][1] for k in range(len(r1)))
@@ -187,5 +183,4 @@ json.dump(
     open(TMP + "vol.json", "w"),
 )
 np.save(TMP + "csol2.npy", Cs)
-np.save(TMP + "ctoit2.npy", Ct)
 np.save(TMP + "dsm.npy", dsm)

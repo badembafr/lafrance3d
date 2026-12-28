@@ -32,6 +32,8 @@ export interface Terrain {
   ceiling?: (x: number, z: number) => number;
   /** Water at this point: one falls into it instead of landing. */
   water?: (p: V2) => boolean;
+  /** Fastest speed for a car here, in m/s: lower when the street ahead is still being prepared. */
+  most?: (p: Mobile) => number;
   /** Breaks what a disc hits at this velocity, if it is weak enough. Returns the speed that it costs, in m/s, or 0. */
   knock?: (at: { x: number; z: number }, radius: number, vx: number, vz: number) => number;
 }

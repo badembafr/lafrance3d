@@ -69,4 +69,4 @@ export async function panoramax(e: Bounds): Promise<Photo[]> {
   return [...views.values()];
 }
 
-export const photoImage = async (p: Photo) => (await download(p.image, { source: "photos", ext: "jpg", type: /image|octet/ })).bytes;
+export const photoImage = async (p: Photo) => (await download(p.image, { source: "photos", ext: "jpg", type: /image|octet/, attempts: 2 })).bytes;

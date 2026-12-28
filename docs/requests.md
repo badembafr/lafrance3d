@@ -15,6 +15,7 @@
 | lag, lent, rame, fps, slow | It must be smooth on their machine | Measure with `look`, compare with `docs/performance.md`, remove what costs and is not seen. If the picture has to lose something, say so |
 | agrandis, relie, plus grand, ajoute, bigger, join, new street | New ground to drive on, with no loading screen | The next square along the real streets, `district`, joined to the last one and beautiful before it opens |
 | bus, tram, métro, ligne, arrêt, line, stop | The real line: number, route and stops | Open data of the network, credited, no logo. A line shows where the map exists, and grows with it. The map first |
+| route, relier, Villette, Saint-Denis, rejoindre, continuer, aider, join, help | They want a part of the long road that nobody else is building | `npm run road`: the next free piece from their end. Take it with their yes, build it, end with its grade |
 | avant, après, before, after, montre, show | They want to see, not to read | One picture with every place that changed, before and after, with no private detail, opened and checked by you first |
 | continue, suite, go, avance, next | The next most useful thing, the map first | `ai/resume.md`, worst defect first. Say in one sentence what you start, finish it, show it |
 | vérifie, sûr, check | A tool or an agent was believed too fast | Look with your own eyes, from two sides, then say what was seen, what is assumed, what was not looked at |

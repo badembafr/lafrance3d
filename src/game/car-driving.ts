@@ -126,6 +126,8 @@ const INERTIA = 1.75;
 const HALF_WIDTH = 0.96;
 const REVERSE_SPEED = 9;
 const SHIFT_TIME = 0.11;
+/** How gently a car is slowed down before a street that is not ready, in m/s². */
+const SLOWING = 2.2;
 /** The physics advances by small steps: a tire reacts faster than an image. */
 const STEP = 1 / 180;
 
@@ -174,9 +176,12 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, peop
   const quick = Math.sign(wanted - p.steering) === Math.sign(p.steering) ? 9.5 : 15;
   p.steering += (wanted - p.steering) * Math.min(1, dt * quick);
 
+  const most = Math.max(terrain.most?.(p) ?? Infinity, p.v - SLOWING * dt);
   const steps = Math.max(1, Math.ceil(dt / STEP));
   let felt: V2 = [0, 0];
   for (let i = 0; i < steps; i++) felt = roll(p, k.handbrake, reversing, dt / steps, car);
+  // Never a sudden brake: it feels like a foot that eases off.
+  if (p.v > most) p.v = most;
   shiftGears(p, dt, car);
 
   collide(p, terrain, dt);

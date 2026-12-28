@@ -25,7 +25,7 @@ A folder is always `department/town/district`. `npm run district` chooses it by 
 | `facades.json` | true colors, windows and balconies, building by building |
 | `photo-facades.json` | facades taken from a free photo |
 | `structures.json` | what makes the place recognizable: square, quay, stairs, walls, monument |
-| `surroundings.json` | colors of the buildings around, and whether one can drive there |
+| `surroundings.json` | what one sees around: colors of the buildings read on photos, and levels of the water |
 | `sources.csv` | links to the free photos, with author and license |
 
 The files the browser reads are in `public/zones/`, in the same folders. They are generated: never edit them.

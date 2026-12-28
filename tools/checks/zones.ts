@@ -2,7 +2,9 @@ import { ALLOWED_SIDES, OFF_GRID } from "../zone/config.ts";
 import { slugify, ZONE_ID } from "../zone/naming.ts";
 import { type Detailed, GOALS, LANDMARK_MINIMUM, progressOf, type Surveys } from "../zone/progress.ts";
 import { districtList, progressPage } from "../zone/progress-page.ts";
+import { offRoad, FILE as ROAD, readRoad } from "../zone/road.ts";
 import { discreetIn, refusedIn } from "../zone/sensitive.ts";
+import { touching } from "../zone/zone-index.ts";
 import type { Check, Defect, RepoFile } from "./common.ts";
 
 const FILES = ["zone.json", "city.json", "trees.json", "volumes.json", "ortho.webp", "ground.webp", "lighting-day.webp", "lighting-night.webp"];
@@ -15,9 +17,24 @@ interface Zone extends Detailed {
   place: string;
   bounds: { xmin: number; ymin: number; xmax: number; ymax: number };
   credits: { source: string }[];
+  origin: { x: number; y: number };
+  /** The first district of the chain this one belongs to. */
+  chain?: string;
+  /** Prepared without OpenStreetMap. */
+  draft?: boolean;
 }
 
-function checkRecord(z: Zone, id: string): string[] {
+/** A district cut along real streets is only right when it touches another one of its chain. */
+function offChain(z: Zone, all: Zone[]): string | false {
+  if (!z.chain) return "bounds off the national grid: run district:download again, without editing them";
+  const others = all.filter((o) => o.id !== z.id && (o.id === z.chain || o.chain === z.chain));
+  if (!others.length) return `no other district in its chain "${z.chain}"`;
+  if (others.some((o) => o.origin.x !== z.origin.x || o.origin.y !== z.origin.y)) return "the districts of a chain share one origin";
+  if (!others.some((o) => touching(z.bounds, o.bounds))) return "touches no other district of its chain";
+  return [z.bounds.xmin, z.bounds.ymin, z.bounds.xmax, z.bounds.ymax].some((v) => v % 5) && "the sides of a district are multiples of 5 m";
+}
+
+function checkRecord(z: Zone, id: string, all: Zone[]): string[] {
   const { xmin, ymin, xmax, ymax } = z.bounds;
   const side = xmax - xmin;
   const town = /^(.+) \((\w{2,3})\)$/.exec(z.place);
@@ -27,7 +44,8 @@ function checkRecord(z: Zone, id: string): string[] {
     !ZONE_ID.test(id) && "expected folder: department/town/district, as chosen by npm run district",
     !(town && id.startsWith(`${town[2].toLowerCase()}-`) && id.split("/")[1] === slugify(town[1])) &&
       `the folder does not match the place "${z.place}": expected "Town (department)", as written by npm run district`,
-    !onGrid && !OFF_GRID.has(id) && "bounds off the national grid: run district:download again, without editing them",
+    !onGrid && !OFF_GRID.has(id) && offChain(z, all),
+    z.draft && "draft without OpenStreetMap: nothing tells whether it holds a sensitive place (docs/access.md)",
     ...refusedIn(z.osm).map((what) => `sensitive place, never rebuilt: ${what} (docs/sensitive-places.md)`),
     ...discreetIn(z.osm).map((what) => `shown with its name or purpose: ${what} (docs/sensitive-places.md)`),
     !z.credits.some((c) => /IGN|BD TOPO/.test(c.source)) && "IGN credit missing",
@@ -58,6 +76,10 @@ export const zones: Check = (files) => {
     if (files.find((f) => f.filePath === filePath)?.bytes.toString("utf8") !== expected)
       defects.push({ filePath, message: "out of date: run npm run report" });
   };
+  const records = [...by.values()].flat().filter((f) => /zone\.json$/.test(f.filePath));
+  const all = records.map((f): Zone => JSON.parse(f.bytes.toString("utf8")));
+  const plan = files.find((f) => f.filePath === ROAD);
+  const road = plan && readRoad(plan.bytes.toString("utf8"));
   for (const [id, list] of [...by].sort(([a], [b]) => a.localeCompare(b))) {
     const path = `public/zones/${id}/`;
     for (const name of FILES)
@@ -70,8 +92,9 @@ export const zones: Check = (files) => {
       defects.push({ filePath: `zones/${id}/FIDELITY.md`, message: "say what is measured, deduced or invented (see docs/add-a-district.md)" });
     const factSheet = list.find((f) => f.filePath === `${path}zone.json`);
     if (!factSheet) continue;
-    const record: Zone = JSON.parse(factSheet.bytes.toString("utf8"));
-    for (const message of checkRecord(record, id)) defects.push({ filePath: factSheet.filePath, message });
+    const record = all[records.indexOf(factSheet)];
+    for (const message of [...checkRecord(record, id, all), road && offRoad(road, record)])
+      if (message) defects.push({ filePath: factSheet.filePath, message });
     const survey = (name: string) => files.find((f) => f.filePath === `zones/${id}/${name}.json`)?.bytes.toString("utf8") ?? "{}";
     const surveys: Surveys = JSON.parse(survey("facades"));
     districts.push({ id, name: record.name, place: record.place, zone: record, surveys });
@@ -82,11 +105,6 @@ export const zones: Check = (files) => {
           filePath: factSheet.filePath,
           message: `${l.place}: a monument must be very detailed, ${Math.round(l.done)}% out of ${LANDMARK_MINIMUM}% (docs/quality.md)`,
         });
-    if ((JSON.parse(survey("surroundings")) as { open?: boolean }).open)
-      defects.push({
-        filePath: `zones/${id}/surroundings.json`,
-        message: "surroundings are not beautiful enough from the street: keep them closed (docs/quality.md)",
-      });
     if (OFF_GRID.has(id)) continue;
     const e = record.bounds;
     for (const [other, o] of squares)

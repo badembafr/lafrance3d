@@ -76,4 +76,9 @@ walls      ${proofShares(zone.facades, found)
 detail     ${done}%, ${toGoal}% of what is worth doing; the whole list is in ${folder}/PROGRESS.md
 
 next, most visible first
-${next.map((n, i) => `${i + 1}. ${n}`).join("\n")}`);
+${next.map((n, i) => `${i + 1}. ${n}`).join("\n")}
+
+Finish with its grade, in the language of the person:
+« ${zone.name} : ${toGoal}/100. ${Math.round(proofShares(zone.facades, found).find((p) => p.proof === "seen")?.percent ?? 0)} % des façades ont leur vraie couleur, vue sur une photo.${
+  tasks[0] ? ` Ce qui manque le plus : ${tasks[0].where.replace(", near ", ", vers ")}.` : ""
+} »`);

@@ -1,6 +1,5 @@
 {
-  "_note": "Façades de la rive opposée lues sur les photos Panoramax du 29/09/2026 (Licence Ouverte) : point intérieur au bâtiment (x, z), couleur du mur, 1 si elle est sans fenêtre.",
-  "open": false,
+  "_note": "facades: walls of the opposite bank, read on Panoramax photos of 2026-09-29 (Licence Ouverte): a point inside the building, color of the wall, 1 when it has no window. basins: a point in the water and its level, measured by the LiDAR.",
   "facades": [
     {
       "p": [-813, 376],
@@ -45,5 +44,10 @@
       "note": "petite maison claire"
     }
   ],
-  "basins": [[60, 32.62], [114, 32.62], [1, 28.1], [55, 28.1]]
+  "basins": [
+    { "p": [-680.2, 499], "level": 32.62 },
+    { "p": [-514.2, 770.8], "level": 32.62 },
+    { "p": [-1020.4, -147.4], "level": 28.1 },
+    { "p": [-946.7, -23.9], "level": 28.1 }
+  ]
 }

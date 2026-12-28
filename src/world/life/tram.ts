@@ -4,7 +4,7 @@ import { underside } from "../../game/bike.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { d2 } from "../../shared/geometry.ts";
 import type { Line } from "../street/network.ts";
-import { tramTracks } from "../street/network.ts";
+import { tramTracks, type Within } from "../street/network.ts";
 import { MODULES, module, tramsetMaterials } from "./tramset.ts";
 
 export interface Tramset {
@@ -58,10 +58,10 @@ export class Tram {
     private readonly destSigns: string[],
   ) {}
 
-  /** `limits`: how far the tracks are followed, out of the districts: [x min, z min, x max, z max]. */
-  serve({ zone, middles, waitings }: Served, limits?: number[]) {
+  /** `within`: how far the tracks are followed, out of the districts. */
+  serve({ zone, middles, waitings }: Served, within?: Within) {
     this.waitings = waitings;
-    const lines = tramTracks(zone, limits);
+    const lines = tramTracks(zone, within);
     this.lines.splice(0, this.lines.length, ...lines);
     const known = this.tramsets.map((t) => ({ t, at: t.l.en(clampTo(t.l, t.s)) }));
     lines.slice(0, FLEET).forEach((line, k) => {

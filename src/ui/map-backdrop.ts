@@ -1,7 +1,7 @@
 import type { Zone } from "../data/zone.ts";
 import type { Frame, V2 } from "../shared/coordinates.ts";
 import { type Line, streets } from "../world/street/network.ts";
-import type { Surroundings } from "../world/surroundings.ts";
+import type { Surroundings } from "../world/surroundings/surroundings.ts";
 
 const COLORS = {
   ground: "rgb(14 19 26 / 0.5)",
@@ -14,22 +14,17 @@ const COLORS = {
   ink: "#f2f5f7",
 };
 
-/** What the maps show: the district, and the kilometer around it when there is one. */
+/** What the maps show: the open districts, and the simple shapes between them. */
 export interface Mapped {
   zone: Zone;
   trams: Line[];
-  around: Pick<Surroundings, "bounds" | "footprints" | "water" | "open"> | null;
-}
-export function frameOfMap({ zone, around }: Mapped): Frame {
-  if (!around?.open) return zone.frame;
-  const [x0, z0, x1, z1] = around.bounds;
-  return { x0, z0, x1, z1 };
+  around: Pick<Surroundings, "footprints" | "water"> | null;
 }
 
 /** Everything seen from above, drawn only once. `k`: pixels per meter; `names`: writes the street names. */
 export function mapBackdrop(mapped: Mapped, k: number, names = false) {
   const { zone, trams, around } = mapped;
-  const { x0, z0, x1, z1 } = frameOfMap(mapped);
+  const { x0, z0, x1, z1 } = zone.frame;
   const canvas = document.createElement("canvas");
   canvas.width = Math.round((x1 - x0) * k);
   canvas.height = Math.round((z1 - z0) * k);
@@ -64,7 +59,7 @@ export function mapBackdrop(mapped: Mapped, k: number, names = false) {
   for (const t of trams) stroke(t.p, COLORS.tram, 1.2);
   c.fillStyle = COLORS.bikes;
   for (const s of zone.stations) c.fillRect(s.p[0] - 3, s.p[1] - 3, 6, 6);
-  if (names) writeNames(c, frameOfMap(mapped), list);
+  if (names) writeNames(c, zone.frame, list);
   return canvas;
 }
 

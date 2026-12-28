@@ -4,13 +4,27 @@
     "name": "Boulevard de la Villette",
     "place": "Paris (75)",
     "x": 654,
-    "y": 6864
+    "y": 6864,
+    "chain": "93-seine-saint-denis/saint-denis/canal",
+    "frame": [
+      660,
+      6315,
+      910,
+      6565
+    ]
   },
   {
     "id": "93-seine-saint-denis/saint-denis/canal",
     "name": "Canal Saint-Denis",
     "place": "Saint-Denis (93)",
     "x": 652,
-    "y": 6871
+    "y": 6871,
+    "chain": "93-seine-saint-denis/saint-denis/canal",
+    "frame": [
+      -960,
+      -15,
+      -660,
+      355
+    ]
   }
 ]

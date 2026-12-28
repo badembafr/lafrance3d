@@ -3,15 +3,20 @@ import { joined, type Zone } from "../data/zone.ts";
 import { JoinedObstacles } from "../game/obstacles.ts";
 import type { Atmosphere, TimeOfDay } from "../rendering/atmosphere.ts";
 import { Area, type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
+import type { Pace } from "../shared/pacing.ts";
 import { Tram } from "./life/tram.ts";
-import { type Scenery, tramLimits, wallsAround } from "./scenery.ts";
+import type { Scenery } from "./scenery.ts";
 import type { Light } from "./street/street.ts";
-import { cutOut } from "./surroundings.ts";
+import type { Surroundings } from "./surroundings/surroundings.ts";
 
-/** Out of the detailed districts, the haze hides the last meters: the player stops before them. */
-const HAZE = 45;
-/** Elsewhere, the player stays this far from an edge that leads nowhere, in meters. */
+/** The player stays this far from an edge that leads nowhere, in meters. */
 const EDGE = 8;
+/** Trams turn back this far from the end of what is loaded, in meters. */
+const MARGIN = 4;
+/** Altitude of the plain that goes on past everything else, in meters. */
+const HORIZON = 25;
+/** Width of the haze that closes what one sees, in meters: over the surroundings, or at the very edge of a district without any. */
+const HAZE = { surroundings: 95, edge: 26 };
 
 /** The districts that are open at this moment, as one place: the one where the player is, and those that touch it. */
 export class Country {
@@ -26,33 +31,31 @@ export class Country {
   readonly horizon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   /** The same lists for ever, filled again when a district arrives or leaves. */
   readonly trafficLights: Light[] = [];
-  /** The district whose surroundings are shown. */
-  private center: Scenery;
+  private y = 0;
 
   constructor(
     private readonly scene: THREE.Scene,
     private readonly atmosphere: Atmosphere,
     first: Scenery,
+    /** What one sees around the open districts. */
+    readonly around: Surroundings | null,
   ) {
-    this.here = this.center = first;
+    this.here = first;
     this.zone = first.zone;
     this.limits = new Area([], 0);
     this.tram = new Tram(this.ground, first.city.destSigns);
-    const { x0, z0, x1, z1 } = first.zone.frame;
     this.horizon = new THREE.Mesh(
       new THREE.CircleGeometry(2400, 48).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0x8b877c, roughness: 1 }),
     );
-    this.horizon.position.set((x0 + x1) / 2, 25, (z0 + z1) / 2);
     scene.add(this.horizon, this.tram.group);
-    if (first.surroundings) scene.add(first.surroundings.group);
+    if (around) {
+      scene.add(around.group);
+      around.changed = () => this.refresh();
+    }
     this.open(first);
   }
 
-  /** What is shown around the open districts. */
-  get around() {
-    return this.center.surroundings;
-  }
   /** The district that holds this point. */
   at(x: number, z: number): Scenery | null {
     if (inFrame([x, z], this.here.zone.frame)) return this.here;
@@ -62,9 +65,12 @@ export class Country {
   near(x: number, z: number, reach: number) {
     return this.districts.filter((d) => inFrame([x, z], d.zone.frame, -reach));
   }
-  private readonly holder = (x: number, z: number) => this.at(x, z) ?? this.center;
+  private readonly holder = (x: number, z: number) => this.at(x, z) ?? this.here;
 
-  readonly ground = (x: number, z: number) => this.holder(x, z).ground(x, z);
+  readonly ground = (x: number, z: number) => {
+    const district = this.at(x, z);
+    return district || !this.around ? (district ?? this.here).ground(x, z) : this.around.level(x, z, this.y);
+  };
   readonly road = (x: number, z: number) => this.holder(x, z).city.road(x, z);
   readonly leafy = (x: number, y: number, z: number) => this.holder(x, z).leafy(x, y, z);
   /** Floor and ceiling of the room under the street where somebody is, if they are in one. */
@@ -77,11 +83,24 @@ export class Country {
 
   /** Altitude of whoever moves: bridges and rooms under the street depend on it. */
   level(y: number) {
+    this.y = y;
     for (const { walls, city } of this.districts) walls.y = city.localFrame.y = y;
   }
 
   sky(timeOfDay: TimeOfDay) {
-    this.center.surroundings?.sky(timeOfDay);
+    this.around?.sky(timeOfDay);
+  }
+
+  /** The horizon follows whoever looks, `p` being where they are. */
+  watch(p: V2, dt: number, time: number, pace: Pace) {
+    this.horizon.position.set(p[0], HORIZON, p[1]);
+    if (this.around?.watch(p, dt, time, pace)) this.haze();
+  }
+  private haze() {
+    const { air } = this.atmosphere;
+    const { x0, z0, x1, z1 } = this.around?.seen ?? this.zone.frame;
+    air.zone.set(x0, z0, x1, z1);
+    air.standoff = this.around ? HAZE.surroundings : HAZE.edge;
   }
 
   open(district: Scenery) {
@@ -105,27 +124,19 @@ export class Country {
   }
 
   private refresh() {
-    const { districts, center } = this;
+    const { districts, around } = this;
     const frames: Frame[] = districts.map((d) => d.zone.frame);
     this.zone = joined(districts.map((d) => d.zone));
-    const { surroundings } = center;
-    if (surroundings?.open) {
-      const [x0, z0, x1, z1] = surroundings.bounds;
-      this.limits.reset([{ x0, z0, x1, z1 }], HAZE);
-    } else this.limits.reset(frames, EDGE);
-    cutOut(districts.filter((d) => d !== center).map((d) => d.zone.frame));
-    this.walls.outside = surroundings && wallsAround(surroundings, frames);
+    this.limits.reset(frames, EDGE);
+    around?.clear(districts.map(({ zone, city }) => ({ frame: zone.frame, outlines: zone.buildings.flatMap((b) => b.polys), ground: city.ground })));
+    this.walls.outside = around?.walls ?? [];
     this.owners.clear();
     for (const d of districts) for (const light of d.street.lights) this.owners.set(light, d);
     this.trafficLights.splice(0, Infinity, ...this.owners.keys());
-    const { air } = this.atmosphere;
-    const { x0, z0, x1, z1 } = this.zone.frame;
-    if (surroundings) air.zone.set(...surroundings.bounds);
-    else air.zone.set(x0, z0, x1, z1);
-    air.standoff = surroundings ? 95 : 26;
+    this.haze();
     this.tram.serve(
       { zone: this.zone, middles: districts.flatMap((d) => d.tracks.middles), waitings: districts.flatMap((d) => d.tracks.waitings) },
-      tramLimits(surroundings),
+      around ? (p) => inFrame(p, around.bounds, MARGIN) : undefined,
     );
   }
 }

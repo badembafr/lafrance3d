@@ -11,29 +11,14 @@ r = np.load(TMP + "r.npz")
 bat = r["bat"]
 ground = np.load(TMP + "solplein.npy")
 veg = r["veg"]
-z = json.load(open(ZONE + "zone.json"))
-already = np.zeros((N, N), np.uint8)
-for b in z["buildings"]:
-    for p in b["polys"]:
-        q = np.array([[(e - OX - X0) / P, (OY - n - Z0) / P] for e, n in p[0]])
-        cv2.fillPoly(already, [np.round(q).astype(np.int32)], 1)
-        for h in p[1:]:
-            cv2.fillPoly(
-                already, [np.round(np.array([[(e - OX - X0) / P, (OY - n - Z0) / P] for e, n in h])).astype(np.int32)], 0
-            )
-already = cv2.dilate(already, np.ones((3, 3), np.uint8))
 m = (~np.isnan(bat)).astype(np.uint8)
 m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
 m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-zone = np.zeros_like(m)
-zone[DISTRICT] = 1
-m[(already > 0)] = 0
 n, lab, st, _ = cv2.connectedComponentsWithStats(m)
-# a leftover under 12 m², or touching a building that already exists, is not a new building; inside the zone everything is already built
+# under 12 m², it is a kiosk or a mistake
 for i in range(1, n):
     if st[i, 4] * 0.25 < 12:
         m[lab == i] = 0
-m[zone > 0] = 0
 h = bat.copy()
 mm = ~np.isnan(h)
 v = np.where(mm, h, 0).astype(np.float32)
@@ -232,4 +217,4 @@ L = absorb(L, m, h.astype(np.float64), pa, pb, pc, area, 9.0, 40)
 L = majority(L, m, 3)
 ids, cn = np.unique(L[L > 0], return_counts=True)
 print("kept", len(ids), (cn * 0.25).min(), np.median(cn) * 0.25)
-np.savez_compressed(TMP + "regions.npz", L=L, h=h, m=m, already=already)
+np.savez_compressed(TMP + "regions.npz", L=L, h=h, m=m)

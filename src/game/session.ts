@@ -37,6 +37,7 @@ import { buildScenery, illuminate, type Scenery } from "../world/scenery.ts";
 import { Breakables } from "../world/street/breakables.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { puddleAt } from "../world/street/puddles.ts";
+import { Surroundings } from "../world/surroundings/surroundings.ts";
 import { Bike, shadow } from "./bike.ts";
 import { GameCamera } from "./camera.ts";
 import { Canal } from "./canal.ts";
@@ -77,6 +78,8 @@ const CABIN_LIGHT: Record<TimeOfDay, number> = { morning: 0.9, day: 0.15, golden
 const BUILT = 0.6;
 const ASSEMBLED = 0.65;
 const COMPILED = 0.72;
+/** Share of the work that a district takes before the graphics card receives it, when it joins a game that goes on. */
+const BUILT_AWAY = 0.85;
 /** The city is drawn for the first time in this many groups of objects. */
 const FIRST_DRAWINGS = 24;
 /** Size of the image while nobody sees it, in pixels. */
@@ -141,15 +144,17 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
   const links = linked(await loadIndex(), zone.id);
   const neighbors = links.flatMap((entry) => frameOfEntry(entry) ?? []);
+  const pace = () => LOADING_MS;
+  const around = Surroundings.around(zone.frame, { origin: zone.origin, districts: [zone.frame, ...neighbors], lite: mobile }, pace);
   const [scenery, car] = await Promise.all([
-    buildScenery(zone, atmosphere, timeOfDay, { mobile, lite, neighbors, pace: () => LOADING_MS }, (part) => progress(part * BUILT)),
+    buildScenery(zone, atmosphere, timeOfDay, { mobile, lite, neighbors, around, pace }, (part) => progress(part * BUILT)),
     PlayerCar.load(lite, storage.read("car"), storage.read("finish")),
   ]).catch((e) => {
     renderer.dispose();
     renderer.forceContextLoss();
     throw e;
   });
-  session = new Session(new Country(scene, atmosphere, scenery), links, dashboard, renderer, scene, atmosphere, car, mobile);
+  session = new Session(new Country(scene, atmosphere, scenery, await around), links, dashboard, renderer, scene, atmosphere, car, mobile);
   progress(ASSEMBLED);
   await painted();
   await session.prepare(timeOfDay, progress);
@@ -347,6 +352,7 @@ export class Session {
       walls,
       movers: () => this.movers(),
       limits: country.limits,
+      most: (p) => this.journey.most(p),
       water: (p) => country.water(p) !== null,
       knock: (at, radius, vx, vz) => (walls.cellar(at.x, at.z) ? 0 : (this.breakables.get(country.at(at.x, at.z)!)?.knock(at, radius, vx, vz) ?? 0)),
     };
@@ -355,9 +361,10 @@ export class Session {
     this.journey = new Journey(
       country,
       links,
-      { open: (entry) => this.grow(entry), close: (d) => this.shrink(d), enter: (d) => this.enter(d) },
+      { open: (entry, progress) => this.grow(entry, progress), close: (d) => this.shrink(d), enter: (d) => this.enter(d) },
       mobile,
     );
+    if (country.around) country.around.rehearse = (stage) => this.rehearse(stage);
     this.view = new GameCamera(
       this.camera,
       dashboard.canvas,
@@ -439,7 +446,7 @@ export class Session {
     this.image.sun = atmosphere.sun;
     this.image.movers = this.movingObjects();
     // Districts are lit already; now everything that moves.
-    for (const o of scene.children) if (!country.districts.some((d) => o === d.stage || o === d.surroundings?.group)) illuminate(o);
+    for (const o of scene.children) if (o !== country.around?.group && !country.districts.some((d) => o === d.stage)) illuminate(o);
     this.placeAtStart();
     this.showCar(false);
     document.addEventListener("visibilitychange", () => this.sounds.hush(document.hidden), { signal: this.end.signal });
@@ -471,7 +478,7 @@ export class Session {
   }
 
   /** Builds a district of the chain out of sight while the game goes on, then opens it. */
-  private async grow(entry: Entry) {
+  private async grow(entry: Entry, progress: Progress) {
     const zone = await loadZone(entry.id);
     if (!zone || this.stopped) return;
     const { country, atmosphere, mobile } = this;
@@ -480,12 +487,14 @@ export class Session {
       ...this.links.flatMap((e) => (e.id === entry.id ? [] : (frameOfEntry(e) ?? []))),
     ];
     const lite = this.settings.textures === "lite";
+    const { around } = country;
+    await around?.cover(zone.frame, this.journey.pace);
     const district = await buildScenery(
       zone,
       atmosphere,
       atmosphere.timeOfDay,
-      { mobile, lite, neighbors, joins: true, pace: this.journey.pace },
-      () => {},
+      { mobile, lite, neighbors, joins: true, around: Promise.resolve(around), pace: this.journey.pace },
+      (part) => progress(part * BUILT_AWAY),
     );
     district.light.show(atmosphere.timeOfDay);
     await this.rehearse(district.stage);
@@ -513,7 +522,8 @@ export class Session {
     this.scene.add(stage);
     for (let k = 0; k < objects.length && !this.stopped; ) {
       const start = performance.now();
-      while (k < objects.length && performance.now() - start < this.journey.pace()) this.image.rehearse(objects.slice(k, (k += 3)).map(({ o }) => o));
+      for (; k < objects.length && performance.now() - start < this.journey.pace(); k += 3)
+        this.image.rehearse(objects.slice(k, k + 3).map(({ o }) => o));
       await painted();
     }
     for (const { o, mask } of objects) o.layers.mask = mask;
@@ -1348,6 +1358,7 @@ export class Session {
     const { camera, atmosphere, bike, car, ahead } = this;
     const { country } = this;
     const { position } = camera;
+    country.watch([position.x, position.z], this.lastStep, this.time, this.journey.pace);
     const height = position.y - country.ground(position.x, position.z);
 
     const carrier = car.group.visible && !bike.group.visible ? car : bike;

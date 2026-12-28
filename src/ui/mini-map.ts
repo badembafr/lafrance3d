@@ -1,6 +1,6 @@
 import type { Frame, V2 } from "../shared/coordinates.ts";
 import { ROUTE } from "./full-map.ts";
-import { arrow, frameOfMap, type Mapped, mapBackdrop } from "./map-backdrop.ts";
+import { arrow, type Mapped, mapBackdrop } from "./map-backdrop.ts";
 
 /** Meters shown across, and fineness of the drawing kept in memory. */
 const ACROSS = 154;
@@ -29,7 +29,7 @@ export class MiniMap {
 
   /** The map has changed: it is drawn again. */
   learn(mapped: Mapped) {
-    this.frame = frameOfMap(mapped);
+    this.frame = mapped.zone.frame;
     this.backdrop = mapBackdrop(mapped, this.k);
   }
 

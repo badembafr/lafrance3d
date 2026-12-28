@@ -10,6 +10,8 @@ export const fileOf = (p: Photo) => `${p.date || "undated"}_${p.id.startsWith("c
 /** Buildings listed, the longest street fronts first: nobody opens photos for the others. */
 const BUILDINGS = 40;
 const NEAR = 60;
+/** After so many refusals, a photo service is left alone until the next run. */
+const TIRED = 2;
 
 export interface Reference {
   bat: string;
@@ -67,8 +69,15 @@ export async function downloadPhotos(photos: Photo[], list: Reference[], folder:
   const columns = lines[0].split(",").map((c) => c.replace(/"/g, "").trim());
   const listed = lines.join("\n");
   const here = new Set<string>();
+  const tired = new Map<string, number>();
+  let left = 0;
   for (const p of [...chosen].sort((a, b) => a.id.localeCompare(b.id))) {
+    const host = new URL(p.image).host;
     const file = path.join(folder, fileOf(p));
+    if (!existsSync(file) && (tired.get(host) ?? 0) >= TIRED) {
+      left++;
+      continue;
+    }
     try {
       if (!existsSync(file)) await writeFile(file, await photoImage(p));
       here.add(p.id);
@@ -77,8 +86,10 @@ export async function downloadPhotos(photos: Photo[], list: Reference[], folder:
       if (!listed.includes(cell(p.page))) lines.push(columns.map((c) => cell(values[c] ?? "")).join(","));
     } catch (e) {
       gaps.push(`photo ${p.id}: ${(e as Error).message}`);
+      tired.set(host, (tired.get(host) ?? 0) + 1);
     }
   }
+  if (left) gaps.push(`${left} more photos: the service asks to wait, run the same command again in an hour`);
   await writeFile(credits, `${lines.join("\n")}\n`);
   return here;
 }

@@ -74,6 +74,8 @@ export interface Zone {
   name: string;
   place: string;
   image: boolean;
+  /** Where the scene starts, on the national grid. */
+  origin: Origin;
   frame: Frame;
   lidar: { slab: string; flight: string }[];
   gaps: string[];
@@ -96,7 +98,7 @@ export interface Zone {
   photos: Photo[];
 }
 /** The zone.json file: same fields, positions in Lambert-93. */
-type MapZone = Omit<Zone, "frame"> & { bounds: Bounds; origin: Origin };
+type MapZone = Omit<Zone, "frame"> & { bounds: Bounds };
 
 /** A district in the list of the home page. */
 export interface Entry {
@@ -117,11 +119,15 @@ export const loadIndex = async () => (await readOptionalJSON<Entry[]>("zones/ind
 /** Public folder of a zone: department, town, district. Nothing else can get into the address. */
 export const zoneFolder = (id: string) => `zones/${/^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/.test(id) ? id : "unknown"}/`;
 
+/** What a district needs to open, whatever the time of day. */
+export const zoneFiles = (id: string) => ["zone.json", "city.json", "trees.json", "ground.webp", "ortho.webp"].map((file) => zoneFolder(id) + file);
+
 /** Reads a zone and converts its positions, once and for all, into scene coordinates. */
 export async function loadZone(id: string): Promise<Zone | null> {
   const map = await readOptionalJSON<MapZone>(`${zoneFolder(id)}zone.json`);
   if (!map) return null;
-  const { bounds, origin, ...rest } = map;
+  const { bounds, ...rest } = map;
+  const { origin } = rest;
   const s = (p: MapPoint): V2 => toScene(origin, p);
   const line = (l: MapPoint[]) => l.map(s);
   const surfaces = (polys: MapPoint[][][]) => polys.map((poly) => poly.map(line));

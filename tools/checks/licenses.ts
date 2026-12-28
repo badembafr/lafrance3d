@@ -34,7 +34,7 @@ export const licenses: Check = (files) => {
   });
   for (const { filePath, bytes } of files) {
     if (/^local\//.test(filePath)) defects.push({ filePath, message: "private file: it must stay on your machine" });
-    if (/^public\//.test(filePath) && filePath !== "public/zones/index.json" && !rows.some(([p]) => matches(p, filePath)))
+    if (/^public\//.test(filePath) && !/^public\/(zones|surroundings)\/index\.json$/.test(filePath) && !rows.some(([p]) => matches(p, filePath)))
       defects.push({ filePath, message: `not in ${REGISTER}: add its author, license and source` });
     if (BRANDS.test(filePath) || (/^src\/world\/life\/cars\//.test(filePath) && BRANDS.test(bytes.toString("utf8"))))
       defects.push({ filePath, message: "names a car maker: invent it" });

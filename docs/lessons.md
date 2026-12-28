@@ -18,7 +18,7 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Two buildings had each other's color, one had invented balconies | the default style was taken for a fact | nothing is invented: no survey, no balcony. A resident who describes the street is a survey, a screenshot of Street View is not. `zone/style.ts`, `zone/recipes.ts` |
 | Cars inside each other | they looked at distances between centers | footprints, checked along the way ahead, and a last refusal before moving. `traffic.ts`, `shared/boxes.ts` |
 | A boulevard jammed for good, cars that vanished at a crossroads | their way ended in the middle of the district, one car waited there and the others behind it; the tool said so, and was not believed | cars leave by real streets and come back out of sight; whoever is ahead goes first. `itinerary.ts`, `traffic.ts` |
-| A boulevard that became a lawn at the edge of the district | seen from the sky, trees hide the road | the streets that go on are drawn again outside. `surroundings.ts`, `pave` |
+| A boulevard that became a lawn at the edge of the district | seen from the sky, trees hide the road | the streets that go on are drawn again outside. `surroundings/square.ts`, `pave` |
 | People stuck behind a parked car, or walking on the tracks | they followed a line | they step aside, turn around, and only cross where it is allowed. `life/sidestep.ts`, `life/passages.ts` |
 | People inside bushes | leaves were not an obstacle | a thick bush stops people. `scenery.ts` |
 | Feet that slide | legs were moved by angles | the foot is planted, the leg follows. `human.ts` |

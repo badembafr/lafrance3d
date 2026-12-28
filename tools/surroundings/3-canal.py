@@ -30,7 +30,7 @@ empty = np.isnan(ground) & np.isnan(bat) & np.isnan(veg) & np.isnan(bridge)
 empty = cv2.morphologyEx(empty.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 n, lab, st, ce = cv2.connectedComponentsWithStats(empty)
 thick = [
-    (i, int(st[i, 4] * 0.25), [round(float(ce[i][0] * P + X0)), round(float(ce[i][1] * P + Z0))])
+    (i, int(st[i, 4] * 0.25), [round(float(ce[i][0] * P)), round(float(ce[i][1] * P))])
     for i in range(1, n)
     if st[i, 4] * 0.25 > 250
 ]

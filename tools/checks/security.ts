@@ -9,7 +9,7 @@ import { type Check, type Defect, isText, type RepoFile, search } from "./common
 /** Allowed file types, folder by folder. Everything else is refused. */
 const ALLOWED: [RegExp, RegExp][] = [
   [/^src\//, /\.(ts|css)$/],
-  [/^public\/(materials|zones)\//, /\.(webp|json)$/],
+  [/^public\/(materials|zones|surroundings)\//, /\.(webp|json)$/],
   [/^public\/models\//, /\.json$/],
   [/^public\/fonts\//, /\.(woff2|txt)$/],
   [/^public\/(images\/[\w-]+\.jpg|icon\.svg)$/, /./],

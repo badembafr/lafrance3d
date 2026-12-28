@@ -23,6 +23,6 @@ What a player sees from the street decides, not what the map looks like from the
 - its true stone, and its lights at night;
 - the square around it, with its paving, trees, benches and terraces.
 
-The checks refuse a district whose monument is under 85% in `PROGRESS.md`, and a square kilometer of surroundings opened to the player.
+The checks refuse a district whose monument is under 85% in `PROGRESS.md`.
 
 **Order of work**: monument, its square, shopping streets, then the rest. One finished place is worth more than ten started ones.

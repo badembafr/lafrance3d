@@ -5,7 +5,7 @@ import type { V2 } from "../../shared/coordinates.ts";
 import { d2, inRing, projected } from "../../shared/geometry.ts";
 import { cylinder, type Pose, parts, repeat } from "../helpers3d.ts";
 import { slabMaterial, trackMaterials } from "../street/ground.ts";
-import { type Line, tramTracks } from "../street/network.ts";
+import { type Line, tramTracks, type Within } from "../street/network.ts";
 import { platforms } from "../street/tram-stop.ts";
 import type { Served } from "./tram.ts";
 
@@ -92,10 +92,10 @@ function armsOf(p: V2, lines: Line[]): { heading: number; l: number }[] {
 }
 
 type Field = (x: number, z: number) => number;
-/** `road`: 1 on the drawn carriageway, 0 on a sidewalk. `limits`: how far the rails go on, out of the district. `surveyed`: feet of the masts read on the aerial photo. */
-export function layTracks(zone: Zone, ground: Field, road: Field, limits: number[] | undefined, surveyed: V2[]): Tracks {
+/** `road`: 1 on the drawn carriageway, 0 on a sidewalk. `within`: how far the rails go on, out of the district. `surveyed`: feet of the masts read on the aerial photo. */
+export function layTracks(zone: Zone, ground: Field, road: Field, within: Within | undefined, surveyed: V2[]): Tracks {
   const group = new THREE.Group();
-  const lines = tramTracks(zone, limits);
+  const lines = tramTracks(zone, within);
   if (!lines.length) return { zone, group, lines, posts: [], waitings: [], railings: [], middles: [] };
   // Grooved rails flush with the ground, in a rust-stained concrete border; the grass or tarmac between them comes from the aerial photo.
   const ribbon = (dec: number, w: number, h: number) => {

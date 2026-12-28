@@ -19,7 +19,7 @@ export interface Scenery {
   /** What stands around the district and hides the sky at its edges: without it, two districts that touch are lit differently on each side. */
   around?: Around;
 }
-/** Simple shapes of the surroundings, from `surroundings.json`. */
+/** Simple shapes of the surroundings. */
 export interface Around {
   volumes: { ring: [number, number][]; top: (x: number, z: number) => number }[];
   /** x, ground, z, height, radius. */
@@ -27,7 +27,7 @@ export interface Around {
   ground: (x: number, z: number) => number;
 }
 /** How far around the district one looks for what hides the sky, in meters. */
-const AROUND = 80;
+export const AROUND = 80;
 /** Tint of a surface nobody has read, from 0 to 255. */
 const UNKNOWN: [number, number, number] = [110, 106, 100];
 const N = 256;

@@ -124,6 +124,11 @@ export class Obstacles {
           (discs.get(k) ?? discs.set(k, []).get(k)!).push(q);
         }
   }
+  /** Round obstacles that replace all the previous ones. */
+  setDiscs(l: Disc[]) {
+    this.discs.clear();
+    this.addDiscs(l);
+  }
   /** Takes away a round obstacle that has just been knocked down. */
   removeDisc(disc: Disc) {
     for (const list of this.discs.values()) {
@@ -243,7 +248,8 @@ export class Obstacles {
 
 /** Walls of districts that touch, as one. Each one only holds what stands on its own ground; `outside` holds the rest: the simple shapes around them. */
 export class JoinedObstacles extends Obstacles {
-  outside: Obstacles | null = null;
+  /** Those of the surroundings: they only count out of every district. */
+  outside: Obstacles[] = [];
   private readonly parts: { frame: Frame; walls: Obstacles }[] = [];
 
   constructor() {
@@ -268,8 +274,7 @@ export class JoinedObstacles extends Obstacles {
       // Well inside a district, nothing else counts.
       if (x0 > frame.x0 && x1 < frame.x1 && z0 > frame.z0 && z1 < frame.z1) return met;
     }
-    if (this.outside) met.push(this.outside);
-    return met;
+    return met.concat(this.outside);
   }
   private at(x: number, z: number) {
     return (this.parts.find(({ frame }) => inFrame([x, z], frame)) ?? this.parts[0])?.walls;

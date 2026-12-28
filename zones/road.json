@@ -1,0 +1,132 @@
+{
+  "_note": "The road from Saint-Denis to la Villette, along the canal, cut in pieces that share a side: two people who start from both ends meet exactly. A car can already be driven from one end to the other on the real streets inside. frame: west, north, east, south, in the coordinates of the game. To move a side, change both pieces that share it, before anyone builds them.",
+  "name": "De Saint-Denis à la Villette",
+  "chain": "93-seine-saint-denis/saint-denis/canal",
+  "origin": {
+    "x": 653090,
+    "y": 6870815
+  },
+  "ends": ["93-seine-saint-denis/saint-denis/canal", "75-paris/paris/boulevard-de-la-villette"],
+  "pieces": [
+    {
+      "n": 1,
+      "name": "Boulevard Marcel Sembat",
+      "place": "boulevard Marcel Sembat, Saint-Denis",
+      "frame": [-660, 195, -380, 565]
+    },
+    {
+      "n": 2,
+      "name": "Porte de Paris",
+      "place": "place de la Porte de Paris, Saint-Denis",
+      "frame": [-380, 445, -90, 815]
+    },
+    {
+      "n": 3,
+      "name": "Jardin de l'Écluse",
+      "place": "avenue du Président Wilson, Saint-Denis",
+      "frame": [-400, 815, 95, 1035]
+    },
+    {
+      "n": 4,
+      "name": "Stade de France",
+      "place": "rue Jesse Owens, Saint-Denis",
+      "frame": [-140, 1035, 360, 1335]
+    },
+    {
+      "n": 5,
+      "name": "Rue El Ouafi Boughera",
+      "place": "rue El Ouafi Boughera, Saint-Denis",
+      "frame": [200, 1335, 655, 1635]
+    },
+    {
+      "n": 6,
+      "name": "Parc Éli Lotar",
+      "place": "quai Adrien Agnès, Aubervilliers",
+      "frame": [475, 1635, 830, 1935]
+    },
+    {
+      "n": 7,
+      "name": "Pont du Landy",
+      "place": "rue du Landy, Aubervilliers",
+      "frame": [650, 1935, 970, 2285]
+    },
+    {
+      "n": 8,
+      "name": "Quai Jean-Marie Tjibaou",
+      "place": "quai Jean-Marie Tjibaou, Aubervilliers",
+      "frame": [790, 2285, 1110, 2635]
+    },
+    {
+      "n": 9,
+      "name": "Quai François Mitterrand",
+      "place": "quai François Mitterrand, Aubervilliers",
+      "frame": [930, 2635, 1250, 2985]
+    },
+    {
+      "n": 10,
+      "name": "Quai Gambetta",
+      "place": "quai Gambetta, Aubervilliers",
+      "frame": [1070, 2985, 1390, 3335]
+    },
+    {
+      "n": 11,
+      "name": "Parc Josette et Maurice Audin",
+      "place": "quai Lucien Lefranc, Aubervilliers",
+      "frame": [1210, 3335, 1530, 3685]
+    },
+    {
+      "n": 12,
+      "name": "Quai de l'Allier",
+      "place": "quai de l'Allier, Paris",
+      "frame": [1350, 3685, 1670, 4035]
+    },
+    {
+      "n": 13,
+      "name": "Quai de la Charente",
+      "place": "quai de la Charente, Paris",
+      "frame": [1490, 4035, 1810, 4385]
+    },
+    {
+      "n": 14,
+      "name": "Quai de la Gironde",
+      "place": "quai de la Gironde, Paris",
+      "frame": [1630, 4385, 1960, 4735]
+    },
+    {
+      "n": 15,
+      "name": "Rond-point des Canaux",
+      "place": "quai de l'Oise, Paris",
+      "frame": [1700, 4735, 2010, 4985]
+    },
+    {
+      "n": 16,
+      "name": "Quai de l'Oise",
+      "place": "quai de l'Oise, Paris",
+      "frame": [1375, 4985, 1870, 5215]
+    },
+    {
+      "n": 17,
+      "name": "Pont de Crimée",
+      "place": "rue de Crimée, Paris",
+      "frame": [1075, 5215, 1560, 5440]
+    },
+    {
+      "n": 18,
+      "name": "Bassin de la Villette",
+      "place": "quai de la Loire, Paris",
+      "frame": [775, 5440, 1265, 5665]
+    },
+    {
+      "n": 19,
+      "name": "Place de Stalingrad",
+      "place": "place de la Bataille de Stalingrad, Paris",
+      "frame": [575, 5665, 960, 5965]
+    },
+    {
+      "n": 20,
+      "name": "Jaurès",
+      "place": "boulevard de la Villette, Paris",
+      "frame": [560, 5965, 910, 6315]
+    }
+  ]
+}
