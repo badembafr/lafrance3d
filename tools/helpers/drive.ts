@@ -3,7 +3,7 @@
  * Drives through every street: what blocks a car, holes, missing road, and what each view costs to draw.
  * It also keeps twelve views without any name on one picture: show it to someone who knows the place.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
@@ -12,7 +12,7 @@ import { inGame, openDistrict } from "./district.ts";
 import { viewpoints } from "./landmarks.ts";
 import { nonsense } from "./nonsense.ts";
 import { misplacedIn, waters } from "./placed.ts";
-import { cross, summary, sunkFronts } from "./roadworthy.ts";
+import { cross, summary, sunkDoors } from "./roadworthy.ts";
 import { streetLife } from "./street-life.ts";
 import { BARE, photograph } from "./viewer.ts";
 
@@ -26,13 +26,12 @@ const { page, errors, close } = await openGame(id, VIEW);
 try {
   const defects = await cross(page);
   console.log(summary(defects));
-  const { panels } = JSON.parse(readFileSync(`public/zones/${id}/city.json`, "utf8")) as { panels: number[][] };
-  const sunk = await sunkFronts(page, panels);
+  const { doors, wrong: sunk } = await sunkDoors(page);
   if (sunk.length)
     console.log(
-      `sunk doors    ${sunk.length} buildings: ${sunk
+      `sunk doors    ${sunk.length} of ${doors}: ${sunk
         .slice(0, 6)
-        .map((s) => `${s.depth.toFixed(1)} m at ${s.x},${s.z}`)
+        .map((s) => `${Math.abs(s.depth).toFixed(1)} m ${s.depth > 0 ? "of earth" : "of air"} at ${s.x},${s.z}`)
         .join("; ")}${sunk.length > 6 ? "; ..." : ""}`,
     );
   const { found } = await nonsense(page, waters(zone));

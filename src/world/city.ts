@@ -98,6 +98,8 @@ export interface City {
   fences: FenceSurvey[];
   masts: V2[];
   streetLamps: LampSurvey[];
+  /** Sill of each door and shop window: x, height, z, and the direction it looks to. */
+  thresholds: number[][];
   waterway: Waterway;
   /** What carries walkers over the water, added by whoever builds it: a height, or not a number elsewhere. */
   decks: ((x: number, z: number) => number)[];
@@ -250,6 +252,7 @@ export async function loadCity(
     compositions: v.compositions,
     setbacks: meters(v.setbacks),
     batches: v.batches,
+    street: grounds.ground,
   });
   placeInfo(v.lighting);
 
@@ -534,6 +537,7 @@ export async function loadCity(
     group,
     ground: groundHeight,
     pots: potFoliage(built),
+    thresholds: built.thresholds,
     road: grounds.road,
     ramps: grounds.ramps,
     lawns: grounds.lawns,

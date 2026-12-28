@@ -128,12 +128,55 @@ export interface Entry {
   setbacks: Float32Array;
   batches: [number, number][];
   shops?: Set<number>;
+  /** Height of the ground: on a slope, a facade starts where one walks, not at the lowest corner of its building. */
+  street?: (x: number, z: number) => number;
 }
 export interface Built {
   batches: Batch[];
+  /** Sill of each door and shop window: x, height, z, then the direction it looks to. A check walks in front of them. */
+  thresholds: number[][];
   pipes: number[][];
   dishes: number[][];
   plants: number[][];
+}
+
+/** Height of a ground floor that takes up a slope: lower, no door fits; higher, it looks like a hangar. In meters. */
+const LOWEST = 2.35;
+const HIGHEST = 4.3;
+/** Below this, nobody sees that a street climbs. */
+const FLAT = 0.22;
+
+/**
+ * How high the street is in front of a facade, above the lowest corner of its building: the lowest point, then what each bay adds to it.
+ * Without this, a street that climbs buries doors and shop windows.
+ */
+function risesAlong(
+  S: Seg[],
+  at: (u: number) => Seg,
+  point: (s: Seg, u: number, v: number, d: number) => number[],
+  street: Entry["street"],
+  nb: number,
+  cw: number,
+  L: number,
+  top: number,
+): { foot: number; more: number[] } {
+  if (!street) return { foot: 0, more: [] };
+  const rise = (u: number) => {
+    const s = at(u);
+    const levels = [0.7, 1.5].map((d) => {
+      const [x, , z] = point(s, Math.max(s.u0, Math.min(s.u1, u)), 0, d);
+      return street(x, z) - s.ground;
+    });
+    return Math.max(0, Math.min(...levels));
+  };
+  // The highest point in front of each bay: nothing may be buried.
+  const each = Array.from({ length: nb }, (_, i) => Math.max(...[0.2, 0.5, 0.8].map((k) => rise(Math.min(L - 0.05, (i + k) * cw)))));
+  const lowest = Math.min(...each, rise(S[0].u0 + 0.1), rise(L - 0.1));
+  const highest = Math.max(...each);
+  // Flat, or a facade that looks onto a bank higher than itself.
+  if (highest < FLAT || lowest > top - 2.6) return { foot: 0, more: [] };
+  const foot = lowest < FLAT ? 0 : lowest;
+  return { foot, more: each.map((v) => Math.max(0, v - foot)) };
 }
 
 export function buildBuildings(E: Entry): Built {
@@ -141,6 +184,7 @@ export function buildBuildings(E: Entry): Built {
   const pipes: number[][] = [];
   const dishes: number[][] = [];
   const plants: number[][] = [];
+  const thresholds: number[][] = [];
   const batch = (x: number, z: number) => {
     const k = `${Math.floor(x / 72)},${Math.floor(z / 72)}`;
     return (
@@ -361,33 +405,69 @@ export function buildBuildings(E: Entry): Built {
       bays.push(R[R.length - 1]);
     };
 
+    const sill = (u: number, v: number) => {
+      const s = segA(u);
+      thresholds.push([...point(s, u, v, 0), Math.atan2(s.dx, -s.dz)]);
+    };
+
     add(0, L, -0.7, Hmax + 0.01, 0, base, wall);
     const v4 = [[], [], [], []];
     const cache = (a: number[], b: number[], c: number[], d: number[]) => T.shadow.quad([a, b, c, d], [0, 1, 0], v4, []);
     for (const s of freeR ? [] : S)
       cache(point(s, s.u0, -0.7, -0.32), point(s, s.u1, -0.7, -0.32), point(s, s.u1, s.hB, -0.32), point(s, s.u0, s.hA, -0.32));
     const pane = !composition && style > 0.5 && isFree && cw > 1.5 && L > 1.9 && G.L > 1.9;
+    const climb = pane ? risesAlong(S, segA, point, E.street, nb, cw, L, Hmax) : { foot: 0, more: [] };
+    const { foot } = climb;
+    /** The street in front of a bay, above the foot of the building. */
+    const step = (i: number) => foot + (climb.more[i] ?? 0);
+    const stepAt = (u: number) => step(Math.max(0, Math.min(nb - 1, Math.floor(u / cw))));
     const storeys: { j: number; v: number; h: number }[] = [];
-    for (let j = 0, v = 0; v + 2.2 < Hmax + 0.3 && j < 40; j++) {
-      const h = j ? fh : h0;
-      storeys.push({ j, v, h });
-      v += h;
-    }
+    const rows = (first: number, each: number) => {
+      for (let j = 0, v = foot; v + 2.2 < Hmax + 0.3 && j < 40; j++) {
+        const h = j ? each : first;
+        storeys.push({ j, v, h });
+        v += h;
+      }
+    };
+    // Floors stay at the same height all around the building: only the ground floor takes up the slope.
+    let above = h0;
+    while (above - foot < LOWEST) above += fh;
+    const left = Hmax - foot - h0;
+    if (!foot || above - foot < HIGHEST || balc.length || left < 2) rows(above - foot, fh);
+    else rows(h0, Math.max(2.5, Math.min(3.6, left / Math.max(1, Math.round(left / fh)))));
     const last = storeys.filter((e) => e.v + e.h < Hmax + 0.5).length - 1;
-    const doorI = Math.floor(random * nb);
-    const doorOk = pane && style < 5.5 && possible((doorI + 0.5) * cw - 0.8, (doorI + 0.5) * cw + 0.8, 0.01, 2.4);
+    const wanted = Math.floor(random * nb);
+    const fits = (i: number) => {
+      const c = (i + 0.5) * cw;
+      return step(i) - foot + 2.3 < (storeys[0]?.h ?? 0) - 0.2 && possible(c - 0.8, c + 0.8, step(i) + 0.01, step(i) + 2.4);
+    };
+    // Where the street has climbed too high for a door, it opens a little lower.
+    const doorI = climb.more.length ? (climb.more.map((_, k) => (wanted + k) % nb).find(fits) ?? wanted) : wanted;
+    const doorOk = pane && style < 5.5 && fits(doorI);
     // Base, floor string courses and cornice
     if (pane || (style > 0.5 && L > 3 && !freeR)) {
       const threshold = doorOk ? [(doorI + 0.5) * cw - 1, (doorI + 0.5) * cw + 1] : null;
       const bottom = style === 4 ? 0.25 : style === 6 ? 0.35 : 0.55;
-      if (!shop && S.every((s) => s.partyWall < 1))
-        for (const [a, b] of threshold
-          ? [
-              [0, threshold[0]],
-              [threshold[1], L],
-            ]
-          : [[0, L]])
-          add(a, b, -0.7, bottom, 0.022, style === 1 && random > 0.5 ? WALL.stone : WALL.concrete, style < 3 ? blend(wall, 0x8b857a, 0.6) : dark);
+      if (!shop && S.every((s) => s.partyWall < 1)) {
+        // On a slope, the base climbs in steps, one per bay.
+        const stretches = climb.more.length ? climb.more.map((_, i) => [i * cw, Math.min(L, (i + 1) * cw), step(i)]) : [[0, L, foot]];
+        for (const [from, to, y] of stretches)
+          for (const [a, b] of threshold
+            ? [
+                [from, Math.min(to, threshold[0])],
+                [Math.max(from, threshold[1]), to],
+              ]
+            : [[from, to]])
+            add(
+              a,
+              b,
+              -0.7,
+              y + bottom,
+              0.022,
+              style === 1 && random > 0.5 ? WALL.stone : WALL.concrete,
+              style < 3 ? blend(wall, 0x8b857a, 0.6) : dark,
+            );
+      }
       if (style < 2.5)
         for (const e of storeys)
           if (e.j && e.v < Hmax - 0.6) add(0, L, e.v - 0.16, e.v, style < 1.5 ? 0.05 : 0.03, brick ? WALL.concrete : base, brick ? concrete : bright);
@@ -543,6 +623,14 @@ export function buildBuildings(E: Entry): Built {
             if (random < 0.35 || e.v + e.h * 1.4 < Hmax) continue;
           }
           y1 = Math.min(y1, e.h - 0.3);
+          /** What the street has climbed in front of this bay. */
+          const up = e.j ? 0 : step(i) - foot;
+          if (up) {
+            // The window keeps its lintel; its sill goes up with the street, until there is no room for a window.
+            y0 = Math.max(y0, up + 0.8);
+            if (!store && !door && y1 - y0 < 0.75) continue;
+          }
+          const base0 = e.v + up;
           let u0 = c - w / 2;
           let u1 = c + w / 2;
           const v0 = e.v + y0;
@@ -550,9 +638,15 @@ export function buildBuildings(E: Entry): Built {
           if (store) {
             const seen0 = i * cw + 0.22;
             const seen1 = (i + 1) * cw - 0.22;
-            if (possible(seen0, seen1, 0.3, 2.85)) {
-              bay(seen0, seen1, 0.34, 2.78, -0.16, { type: random2 > 0.7 ? BAY.curtain : BAY.shopWindow, hue: blend(acc, 0x202326, 0.5), part: 3 });
-              add(seen0 - 0.12, seen1 + 0.12, 2.8, 3.36, 0.07, WALL.plaster, blend(acc, 0x2a2622, 0.35));
+            const roof = Math.min(2.78, e.h - up - 0.62);
+            if (roof > 1.9 && possible(seen0, seen1, base0 + 0.3, base0 + roof + 0.07)) {
+              sill(c, base0);
+              bay(seen0, seen1, base0 + 0.34, base0 + roof, -0.16, {
+                type: random2 > 0.7 ? BAY.curtain : BAY.shopWindow,
+                hue: blend(acc, 0x202326, 0.5),
+                part: 3,
+              });
+              add(seen0 - 0.12, seen1 + 0.12, base0 + roof + 0.02, base0 + roof + 0.58, 0.07, WALL.plaster, blend(acc, 0x2a2622, 0.35));
             }
             continue;
           }
@@ -561,17 +655,18 @@ export function buildBuildings(E: Entry): Built {
             const dw = wood ? 1.24 : 1.7;
             const a0 = c - dw / 2;
             const a1 = c + dw / 2;
-            if (possible(a0, a1, 0.02, 2.45)) {
-              bay(a0, a1, 0.02, Math.min(2.42, e.h - 0.35), -0.26, {
+            if (possible(a0, a1, base0 + 0.02, base0 + 2.45)) {
+              sill(c, base0);
+              bay(a0, a1, base0 + 0.02, base0 + Math.min(2.42, e.h - up - 0.3), -0.26, {
                 type: wood ? BAY.woodDoor : BAY.hall,
                 hue: wood ? [0x4a2f22, 0x23392f, 0x5a1f1c, 0x26364d, 0x6b5a46][Math.floor(h * 5)] : 0x6f7478,
                 part: 2,
               });
               if (wood) {
-                add(a0 - 0.15, a0, 0, 2.58, 0.03, base === WALL.stone ? WALL.stone : WALL.plaster, bright);
-                add(a1, a1 + 0.15, 0, 2.58, 0.03, base === WALL.stone ? WALL.stone : WALL.plaster, bright);
-                add(a0 - 0.15, a1 + 0.15, 2.42, 2.6, 0.05, WALL.plaster, bright);
-              } else add(a0 - 0.4, a1 + 0.4, 2.52, 2.66, 0.9, WALL.concrete, concrete);
+                add(a0 - 0.15, a0, base0, base0 + 2.58, 0.03, base === WALL.stone ? WALL.stone : WALL.plaster, bright);
+                add(a1, a1 + 0.15, base0, base0 + 2.58, 0.03, base === WALL.stone ? WALL.stone : WALL.plaster, bright);
+                add(a0 - 0.15, a1 + 0.15, base0 + 2.42, base0 + 2.6, 0.05, WALL.plaster, bright);
+              } else add(a0 - 0.4, a1 + 0.4, base0 + 2.52, base0 + 2.66, 0.9, WALL.concrete, concrete);
             }
             continue;
           }
@@ -661,10 +756,12 @@ export function buildBuildings(E: Entry): Built {
     if (composition) compose(composition);
     if (style === 6 && !composition && isFree && G.L > 7 && !shop) {
       const c = L * (0.3 + 0.4 * random);
-      if (possible(c - 1.6, c + 1.6, 0.02, 3.1)) bay(c - 1.5, c + 1.5, 0.02, 3, -0.14, { type: BAY.garage, hue: blend(acc, 0x8a8f92, 0.6) });
+      const y = stepAt(c);
+      if (possible(c - 1.6, c + 1.6, y + 0.02, y + 3.1))
+        bay(c - 1.5, c + 1.5, y + 0.02, y + 3, -0.14, { type: BAY.garage, hue: blend(acc, 0x8a8f92, 0.6) });
     }
     if (isFree && !freeR && L > 3 && S.every((s) => s.partyWall < 1)) {
-      for (let u = 0; u < L - 0.8; u += 3.2) streak(u, Math.min(L, u + 3.2), 1.25, 1.95, 0.1 + 0.16 * rand(u, gr, 3));
+      for (let u = 0; u < L - 0.8; u += 3.2) streak(u, Math.min(L, u + 3.2), stepAt(u + 1.6) + 1.25, 1.95, 0.1 + 0.16 * rand(u, gr, 3));
     }
     S.forEach((s, i) => {
       if (s.L > 1.2 && flats[i] > 3.5 && !freeR)
@@ -1110,5 +1207,5 @@ export function buildBuildings(E: Entry): Built {
       T.i.push(b0, b0 + 1, b0 + 2);
     }
   }
-  return { batches: [...batches.values()], pipes, dishes, plants };
+  return { batches: [...batches.values()], pipes, thresholds, dishes, plants };
 }

@@ -1128,7 +1128,7 @@ export class Session {
       });
       if (a.impact > calm + 0.1) this.sounds.thud(Math.min(1, a.impact / 4));
     }
-    this.roadNoises(dt, flat, before);
+    this.roadNoises(dt, before);
     this.wheelHeights = heights;
     a.y += (plane.y - a.y) * (a.y ? Math.min(1, dt * 14) : 1);
     a.slope += (plane.slope - a.slope) * Math.min(1, dt * 10);
@@ -1143,7 +1143,7 @@ export class Session {
   }
 
   /** An empty tire flaps, puddles fly, a hurt motor smokes. `empty`: flat tires at the last step. */
-  private roadNoises(dt: number, flat: number[], empty: number) {
+  private roadNoises(dt: number, empty: number) {
     const { driver: a, car } = this;
     const now = a.worn.filter((w) => w >= FLAT).length;
     if (now > empty) {

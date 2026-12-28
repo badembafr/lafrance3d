@@ -196,6 +196,9 @@ export function buildStreet(
       bat: q[0],
     }))
     .filter((f) => d2(f.a, f.b) > 1.6 && f.H > 3.4 && f.partyWall < 1);
+  /** Foot of a facade where one walks: on a slope, it is higher than the lowest corner of the building. `n`: where the facade looks. */
+  const footAt = (f: { ground: number }, p: V2, n: number) =>
+    Math.max(f.ground, Math.min(...[0.7, 1.5].map((d) => ground(p[0] + Math.cos(n) * d, p[1] + Math.sin(n) * d))));
   const plates = new Map<string, Pose[]>();
   for (const o of nodes.values())
     if (o.n >= 3)
@@ -210,7 +213,7 @@ export function buildStreet(
           const p: V2 = [f.a[0] + ((f.b[0] - f.a[0]) * s) / L, f.a[1] + ((f.b[1] - f.a[1]) * s) / L];
           const d = d2(o.p, p);
           const n = c + Math.PI / 2;
-          if (d < 24 && (!m || d < m.d)) m = { d, p: [p[0] + Math.cos(n) * 0.05, p[1] + Math.sin(n) * 0.05], heading: n, y: f.ground };
+          if (d < 24 && (!m || d < m.d)) m = { d, p: [p[0] + Math.cos(n) * 0.05, p[1] + Math.sin(n) * 0.05], heading: n, y: footAt(f, p, n) };
         }
         if (m) {
           const l = plates.get(name) ?? plates.set(name, []).get(name)!;
@@ -455,7 +458,8 @@ export function buildStreet(
     neons.push(material);
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, w), new THREE.MeshStandardMaterial({ color: me.board, roughness: 0.7 }));
     mesh.add(new THREE.Mesh(new THREE.PlaneGeometry(w, 0.62).rotateY(Math.PI / 2).translate(0.0706, 0, 0), material));
-    mesh.position.set(p[0] + Math.cos(n) * 0.09, f.ground + 3.08, p[1] + Math.sin(n) * 0.09);
+    const foot = footAt(f, p, n);
+    mesh.position.set(p[0] + Math.cos(n) * 0.09, foot + 3.08, p[1] + Math.sin(n) * 0.09);
     mesh.rotation.y = -n;
     group.add(mesh);
     lightSpots(p[0] + Math.cos(n) * 1.8, p[1] + Math.sin(n) * 1.8, 8, me.glow, 1);
@@ -492,12 +496,12 @@ export function buildStreet(
     });
     neons.push(material2);
     const mesh2 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.09), material2);
-    mesh2.position.set(dr[0], f.ground + 3.95, dr[1]);
+    mesh2.position.set(dr[0], foot + 3.95, dr[1]);
     mesh2.rotation.y = -n;
     mesh2.castShadow = true;
     group.add(mesh2);
     if (/bakery|convenience|grocer|butcher|cafe|restaurant|fast_food|florist|bar/.test(k))
-      stores.push({ x: p[0], y: f.ground + 2.78, z: p[1], heading: n, e: Math.min(1.25, w / 3.4), tint: me.board });
+      stores.push({ x: p[0], y: foot + 2.78, z: p[1], heading: n, e: Math.min(1.25, w / 3.4), tint: me.board });
   }
   if (stores.length) {
     const geometry = parts([

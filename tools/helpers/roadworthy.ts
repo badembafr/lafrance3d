@@ -62,35 +62,31 @@ export const cross = (page: Page): Promise<RoadDefect[]> =>
   });
 
 export interface Sunk {
-  building: number;
+  /** Meters of earth in front of the door; negative when it hangs above the sidewalk. */
   depth: number;
   x: number;
   z: number;
 }
-/** Street fronts whose foot is lower than the ground in front of them: their doors disappear into the sidewalk. The deepest point of each building. */
-export const sunkFronts = (page: Page, panels: number[][]): Promise<Sunk[]> =>
-  page.evaluate((panels) => {
+/** Doors and shop windows that open into the ground, or above it: a street that climbs, and a facade that does not follow. The worst first. */
+export const sunkDoors = (page: Page): Promise<{ doors: number; wrong: Sunk[] }> =>
+  page.evaluate(() => {
     // biome-ignore lint/suspicious/noExplicitAny: the session is only exposed to tests
     const { scenery, zone } = (window as any).lafrance3d;
     const { x0, z0, x1, z1 } = zone.frame;
-    const DOOR = 0.4;
-    const worst = new Map<number, Sunk>();
-    for (const [building, ax, az, bx, bz, foot] of panels.map((p) => p.map((v, i) => (i ? v / 100 : v)))) {
-      const length = Math.hypot(bx - ax, bz - az);
-      if (length < 1.5) continue;
-      const [nx, nz] = [-(bz - az) / length, (bx - ax) / length];
-      for (const t of [0.2, 0.5, 0.8])
-        for (const side of [1, -1]) {
-          const at = (d: number): [number, number] => [ax + (bx - ax) * t + nx * side * d, az + (bz - az) * t + nz * side * d];
-          const [x, z] = at(0.7);
-          if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-          if (![3, 5, 7].some((d) => scenery.city.road(...at(d)) > 0.5) || !scenery.city.isFree(x, z)) continue;
-          const depth = scenery.ground(x, z) - foot;
-          if (depth > DOOR && depth > (worst.get(building)?.depth ?? 0)) worst.set(building, { building, depth, x: Math.round(x), z: Math.round(z) });
-        }
+    const [BURIED, HANGING] = [0.35, -0.6];
+    const wrong: Sunk[] = [];
+    let doors = 0;
+    for (const [x, y, z, heading] of scenery.city.thresholds) {
+      const at = (d: number): [number, number] => [x + Math.cos(heading) * d, z + Math.sin(heading) * d];
+      const [px, pz] = at(0.8);
+      if (px < x0 || px > x1 || pz < z0 || pz > z1 || !scenery.city.isFree(px, pz)) continue;
+      if (![3, 5, 7].some((d) => scenery.city.road(...at(d)) > 0.5)) continue;
+      doors++;
+      const depth = Math.min(scenery.ground(px, pz), scenery.ground(...at(1.5))) - y;
+      if (depth > BURIED || depth < HANGING) wrong.push({ depth, x: Math.round(x), z: Math.round(z) });
     }
-    return [...worst.values()].sort((a, b) => b.depth - a.depth);
-  }, panels);
+    return { doors, wrong: wrong.sort((a, b) => Math.abs(b.depth) - Math.abs(a.depth)) };
+  });
 
 export function summary(defects: RoadDefect[]) {
   if (!defects.length) return "every street can be driven.";

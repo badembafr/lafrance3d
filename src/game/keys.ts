@@ -109,7 +109,9 @@ export class Keys {
     type Layout = { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } };
     void (globalThis.navigator as (Navigator & Layout) | undefined)?.keyboard
       ?.getLayoutMap?.()
-      .then((map) => map.forEach((letter, code) => this.letters.set(code, letter.toUpperCase())))
+      .then((map) => {
+        for (const [code, letter] of map) this.letters.set(code, letter.toUpperCase());
+      })
       .catch(() => {});
   }
 
