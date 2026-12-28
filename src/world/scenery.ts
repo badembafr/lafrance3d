@@ -9,7 +9,7 @@ import { LampMap } from "../rendering/lamps.ts";
 import type { PlaceLight } from "../rendering/lighting.ts";
 import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
 import { inPolygon } from "../shared/geometry.ts";
-import { painted } from "../shared/pacing.ts";
+import { type Pace, painted } from "../shared/pacing.ts";
 import { type City, loadCity } from "./city.ts";
 import type { Pose } from "./helpers3d.ts";
 import type { Spot } from "./life/crowd.ts";
@@ -89,6 +89,8 @@ export interface SceneryOptions {
   neighbors: Frame[];
   /** It joins a game that is already running: textures and people are there, and the surroundings of another district are shown. */
   joins?: boolean;
+  /** How long the work may last between two images. */
+  pace: Pace;
 }
 
 /** Loads the files of a zone and builds the city, its surroundings, the street, the tracks and the vegetation. */
@@ -96,7 +98,7 @@ export async function buildScenery(
   zone: Zone,
   atmosphere: Atmosphere,
   timeOfDay: TimeOfDay,
-  { mobile, lite, neighbors, joins }: SceneryOptions,
+  { mobile, lite, neighbors, joins, pace }: SceneryOptions,
   progress: (part: number) => void,
 ): Promise<Scenery> {
   let apexes = 0;
@@ -120,7 +122,7 @@ export async function buildScenery(
   photo.colorSpace = THREE.SRGBColorSpace;
   const bareGround = await step(texture(`${base}ground.webp`).then(groundPhoto, () => photo));
   const [city, plants] = await Promise.all([
-    step(loadCity(`${base}city.json`, photo, bareGround, zone, mobile, light, pendingPlants)),
+    step(loadCity(`${base}city.json`, photo, bareGround, zone, mobile, light, pace, pendingPlants)),
     step(pendingPlants),
     joins ? undefined : loadMaterialMaps(lite, () => step(undefined)),
     step(loadFurniture()),

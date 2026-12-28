@@ -3,7 +3,7 @@ import type { Zone } from "../../data/zone.ts";
 import { shadow } from "../../game/bike.ts";
 import { goneAt } from "../../rendering/vanish.ts";
 import { type Box, touch } from "../../shared/boxes.ts";
-import type { V2 } from "../../shared/coordinates.ts";
+import { type Frame, inFrame, type V2 } from "../../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../../shared/geometry.ts";
 import { rand } from "../../shared/random.ts";
 import type { Why } from "../../ui/shouts.ts";
@@ -112,7 +112,7 @@ export class Crowd {
   readonly walkers: Walker[] = [];
   readonly frozen: { frozen: Frozen; x: number; z: number }[] = [];
   readonly lines: Line[];
-  readonly passages: Passage[];
+  readonly passages: Passage[] = [];
   /** Passages that start from each sidewalk. */
   private readonly doors = new Map<Line, { s: number; passage: Passage; way: 1 | -1 }[]>();
   private readonly bodies: Body[] = [];
@@ -127,21 +127,51 @@ export class Crowd {
   constructor(
     zone: Zone,
     private readonly scene: THREE.Scene,
-    private readonly place: Place,
+    readonly place: Place,
     spots: Spot[],
     private readonly around: Surroundings,
   ) {
     const bond = place.mobile ? "phone" : "computer";
     this.gone = goneAt(place.mobile);
     this.lines = sidewalks(zone, place);
-    this.passages = passages(zone, place, this.lines);
+    this.link(zone);
+    if (this.lines.length) for (let i = 0; i < WALKERS[bond]; i++) this.addWalker(i);
+    for (const p of spots) this.spot(p);
+    this.formGroups(GROUPS[bond]);
+  }
+
+  /** Ways from one sidewalk to another. */
+  private link(zone: Zone) {
+    this.passages.splice(0, Infinity, ...passages(zone, this.place, this.lines));
+    this.doors.clear();
     for (const passage of this.passages)
       passage.exits.forEach(({ line, s }, i) => {
         this.doors.set(line, [...(this.doors.get(line) ?? []), { s, passage, way: i ? -1 : 1 }]);
       });
-    if (this.lines.length) for (let i = 0; i < WALKERS[bond]; i++) this.addWalker(i);
-    for (const p of spots) this.spot(p);
-    this.formGroups(GROUPS[bond]);
+  }
+
+  /** People who will sit and wait in a district that has just arrived: one for each image, so that nothing freezes. */
+  private readonly expected: Spot[] = [];
+  /** The map has grown: `lines` are the sidewalks of the new district, `zone` is the whole map. */
+  grow(zone: Zone, lines: Line[], spots: Spot[]) {
+    this.lines.push(...lines);
+    this.link(zone);
+    this.expected.push(...spots);
+  }
+  /** A district has left: nobody walks or waits there any more. */
+  shrink(zone: Zone, frame: Frame) {
+    const gone = (p: V2) => inFrame(p, frame) && !inFrame(p, zone.frame);
+    const kept = this.lines.filter((line) => !gone(line.p[line.p.length >> 1]));
+    this.lines.splice(0, Infinity, ...kept);
+    this.link(zone);
+    for (const m of this.walkers) if (!kept.includes(m.line) && !m.passage && kept.length) Object.assign(m, { line: kept[0], s: 1 });
+    for (let i = this.frozen.length - 1; i >= 0; i--) {
+      const { frozen, x, z } = this.frozen[i];
+      if (!gone([x, z])) continue;
+      frozen.mesh.removeFromParent();
+      this.frozen.splice(i, 1);
+    }
+    for (let i = this.expected.length - 1; i >= 0; i--) if (gone([this.expected[i].x, this.expected[i].z])) this.expected.splice(i, 1);
   }
 
   /** `focus`: what the player is looking at. */
@@ -151,6 +181,8 @@ export class Crowd {
       this.sphere.radius = 1.3;
       return frustum.intersectsSphere(this.sphere);
     };
+    const newcomer = this.expected.shift();
+    if (newcomer) this.spot(newcomer);
     this.bodies.length = 0;
     this.bodies.push(...this.around.bodies());
     const rush = this.around.rush();

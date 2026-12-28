@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Work } from "../../shared/pacing.ts";
 import { SHARP, WALL } from "../material-maps.ts";
 import { type Front, type Opening, plainBoard, type Shop, shareOpenings, surveyedBoard } from "../street/shopfronts.ts";
 import { HIGHEST, LOWEST, raiseGroundFloor, risesAlong } from "./climb.ts";
@@ -161,7 +162,8 @@ function facing(S: Seg[], q: [number, number], out: [number, number], beyond = 0
   });
 }
 
-export function buildBuildings(E: Entry): Built {
+/** Facades, panel by panel. It yields between two of them: a game that is running builds them little by little. */
+export function* buildBuildings(E: Entry): Work<Built> {
   const batches = new Map<string, Batch>();
   const pipes: number[][] = [];
   const dishes: number[][] = [];
@@ -212,7 +214,7 @@ export function buildBuildings(E: Entry): Built {
     return [s.a[0] + s.dx * t - s.dz * d, s.ground + v, s.a[1] + s.dz * t + s.dx * d];
   };
 
-  groups.forEach((G, ig) => {
+  const raise = (G: (typeof groups)[number], ig: number) => {
     const style2 = E.styles[G.b];
     if (!style2) return;
     const [style, fh, tr, gr0, wallT0, accT, force0] = style2;
@@ -1290,7 +1292,11 @@ export function buildBuildings(E: Entry): Built {
       bloc(a, b, v + 1.0, v + 1.05, p - 0.065, p - 0.005, WALL.plaster, 0xdadbd7);
       streak(a, b, v - 0.0, 0.17, 0.5, p);
     }
-  });
+  };
+  for (const [k, group] of groups.entries()) {
+    yield;
+    raise(group, k);
+  }
   // Blind walls between two roof levels
   let k = 0;
   const D = E.setbacks;

@@ -129,6 +129,19 @@ export class Itinerary {
     };
   }
 
+  /** Where the way passes right here and goes the same way, or nothing: somebody can follow it from there without a jump. */
+  joins(p: V2, heading: number, reach = 1.6) {
+    let best: number | null = null;
+    let distance = reach;
+    for (let i = 2; i < this.length; i++) {
+      const d = d2(this.pts[i], p);
+      if (d >= distance || Math.abs(wrapAngle(this.en(i).heading - heading)) > 0.4) continue;
+      distance = d;
+      best = i;
+    }
+    return best;
+  }
+
   /** Distance along the circuit of its closest point. */
   chainage(p: V2) {
     let best = 0;

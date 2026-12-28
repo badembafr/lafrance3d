@@ -101,7 +101,13 @@ export class Guide {
   left = 0;
   private maps: { car?: Streets; foot?: Streets } = {};
 
-  constructor(private readonly zone: Pick<Zone, "roads">) {}
+  constructor(private zone: Pick<Zone, "roads">) {}
+
+  /** The map has changed: the way is computed again on the streets of today. */
+  learn(zone: Pick<Zone, "roads">) {
+    this.zone = zone;
+    this.maps = {};
+  }
 
   start(from: V2, goal: V2, byCar: boolean) {
     this.goal = goal;

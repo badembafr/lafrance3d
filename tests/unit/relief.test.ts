@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Zone } from "../../src/data/zone.ts";
 import type { V2 } from "../../src/shared/coordinates.ts";
-import { holdGround, rampHeight, readRelief } from "../../src/world/street/relief.ts";
+import { atOnce } from "../../src/shared/pacing.ts";
+import * as relief from "../../src/world/street/relief.ts";
+
+const { rampHeight } = relief;
+const readRelief = (...a: Parameters<typeof relief.readRelief>) => atOnce(relief.readRelief(...a));
+const holdGround = (...a: Parameters<typeof relief.holdGround>) => atOnce(relief.holdGround(...a));
 
 const SIDE = 41;
 /** Flat ground 30 m above the sea, a building in the north, and a hollow of this depth in front of it. */

@@ -49,6 +49,10 @@ export class Country {
     this.open(first);
   }
 
+  /** What is shown around the open districts. */
+  get around() {
+    return this.center.surroundings;
+  }
   /** The district that holds this point. */
   at(x: number, z: number): Scenery | null {
     if (inFrame([x, z], this.here.zone.frame)) return this.here;

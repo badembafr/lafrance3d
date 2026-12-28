@@ -16,13 +16,28 @@ export interface Scenery {
   trees: number[][];
   bushes: number[][];
   brightness: (i: number, j: number) => [number, number, number];
+  /** What stands around the district and hides the sky at its edges: without it, two districts that touch are lit differently on each side. */
+  around?: Around;
 }
+/** Simple shapes of the surroundings, from `surroundings.json`. */
+export interface Around {
+  volumes: { ring: [number, number][]; top: (x: number, z: number) => number }[];
+  /** x, ground, z, height, radius. */
+  trees: number[][];
+  ground: (x: number, z: number) => number;
+}
+/** How far around the district one looks for what hides the sky, in meters. */
+const AROUND = 80;
+/** Tint of a surface nobody has read, from 0 to 255. */
+const UNKNOWN: [number, number, number] = [110, 106, 100];
 const N = 256;
 const LEAF = 0.27;
 const FAR = 170;
 
 /** Indirect light of the district: sky visible from each cell and sunlight reflected by walls, ground and foliage (two bounce passes). */
-export async function lighting(D: Scenery, timesOfDay: TimeOfDay[], materialMaps: string, folder: string, dit: (s: string) => void) {
+export async function lighting(district: Scenery, timesOfDay: TimeOfDay[], materialMaps: string, folder: string, dit: (s: string) => void) {
+  const margin = district.around ? AROUND : 0;
+  const D = margin ? widened(district, margin) : district;
   const { l, h, ground } = D;
   const n1 = l * h;
   const roof = new Float32Array(n1).fill(-1e9);
@@ -84,6 +99,10 @@ export async function lighting(D: Scenery, timesOfDay: TimeOfDay[], materialMaps
       base[q] = s;
     }
   }
+  /** Highest point of the district itself: the volume goes no higher. */
+  let own = 0;
+  for (let j = margin; j < h - margin; j++) for (let i = margin; i < l - margin; i++) own = Math.max(own, roof[j * l + i], crown[j * l + i]);
+  if (district.around) raise(district.around, D, margin, roof, crown, base);
   // Distance to the first obstacle (chamfer) and wall normals
   const df = new Float32Array(n1).fill(1e4);
   for (let q = 0; q < n1; q++) if (roof[q] > 0 || crown[q] > 0) df[q] = 0;
@@ -213,25 +232,25 @@ export async function lighting(D: Scenery, timesOfDay: TimeOfDay[], materialMaps
 
   // Cells of the volume
   const { stride, storeys: ne } = VOLUME;
-  const cx = Math.ceil((l - 1) / stride);
-  const cz = Math.ceil((h - 1) / stride);
+  const cx = Math.ceil((l - 2 * margin - 1) / stride);
+  const cz = Math.ceil((h - 2 * margin - 1) / stride);
   const nc = cx * cz * ne;
-  const dx = (l - 1) / cx;
-  const dz = (h - 1) / cz;
-  const alts = [...ground].sort((a, b) => a - b);
+  const dx = (l - 2 * margin - 1) / cx;
+  const dz = (h - 2 * margin - 1) / cz;
+  const alts = [...district.ground].sort((a, b) => a - b);
   const y0 = Math.round(alts[Math.floor(alts.length * 0.04)] - 1);
   let ymax = 0;
   for (const t of roof) ymax = Math.max(ymax, t);
   for (const t of crown) ymax = Math.max(ymax, t);
-  const Hv = Math.ceil(ymax - y0 + 6);
+  const Hv = Math.ceil(own - y0 + 6);
   const yDe = (k: number) => y0 + Hv * ((k + 0.5) / ne) ** 2;
   const nm = M.length;
   const vol = new Float32Array(nc * nm * 12);
   const valid = new Uint8Array(nc);
   let prec: Float32Array | null = null;
   const cellOf = (x: number, y: number, z: number) => {
-    const i = Math.max(0, Math.min(cx - 1, Math.floor(x / dx)));
-    const j = Math.max(0, Math.min(cz - 1, Math.floor(z / dz)));
+    const i = Math.max(0, Math.min(cx - 1, Math.floor((x - margin) / dx)));
+    const j = Math.max(0, Math.min(cz - 1, Math.floor((z - margin) / dz)));
     const k = Math.max(0, Math.min(ne - 1, Math.floor(Math.sqrt(Math.max(0, (y - y0) / Hv)) * ne)));
     return (k * cz + j) * cx + i;
   };
@@ -275,8 +294,8 @@ export async function lighting(D: Scenery, timesOfDay: TimeOfDay[], materialMaps
     for (let k = 0, id = 0; k < ne; k++)
       for (let j = 0; j < cz; j++)
         for (let i = 0; i < cx; i++, id++) {
-          const X = (i + 0.5) * dx;
-          const Z = (j + 0.5) * dz;
+          const X = margin + (i + 0.5) * dx;
+          const Z = margin + (j + 0.5) * dz;
           const Y = yDe(k);
           const q0 = (Z | 0) * l + (X | 0);
           valid[id] = Y > ground[q0] + 0.25 && Y > roof[q0] + 0.3 ? 1 : 0;
@@ -395,7 +414,7 @@ export async function lighting(D: Scenery, timesOfDay: TimeOfDay[], materialMaps
         for (let k = ne - 2; k >= 0; k--) {
           const id = (k * cz + j) * cx + i;
           const up = id + cz * cx;
-          if (!ok[id] && ok[up] && yDe(k) <= ground[(((j + 0.5) * dz) | 0) * l + (((i + 0.5) * dx) | 0)] + 0.25) {
+          if (!ok[id] && ok[up] && yDe(k) <= ground[((margin + (j + 0.5) * dz) | 0) * l + ((margin + (i + 0.5) * dx) | 0)] + 0.25) {
             leave.copyWithin(id * nm * 12, up * nm * 12, (up + 1) * nm * 12);
             ok[id] = 1;
           }
@@ -457,4 +476,43 @@ export async function lighting(D: Scenery, timesOfDay: TimeOfDay[], materialMaps
   }
   dit(`indirect light: ${(bytes / 1024).toFixed(0)} KB for ${nm} times of day`);
   return infos;
+}
+
+/** The same district on a larger grid: what is known of it stays in the middle. */
+function widened(D: Scenery, m: number): Scenery {
+  const [l, h] = [D.l + 2 * m, D.h + 2 * m];
+  const ground = new Float32Array(l * h);
+  const inside = (i: number, j: number) => i >= m && j >= m && i < l - m && j < h - m;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < l; i++) ground[j * l + i] = inside(i, j) ? D.ground[(j - m) * D.l + i - m] : D.around!.ground(D.X0 - m + i, D.Z0 - m + j);
+  return { ...D, X0: D.X0 - m, Z0: D.Z0 - m, l, h, ground, brightness: (i, j) => (inside(i, j) ? D.brightness(i - m, j - m) : UNKNOWN) };
+}
+
+/** Buildings and trees of the surroundings, at a 1 m step, outside the district only. */
+function raise(around: Around, { X0, Z0, l, h, ground }: Scenery, m: number, roof: Float32Array, crown: Float32Array, base: Float32Array) {
+  const outside = (i: number, j: number) => i < m || j < m || i >= l - m || j >= h - m;
+  for (const { ring, top } of around.volumes) {
+    const [xs, zs] = [ring.map((p) => p[0] - X0), ring.map((p) => p[1] - Z0)];
+    for (let j = Math.max(0, Math.floor(Math.min(...zs))); j <= Math.min(h - 1, Math.max(...zs)); j++)
+      for (let i = Math.max(0, Math.floor(Math.min(...xs))); i <= Math.min(l - 1, Math.max(...xs)); i++) {
+        if (!outside(i, j)) continue;
+        const [x, z] = [i + 0.5, j + 0.5];
+        let within = false;
+        for (let a = 0, b = xs.length - 1; a < xs.length; b = a++)
+          if (zs[a] > z !== zs[b] > z && x < ((xs[b] - xs[a]) * (z - zs[a])) / (zs[b] - zs[a]) + xs[a]) within = !within;
+        const q = j * l + i;
+        if (within) roof[q] = Math.max(roof[q], top(x + X0, z + Z0));
+      }
+  }
+  for (const [x, , z, high, r] of around.trees)
+    for (let j = Math.floor(z - Z0 - r); j <= z - Z0 + r; j++)
+      for (let i = Math.floor(x - X0 - r); i <= x - X0 + r; i++) {
+        if (i < 0 || j < 0 || i >= l || j >= h || !outside(i, j)) continue;
+        const d = Math.hypot(i + 0.5 - x + X0, j + 0.5 - z + Z0) / r;
+        if (d > 1) continue;
+        const q = j * l + i;
+        const k = Math.sqrt(1 - d * d);
+        crown[q] = Math.max(crown[q], ground[q] + high * (0.6 + 0.4 * k));
+        base[q] = Math.min(base[q], ground[q] + high * (0.6 - 0.3 * k));
+      }
 }

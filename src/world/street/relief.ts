@@ -1,6 +1,7 @@
 import type { Zone } from "../../data/zone.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { clamp, inPolygon, projected } from "../../shared/geometry.ts";
+import type { Work } from "../../shared/pacing.ts";
 import type { Terrain } from "./ground.ts";
 
 /** Way down to an underground car park: `q` in the middle of the door, on the facade, `out` away from the building. */
@@ -57,11 +58,14 @@ const LARGE = 120;
 /** A door for cars, between a lone garage and a car park. */
 const RAMP = { minDepth: 1.1, maxDepth: 2.5, minArea: 8, widths: [3, 5.4], lengths: [5, 13] };
 
+/** Points handled before the work may be interrupted. */
+const ROW = 4096;
 /** Widest or lowest value within `r` cells, in one direction then the other. */
-function spread(a: Float32Array, l: number, h: number, r: number, pick: (x: number, y: number) => number) {
-  const pass = (from: Float32Array, step: number, size: number, index: (k: number) => number) => {
+function* spread(a: Float32Array, l: number, h: number, r: number, pick: (x: number, y: number) => number): Work<Float32Array> {
+  const pass = function* (from: Float32Array, step: number, size: number, index: (k: number) => number): Work<Float32Array> {
     const to = new Float32Array(from.length);
     for (let k = 0; k < from.length; k++) {
+      if (k % ROW === 0) yield;
       const i = index(k);
       let v = from[k];
       for (let d = -Math.min(r, i); d <= Math.min(r, size - 1 - i); d++) v = pick(v, from[k + d * step]);
@@ -69,12 +73,8 @@ function spread(a: Float32Array, l: number, h: number, r: number, pick: (x: numb
     }
     return to;
   };
-  return pass(
-    pass(a, 1, l, (k) => k % l),
-    l,
-    h,
-    (k) => Math.floor(k / l),
-  );
+  const wide = yield* pass(a, 1, l, (k) => k % l);
+  return yield* pass(wide, l, h, (k) => Math.floor(k / l));
 }
 
 /** Behind a retaining wall, the ground is held at the top of it: how far, and what is too low to be true, in meters. */
@@ -84,15 +84,20 @@ const HELD = { reach: 7, drop: 1.2, same: 0.3 };
  * The measured ground of an underpass spills over its walls and digs pits in the streets around it.
  * Behind each retaining wall, and past its ends, what is far below the top of the wall is raised to it. Changes `alt`.
  */
-export function holdGround({ X0, Z0, l, h, alt }: Terrain, supports: { p: number[][]; side: number }[]) {
+export function* holdGround({ X0, Z0, l, h, alt }: Terrain, supports: { p: number[][]; side: number }[]): Work<void> {
   const pieces = supports.flatMap(({ p, side }) => p.slice(1).map((b, k) => ({ a: p[k], b, side })));
   if (!pieces.length) return;
-  for (let j = 0; j < h; j++)
+  const m = HELD.reach;
+  const [zMin, zMax] = [Math.min(...pieces.flatMap(({ a, b }) => [a[1], b[1]])) - m, Math.max(...pieces.flatMap(({ a, b }) => [a[1], b[1]])) + m];
+  const [xMin, xMax] = [Math.min(...pieces.flatMap(({ a, b }) => [a[0], b[0]])) - m, Math.max(...pieces.flatMap(({ a, b }) => [a[0], b[0]])) + m];
+  for (let j = 0; j < h; j++) {
+    if (Z0 + j < zMin || Z0 + j > zMax) continue;
+    yield;
     for (let i = 0; i < l; i++) {
+      if (X0 + i < xMin || X0 + i > xMax) continue;
       const p: V2 = [X0 + i, Z0 + j];
       let near = HELD.reach;
       const around = pieces.flatMap(({ a, b, side }) => {
-        const m = HELD.reach;
         if (p[0] < Math.min(a[0], b[0]) - m || p[0] > Math.max(a[0], b[0]) + m || p[1] < Math.min(a[1], b[1]) - m || p[1] > Math.max(a[1], b[1]) + m)
           return [];
         const { d, t } = projected(p, [a[0], a[1]], [b[0], b[1]]);
@@ -103,6 +108,7 @@ export function holdGround({ X0, Z0, l, h, alt }: Terrain, supports: { p: number
       const top = Math.max(-Infinity, ...around.filter((w) => w.behind && w.d < near + HELD.same).map((w) => w.top));
       if (alt[j * l + i] < top - HELD.drop) alt[j * l + i] = top;
     }
+  }
 }
 
 /**
@@ -110,15 +116,16 @@ export function holdGround({ X0, Z0, l, h, alt }: Terrain, supports: { p: number
  * it looks like a hole in the sidewalk. A small hollow against a building is filled, and comes back as a real ramp when a car could use it.
  * `known`: places drawn by hand, where nothing is guessed. `drivable`: a car can get there, from a street or a car park. Changes `alt`.
  */
-export function readRelief(
+export function* readRelief(
   zone: Pick<Zone, "buildings">,
   { X0, Z0, l, h, alt }: Terrain,
   known: (p: V2) => boolean,
   drivable: (p: V2) => boolean,
-): Ramp[] {
+): Work<Ramp[]> {
   const at = (k: number): V2 => [X0 + (k % l), Z0 + Math.floor(k / l)];
   const built = new Uint8Array(l * h);
-  for (const { polys } of zone.buildings)
+  for (const { polys } of zone.buildings) {
+    yield;
     for (const poly of polys) {
       const xs = poly[0].map((p) => p[0]);
       const zs = poly[0].map((p) => p[1]);
@@ -126,13 +133,16 @@ export function readRelief(
         for (let i = Math.max(0, Math.floor(Math.min(...xs) - X0)); i <= Math.min(l - 1, Math.max(...xs) - X0); i++)
           if (inPolygon([X0 + i, Z0 + j], poly)) built[j * l + i] = 1;
     }
-  const full = spread(spread(alt, l, h, WINDOW, Math.max), l, h, WINDOW, Math.min);
+  }
+  const highest = yield* spread(alt, l, h, WINDOW, Math.max);
+  const full = yield* spread(highest, l, h, WINDOW, Math.min);
   const depth = full.map((v, k) => v - alt[k]);
   const neighbors = (k: number) => [k - 1, k + 1, k - l, k + l].filter((q) => q >= 0 && q < l * h && Math.abs((q % l) - (k % l)) < 2);
 
   const seen = new Uint8Array(l * h);
   const ramps: Ramp[] = [];
   for (let start = 0; start < l * h; start++) {
+    if (start % ROW === 0) yield;
     if (seen[start] || depth[start] < EDGE) continue;
     const cells = [start];
     seen[start] = 1;

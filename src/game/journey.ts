@@ -1,10 +1,17 @@
 import { type Entry, frameOfEntry } from "../data/zone.ts";
 import type { Frame, V2 } from "../shared/coordinates.ts";
+import type { Pace } from "../shared/pacing.ts";
 import type { Country } from "../world/country.ts";
 import type { Scenery } from "../world/scenery.ts";
 
 /** A district this close to the player is opened; one left this far behind is closed; in meters. A phone keeps fewer of them. */
-const REACH = { computer: { open: 260, close: 520 }, phone: { open: 130, close: 260 } };
+const REACH = { computer: { open: 260, close: 520 }, phone: { open: 200, close: 300 } };
+/** Farther than so many meters, so many milliseconds. */
+const PACES = [
+  [140, 4],
+  [80, 7],
+  [40, 14],
+] as const;
 /** After a failure, seconds before trying again. */
 const AGAIN = 15;
 
@@ -35,17 +42,26 @@ export class Journey {
   }
   private readonly reach: (typeof REACH)["phone"];
 
+  /** Time taken from each image to build a district, in milliseconds: a little while it is far, much more when the player is about to reach it. */
+  readonly pace: Pace = () => PACES.find(([d]) => this.distance > d)?.[1] ?? 40;
+  /** From the player to the district being built. */
+  private distance = Infinity;
+  private goal: Frame | null = null;
+
   /** Call it a few times per second. `time`: seconds since the start. */
   watch(p: V2, time: number) {
     const { country, work, reach } = this;
     const there = country.at(...p);
     if (there && there !== country.here) work.enter(there);
+    if (this.goal) this.distance = away(p, this.goal);
     if (this.busy) return;
     const left = country.districts.find((d) => d !== country.here && away(p, d.zone.frame) > reach.close);
     if (left) return work.close(left);
     const next = this.next(p);
     if (!next || time < this.rest) return;
     this.busy = true;
+    this.goal = frameOfEntry(next);
+    this.distance = away(p, this.goal!);
     work
       .open(next)
       .catch((e) => {
@@ -54,6 +70,7 @@ export class Journey {
       })
       .finally(() => {
         this.busy = false;
+        this.goal = null;
       });
   }
 

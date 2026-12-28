@@ -1,7 +1,8 @@
 import type { Zone } from "../../data/zone.ts";
 import type { Obstacles } from "../../game/obstacles.ts";
-import { inFrame, type V2 } from "../../shared/coordinates.ts";
+import { type Frame, inFrame, type V2 } from "../../shared/coordinates.ts";
 import { projected } from "../../shared/geometry.ts";
+import { atOnce, type Work } from "../../shared/pacing.ts";
 import { Line, type Street, streets } from "../street/network.ts";
 
 export interface Place {
@@ -44,7 +45,10 @@ interface Row {
 }
 
 /** Sidewalk paths: at each meter, the distance from the curb that passes between trees, posts and facades. */
-export function sidewalks(zone: Zone, place: Place): Line[] {
+export const sidewalks = (zone: Zone, place: Place): Line[] => atOnce(findSidewalks(zone, place));
+
+/** The same, little by little. `frame`: the ground where people may walk, larger than the district when others touch it. */
+export function* findSidewalks(zone: Zone, place: Place, frame: Frame = zone.frame): Work<Line[]> {
   const paths: Line[] = [];
   const mapped = zone.osm.filter(
     (o) => o.pts.length > 1 && /^(footway|pedestrian|path)$/.test(o.tags.highway ?? "") && o.tags.footway !== "crossing",
@@ -58,7 +62,8 @@ export function sidewalks(zone: Zone, place: Place): Line[] {
     for (const band of bandsOf(street)) {
       let rows: Row[] = [];
       for (let i = 0; i <= axis.L; i++) {
-        const row = advance(axis.en(i), band, rows[rows.length - 1], zone, place);
+        if (i % 8 === 0) yield;
+        const row = advance(axis.en(i), band, rows[rows.length - 1], frame, place);
         if (row) rows.push(row);
         else {
           paths.push(...keep(rows, band));
@@ -95,14 +100,14 @@ function offIslands(path: Line, { side }: Band, { road, walls }: Place, promenad
 }
 
 /** Next row, or `null` if nothing passes. */
-function advance(a: { x: number; z: number; heading: number }, b: Band, previous: Row | undefined, zone: Zone, place: Place): Row | null {
+function advance(a: { x: number; z: number; heading: number }, b: Band, previous: Row | undefined, frame: Frame, place: Place): Row | null {
   const r: Row = { pts: [], cost: [], origin: [] };
   for (let j = 0; j < b.widths; j++) {
     const w = b.start + j * STRIDE;
     const p: V2 = [a.x - Math.sin(a.heading) * w * b.side, a.z + Math.cos(a.heading) * w * b.side];
     let cost = Infinity;
     let origin = 0;
-    if (walkable(p, [a.x, a.z], zone, place)) {
+    if (walkable(p, [a.x, a.z], frame, place)) {
       const base = (w - b.preferred) ** 2 * 0.07;
       if (!previous) cost = base;
       else {
@@ -119,8 +124,8 @@ function advance(a: { x: number; z: number; heading: number }, b: Band, previous
   return r.cost.some(Number.isFinite) ? r : null;
 }
 
-const walkable = (p: V2, axis: V2, zone: Zone, { road, walls, trams }: Place) =>
-  inFrame(p, zone.frame, 6) &&
+const walkable = (p: V2, axis: V2, frame: Frame, { road, walls, trams }: Place) =>
+  inFrame(p, frame, 6) &&
   road(...p) < 0.4 &&
   !walls.pushOut({ x: p[0], z: p[1] }, 0.42).hit &&
   !trams.some((l) => l.chainage(p).d < 2.3) &&

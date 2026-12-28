@@ -3,6 +3,7 @@ import type { Zone } from "../../data/zone.ts";
 import { applyLighting, shared } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { d2, inPolygon, inRing } from "../../shared/geometry.ts";
+import type { Work } from "../../shared/pacing.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import type { Support } from "../structures.ts";
 import { closing, roomBehind } from "./car-parks.ts";
@@ -85,7 +86,7 @@ function tramLawns(zone: Zone, T: Terrain, photo: THREE.Texture): V2[][] {
 }
 
 /** Surface plan: a = carriageway (255), gutter (215), curb (140), markings, water; b = cobbles, concrete, slabs. BD TOPO axes and widths, OpenStreetMap surfaces. */
-function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) {
+function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]): Work<Plans> {
   const done = () => {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(T.L * px);
@@ -143,6 +144,7 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
         else if (!/tertiary|secondary|residential|living/.test(o.t.highway ?? ""))
           line(B.x, o.p, f === "sett" ? 6 : (wdt[o.t.highway ?? ""] ?? 2.6), tint(f));
       }
+  yield;
   // Carriageways: four nested rings
   for (const o of osm)
     if (o.t.amenity === "parking" && o.close) {
@@ -202,6 +204,7 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
     if (cobbles) area(B.x, [poly], COBBLED_BAY);
   }
   A.x.globalCompositeOperation = "source-over";
+  yield;
   // Islands, medians and tree pits: at sidewalk level, with curbs
   const GROUNDS: Record<string, string> = { slabs: "rgb(0,0,255)", grass: "rgb(0,255,255)", soil: "rgb(255,0,255)", cobbles: "rgb(255,0,0)" };
   for (const s of [
@@ -289,7 +292,10 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
   const foot = (l: number[][]) => {
     for (const w of [1.5, 0.95, 0.5]) line(A.x, l, w, "rgb(0,70,0)");
   };
-  for (const building of zone.buildings) for (const poly of building.polys) for (const an of poly) foot(an);
+  for (const [k, building] of zone.buildings.entries()) {
+    if (k % 16 === 0) yield;
+    for (const poly of building.polys) for (const an of poly) foot(an);
+  }
   for (const l of rel.feet ?? []) foot(l);
   A.x.globalCompositeOperation = "source-over";
   // Two streets that part leave a sliver of sidewalk between them: under 12 m², it joins the carriageway.
@@ -297,9 +303,11 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
     const pc = Math.max(1, Math.round(px / 2));
     const w = Math.floor(A.c.width / pc);
     const h = Math.floor(A.c.height / pc);
+    yield;
     const d = A.x.getImageData(0, 0, A.c.width, A.c.height).data;
     const seen = new Uint8Array(w * h);
     for (let k = 0; k < w * h; k++) {
+      if (k % SLICE === 0) yield;
       const x = (k % w) * pc + (pc >> 1);
       const y = Math.floor(k / w) * pc + (pc >> 1);
       const o = (y * A.c.width + x) * 4;
@@ -315,6 +323,7 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
     A.x.fillStyle = "rgb(255,0,0)";
     const pier: number[] = [];
     for (let k0 = 0; k0 < w * h; k0++) {
+      if (k0 % SLICE === 0) yield;
       if (seen[k0]) continue;
       const l: number[] = [];
       seen[k0] = 1;
@@ -348,9 +357,21 @@ function plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][]) 
   return { A, B, tA: tex(A.c), tB: tex(B.c), osm };
 }
 
-export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: number, rel: Surveys) {
+/** Drawings of the ground, their textures, and the map they come from. */
+interface Plans {
+  A: { c: HTMLCanvasElement; x: CanvasRenderingContext2D };
+  B: { c: HTMLCanvasElement; x: CanvasRenderingContext2D };
+  tA: THREE.Texture;
+  tB: THREE.Texture;
+  osm: { t: Record<string, string>; p: V2[]; close: boolean }[];
+}
+/** Cells of a drawing read before the work may be interrupted. */
+const SLICE = 30_000;
+
+/** The ground of a district. It yields often: a game that is running builds it little by little. */
+export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: number, rel: Surveys) {
   const { X0, Z0, L, H, l, h, alt } = T;
-  holdGround(T, rel.supports);
+  yield* holdGround(T, rel.supports);
   layGround(T, rel.slopes ?? []);
   // Whatever was drawn by hand, dug or flooded is not guessed.
   const dug = [
@@ -363,7 +384,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
   const carriageways = network(zone).filter((street) => street.road);
   const carParks = zone.osm.filter((o) => o.tags.amenity === "parking" && o.pts.length > 3).map((o) => o.pts);
   const surveyed = (rel.carParks ?? []).map(rampFrom);
-  const found = readRelief(
+  const found = yield* readRelief(
     zone,
     T,
     (p) => dug.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 4),
@@ -373,8 +394,11 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     },
   );
   const ramps = [...surveyed, ...found.filter((r) => !surveyed.some((s) => Math.hypot(s.q[0] - r.q[0], s.q[1] - r.q[1]) < 12))];
+  yield;
   const lawns = tramLawns(zone, T, photo);
-  const P = plans(zone, T, px, rel, lawns);
+  yield;
+  const P = yield* plans(zone, T, px, rel, lawns);
+  yield;
   const W = P.A.c.width;
   const Ht = P.A.c.height;
   const raw = P.A.x.getImageData(0, 0, W, Ht).data;
@@ -386,7 +410,8 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     const k = Math.max(2, Math.round(px * 0.45));
     const l1: number[] = [];
     const D = [1, W, W + 1, W - 1];
-    for (let y = k; y < Ht - k; y++)
+    for (let y = k; y < Ht - k; y++) {
+      if (y % 12 === 0) yield;
       for (let i = y * W + k; i < y * W + W - k; i++) {
         if (R[i] > s || R[i] < 90 || raw[i * 4 + 2] > 100) continue;
         for (const d of D) {
@@ -402,6 +427,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
           }
         }
       }
+    }
     const context = P.A.x;
     context.globalCompositeOperation = "lighter";
     context.fillStyle = "rgb(255,0,0)";
@@ -475,7 +501,8 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
   const altT = Float32Array.from(alt);
   const altR = Float32Array.from(alt);
   const hollow = new Float32Array(l * h);
-  for (let j = 0, k = 0; j < h; j++)
+  for (let j = 0, k = 0; j < h; j++) {
+    if (j % 8 === 0) yield;
     for (let i = 0; i < l; i++, k++) {
       const x = X0 + i;
       const zz = Z0 + j;
@@ -498,6 +525,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
       }
       altT[k] -= ab * Math.max(0, c - 0.02);
     }
+  }
   const tri = (A: Float32Array, x: number, zz: number) => {
     const i = Math.max(0, Math.min(l - 2, Math.floor(x - X0)));
     const j = Math.max(0, Math.min(h - 2, Math.floor(zz - Z0)));
@@ -535,18 +563,21 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
       }
   const streets = ramps.map((r) => streetAt(r, sidewalk));
 
-  const sheet = (A: Float32Array, keep: ((i: number, j: number) => boolean) | null, what: number) => {
+  yield;
+  const sheet = function* (A: Float32Array, keep: ((i: number, j: number) => boolean) | null, what: number): Work<THREE.BufferGeometry> {
     const pos = new Float32Array(l * h * 3);
     const uv = new Float32Array(l * h * 2);
     const cr = new Float32Array(l * h * 2);
     const ind: number[] = [];
-    for (let j = 0, k = 0; j < h; j++)
+    for (let j = 0, k = 0; j < h; j++) {
+      if (j % 16 === 0) yield;
       for (let i = 0; i < l; i++, k++) {
         pos.set([X0 + i, A[k], Z0 + j], k * 3);
         uv.set([i / L, j / H], k * 2);
         cr.set([hollow[k], what], k * 2);
         if (i + 1 < l && j + 1 < h && !cut.has(`${i},${j}`) && (!keep || keep(i, j))) ind.push(k, k + l, k + 1, k + 1, k + l, k + l + 1);
       }
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
@@ -593,8 +624,10 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
       pose(geometry2, material, name);
     }
   };
-  tiles(sheet(altT, null, 0), "ground");
-  tiles(sheet(altR, touches, 1), "ground-carriageway");
+  tiles(yield* sheet(altT, null, 0), "ground");
+  yield;
+  tiles(yield* sheet(altR, touches, 1), "ground-carriageway");
+  yield;
   group.add(drawRamps(ramps, sidewalk));
   for (const r of ramps) {
     const { points, triangles } = rampCollar(r, X0, Z0);
@@ -681,10 +714,14 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
   const nx = Math.floor(L / strideM);
   const nz = Math.floor(H / strideM);
   const V = new Float32Array((nx + 1) * (nz + 1));
-  for (let j = 0, k = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, k++) V[k] = road(X0 + i * strideM, Z0 + j * strideM);
+  for (let j = 0, k = 0; j <= nz; j++) {
+    if (j % 16 === 0) yield;
+    for (let i = 0; i <= nx; i++, k++) V[k] = road(X0 + i * strideM, Z0 + j * strideM);
+  }
   const nextOf = new Map<string, [V2, V2]>();
   const key = (p: V2) => `${Math.round(p[0] * 200)},${Math.round(p[1] * 200)}`;
-  for (let j = 0; j < nz; j++)
+  for (let j = 0; j < nz; j++) {
+    if (j % 32 === 0) yield;
     for (let i = 0; i < nx; i++) {
       const k = j * (nx + 1) + i;
       const a = V[k];
@@ -750,6 +787,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
           break;
       }
     }
+  }
   const pos: number[] = [];
   const normals: number[] = [];
   const uvb: number[] = [];
@@ -766,6 +804,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
       s = nextOf.get(key(s[1]));
     }
     if (c.length < 2) continue;
+    yield;
     const loop = key(c[0]) === key(c[c.length - 1]);
     for (let k = 0; k < 2; k++)
       c = c.map((p, i) => (i && i < c.length - 1 ? [(c[i - 1][0] + 2 * p[0] + c[i + 1][0]) / 4, (c[i - 1][1] + 2 * p[1] + c[i + 1][1]) / 4] : p));
@@ -814,6 +853,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     geometry.setIndex(ib);
     pose(geometry, curbMaterial(), "bordures");
   }
+  yield;
   // Where grass grows: greenery read on the ground photo, outside carriageway, water and hard surfaces
   const im = photo.image as CanvasImageSource & { width: number; height: number };
   const wV = Math.min(im.width, 1600);
@@ -832,6 +872,7 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     const a = lis(P.A.c);
     const b = lis(P.B.c);
     for (let k = 0, o = 0; k < push.length; k++, o += 4) {
+      if (k % SLICE === 0) yield;
       const li = (v: number) => (v / 255) ** 2.2;
       const f = b[o + 1] > 115 && b[o + 2] > 115;
       const hard = Math.max(b[o], b[o + 1], b[o + 2]);

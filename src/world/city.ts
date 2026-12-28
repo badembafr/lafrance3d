@@ -4,6 +4,7 @@ import type { Zone } from "../data/zone.ts";
 import type { LightingInfo, PlaceLight } from "../rendering/lighting.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { inRing } from "../shared/geometry.ts";
+import { between, type Pace, type Work } from "../shared/pacing.ts";
 import { buildBuildings, type Composition, Heap } from "./buildings/buildings.ts";
 import { buildDetails, potFoliage } from "./buildings/details.ts";
 import { buildPhotoFacades, type PhotoFacade } from "./buildings/photo-facades.ts";
@@ -141,6 +142,7 @@ function meters(v: number[], n = 3) {
   return r;
 }
 
+type Greenery = { bushes: number[][]; trees: number[][] };
 export async function loadCity(
   url: string,
   photo: THREE.Texture,
@@ -148,9 +150,24 @@ export async function loadCity(
   zone: Zone,
   lite: boolean,
   light: PlaceLight,
-  plants?: Promise<{ bushes: number[][]; trees: number[][] }>,
+  pace: Pace,
+  plants?: Promise<Greenery>,
 ): Promise<City> {
-  const v = await readJSON<Data>(url);
+  const [data, planted] = [await readJSON<Data>(url), await plants?.catch(() => null)];
+  return between(assemble(data, url, photo, texture, zone, lite, light, planted), pace);
+}
+
+/** Streets, ground, buildings and structures. It yields often: a game that is running builds them little by little. */
+function* assemble(
+  v: Data,
+  url: string,
+  photo: THREE.Texture,
+  texture: THREE.Texture,
+  zone: Zone,
+  lite: boolean,
+  light: PlaceLight,
+  planted: Greenery | null | undefined,
+): Work<City> {
   const { xmin, ymin, xmax, ymax } = v.bounds;
   const L = xmax - xmin;
   const H = ymax - ymin;
@@ -197,7 +214,7 @@ export async function loadCity(
     );
   const surf = (O?.surfaces ?? []).map((s) => s.poly).concat(O?.lock ? [O.lock.pier] : []);
   const isFree = (x: number, y: number) => traces.every((f) => f(x, y)) && !surf.some((p) => inPoly(p, x, y));
-  const planted = await plants?.catch(() => null);
+  yield;
   const shops = shopsOf(
     zone,
     v.panels,
@@ -258,12 +275,15 @@ export async function loadCity(
 
   const { l, h } = v.terrain;
   const alt = meters(v.terrain.cm, 1);
-  const grounds = buildGround(zone, { X0, Z0, L, H, l, h, alt }, texture, lite ? 5 : Math.min(10, 4096 / Math.max(L, H)), rel);
+  yield;
+  const grounds = yield* buildGround(zone, { X0, Z0, L, H, l, h, alt }, texture, lite ? 5 : Math.min(10, 4096 / Math.max(L, H)), rel);
+  yield;
   const roofs0 = meters(v.roofs);
   const overhang = roofEdges(roofs0, v.structures?.chimneys);
   const roofs = new Float32Array(roofs0.length + overhang.roof.length);
   roofs.set(roofs0);
   roofs.set(overhang.roof, roofs0.length);
+  yield;
   const gRoofs = geo(roofs);
   gRoofs.setAttribute("uv", uvPhoto(roofs));
   {
@@ -276,14 +296,16 @@ export async function loadCity(
     });
     gRoofs.setAttribute("ton", new THREE.BufferAttribute(c, 4, true));
   }
+  yield;
   gRoofs.computeVertexNormals();
   {
     const n = gRoofs.attributes.normal;
     for (let k = 0; k < n.count; k++) if (n.getY(k) > 0.955) n.setXYZ(k, 0, 1, 0);
   }
 
+  yield;
   // Facades: see buildings.ts
-  const built = buildBuildings({
+  const built = yield* buildBuildings({
     panels: v.panels,
     styles: v.styles,
     balconies: v.balconies,
@@ -334,7 +356,8 @@ export async function loadCity(
   const mBay = bayMaterial();
   const mGrille = grilleMaterial();
   const mDirty = dirtMaterial();
-  for (const l of built.batches)
+  for (const l of built.batches) {
+    yield;
     for (const [heap, material, name, g, o] of [
       [l.walls, mWall, "walls", [["uvm", 2]], [["tint", 4]]],
       [
@@ -364,6 +387,7 @@ export async function loadCity(
           wallBatches.push({ box: mesh.geometry.boundingBox!, detailed: mesh, simple: mesh2 });
         }
       }
+  }
   const lowWalls = (v.lowWalls ?? []).filter(
     (m) =>
       ![0.1, 0.5, 0.9].some((k) => {
@@ -382,6 +406,7 @@ export async function loadCity(
           isFree(m[0] * 0.8 + m[2] * 0.2, m[1] * 0.8 + m[3] * 0.2) &&
           isFree(m[0] * 0.2 + m[2] * 0.8, m[1] * 0.2 + m[3] * 0.8))),
   );
+  yield;
   const opening = O ? buildStructures(O, v.supports ?? [], grounds.ground) : null;
   const deck = opening?.deck;
   /** What carries walkers over the water; each one says its height, or not a number elsewhere. */
@@ -556,6 +581,7 @@ export async function loadCity(
     const geometry = quay.geo([["uvm", 2]], [["tint", 4]]);
     group.add(meshData(geometry, mWall, false, "quays"));
   }
+  yield;
   const separators = buildSeparators(O?.separators ?? [], grounds.ground);
   if (separators) group.add(separators);
   {
@@ -573,6 +599,7 @@ export async function loadCity(
       ),
     );
   }
+  yield;
   if (v.photoFacades?.length) group.add(buildPhotoFacades(v.photoFacades, url.replace(/[^/]*$/, "")));
   group.add(buildDetails(built));
   return {

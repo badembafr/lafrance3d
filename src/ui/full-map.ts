@@ -1,4 +1,4 @@
-import type { V2 } from "../shared/coordinates.ts";
+import type { Frame, V2 } from "../shared/coordinates.ts";
 import { el } from "../shared/dom.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { choice } from "./choice.ts";
@@ -24,10 +24,10 @@ export class FullMap {
   private route: V2[] = [];
   private travel: Travel = "guide";
   private readonly stopButton = el("button", { type: "button", class: "quiet", hidden: true }, "Arrêter le GPS");
-  private readonly frame;
+  private frame: Frame;
 
   constructor(
-    private readonly mapped: Mapped,
+    private mapped: Mapped,
     /** The player wants to go there, on the nearest street: shown the way, or moved at once. */
     private readonly goTo: (p: V2, guided: boolean) => void,
     stopGuide: () => void,
@@ -60,6 +60,13 @@ export class FullMap {
     new ResizeObserver(() => {
       if (!this.element.hidden) this.fit();
     }).observe(this.element);
+  }
+
+  /** The map has changed. */
+  learn(mapped: Mapped) {
+    this.mapped = mapped;
+    this.frame = frameOfMap(mapped);
+    if (this.isOpen) this.fit();
   }
 
   get isOpen() {

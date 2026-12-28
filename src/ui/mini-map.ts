@@ -12,9 +12,9 @@ export type MovingPoint = [number, number, string];
 
 /** Mini-map with the street ahead at the top, drawn once then turned around the player. */
 export class MiniMap {
-  private readonly backdrop: HTMLCanvasElement;
+  private backdrop!: HTMLCanvasElement;
   private readonly context: CanvasRenderingContext2D;
-  private readonly frame: Frame;
+  private frame!: Frame;
   private readonly k: number;
 
   constructor(
@@ -22,10 +22,15 @@ export class MiniMap {
     mapped: Mapped,
     mobile: boolean,
   ) {
-    this.frame = frameOfMap(mapped);
     this.k = mobile ? PIXELS_PER_METER.phone : PIXELS_PER_METER.computer;
-    this.backdrop = mapBackdrop(mapped, this.k);
     this.context = canvas.getContext("2d")!;
+    this.learn(mapped);
+  }
+
+  /** The map has changed: it is drawn again. */
+  learn(mapped: Mapped) {
+    this.frame = frameOfMap(mapped);
+    this.backdrop = mapBackdrop(mapped, this.k);
   }
 
   draw(x: number, z: number, heading: number, movers: MovingPoint[], route: V2[] = []) {

@@ -9,7 +9,7 @@ import type { Tramset } from "../world/life/tram.ts";
 import type { Light } from "../world/street/street.ts";
 import { Bike, shadow, underside } from "./bike.ts";
 import type { HornKind } from "./horn.ts";
-import { Itinerary } from "./itinerary.ts";
+import { Itinerary, type ItineraryOptions } from "./itinerary.ts";
 import type { Obstacles } from "./obstacles.ts";
 import type { Circle } from "./riding.ts";
 import { lean, SEEDS } from "./state.ts";
@@ -76,6 +76,9 @@ const COMES_BACK = 110;
 const SOON = [40, 80, 120, 160];
 /** Seconds behind an obstacle before driving around it, backing up, then leaving for another street out of sight. */
 const PATIENCE = { around: 1.6, back: 7, leave: 11 };
+/** When the map changes: seconds between two steps of whoever learns it, and how far from the player their new way starts, in meters. */
+const STUDY = 0.35;
+const NEARBY = 90;
 /** Out of the district, a car stops this far from the end of its road, in meters, until nobody looks. */
 const ROAD_END = 9;
 /** From higher than this above the street, in meters, one sees over the roofs. */
@@ -87,8 +90,16 @@ const PASSING = [-2, -2.5, -3];
 /** Sideways meters per meter driven. */
 const SWERVE = 0.32;
 
+/** What somebody needs to know to go through the streets of the map as it is now. */
+interface Knowledge {
+  itinerary: Itinerary;
+  lights: { s: number; light: Light }[];
+  stops: number[];
+}
 export interface DrivingCar {
   itinerary: Itinerary;
+  /** How this driver chooses a way, when the map changes. */
+  habits: ItineraryOptions;
   model: TrafficCar;
   object: THREE.Group;
   shadow: THREE.Object3D;
@@ -120,6 +131,7 @@ export interface DrivingCar {
 }
 export interface RidingCyclist {
   itinerary: Itinerary;
+  habits: ItineraryOptions;
   bike: Bike;
   shadow: THREE.Object3D;
   d: number;
@@ -131,7 +143,8 @@ export interface RidingCyclist {
 }
 /** Everything vehicles need to drive without hitting anything. */
 export interface Street {
-  zone: Zone;
+  /** The open districts, as one: another one each time the map grows. */
+  readonly zone: Zone;
   walls: Obstacles;
   ground: (x: number, z: number) => number;
   lights: Light[];
@@ -174,12 +187,13 @@ export class Traffic {
     const around = (angle: number, part: number): V2 => onEllipse(zone.frame, angle, part);
     const streets = zone.roads.filter((r) => r.level === 0 && r.name).reduce((sum, r) => sum + inside(r.pts, zone.frame), 0);
     const count = clamp(Math.round(streets / METERS_PER_CAR), 3, FLEET_SIZE[mobile ? "phone" : "computer"]);
-    const stops = zone.osm.filter((o) => o.tags.highway === "bus_stop" && o.pts.length === 1).map((o) => o.pts[0]);
+    const stops = busStops(zone);
     const buses = stops.length ? BUSES.slice(0, mobile ? 1 : 2) : [];
     [...buses, ...fleet.slice(0, count)].forEach((shape, i) => {
       const bus = shape.kind === "bus";
-      const options = { seed: SEEDS.cars + i * 31, length: 3000, bike: false, margin: 6, departure: around(i * 2.1, 0.5), through: true };
-      const itinerary = new Itinerary(zone, walls, bus ? { ...options, stops, line: i } : options);
+      const habits = { seed: SEEDS.cars + i * 31, length: 3000, bike: false, margin: 6, departure: around(i * 2.1, 0.5), through: true };
+      if (bus) Object.assign(habits, { stops, line: i });
+      const itinerary = new Itinerary(zone, walls, habits);
       if (itinerary.length <= (bus ? 200 : 30)) return;
       const model = trafficCar(shape, shape.tint ?? TINTS[(i * 5 + 3) % TINTS.length], mobile);
       const underBody = underside(model.design.dimensions.length, bus ? 2.5 : 1.8);
@@ -187,6 +201,7 @@ export class Traffic {
       const lights = lightsOn(itinerary, street.lights);
       const car: DrivingCar = {
         itinerary,
+        habits,
         model,
         object: model.group,
         shadow: underBody,
@@ -214,15 +229,63 @@ export class Traffic {
       this.cars.push(car);
     });
     CYCLISTS.slice(0, mobile ? 1 : 2).forEach(([who, color], i) => {
-      const options = { seed: SEEDS.cyclists + i * 57, length: 3600, bike: true, margin: 10, departure: around(1 + i * 3, 0.6) };
-      const itinerary = new Itinerary(zone, walls, options);
+      const habits = { seed: SEEDS.cyclists + i * 57, length: 3600, bike: true, margin: 10, departure: around(1 + i * 3, 0.6) };
+      const itinerary = new Itinerary(zone, walls, habits);
       if (itinerary.length <= 30) return;
       const bike = new Bike(who, color, false);
       const underBike = shadow(2.1, 0.75, 0.55);
       bike.group.rotation.order = "YZX";
       scene.add(bike.group, underBike);
-      this.cyclists.push({ itinerary, bike, shadow: underBike, d: 12 + i * 40, v: 4, steering: 0, side: 0, aim: 0, stuck: 0 });
+      this.cyclists.push({ itinerary, habits, bike, shadow: underBike, d: 12 + i * 40, v: 4, steering: 0, side: 0, aim: 0, stuck: 0 });
     });
+  }
+
+  /** Those who do not know the streets of the map as it is now, and what the first one is about to know. */
+  private readonly lost: (DrivingCar | RidingCyclist)[] = [];
+  private knowledge: Knowledge | null = null;
+  private study = 0;
+  /** The map has grown or shrunk: everybody learns the new streets, one after the other. */
+  spread() {
+    this.lost.splice(0, Infinity, ...this.cars, ...this.cyclists);
+    this.knowledge = null;
+  }
+  /** One of them changes way: right where they are if the new way passes there, otherwise when nobody looks. */
+  private learn(dt: number, camera: THREE.Vector3, around: V2) {
+    this.study -= dt;
+    const [who] = this.lost;
+    if (!who || this.study > 0) return;
+    this.study = STUDY;
+    const { zone, walls, lights } = this.street;
+    const isCar = "model" in who;
+    if (!this.knowledge) {
+      const stops = who.habits.stops && busStops(zone);
+      const { seed } = who.habits;
+      const departure: V2 = [around[0] + Math.cos(seed) * NEARBY, around[1] + Math.sin(seed) * NEARBY];
+      const itinerary = new Itinerary(zone, walls, { ...who.habits, departure, ...(stops && { stops }) });
+      const ahead = isCar ? who.model.design.dimensions.length / 2 - 2 : 0;
+      this.knowledge = { itinerary, lights: isCar ? lightsOn(itinerary, lights) : [], stops: stops ? stopsOn(itinerary, stops, ahead) : [] };
+      return; // enough for one image
+    }
+    const { itinerary } = this.knowledge;
+    const known = itinerary.length > 60;
+    const object = isCar ? who.object : who.bike.group;
+    const { x, z } = object.position;
+    const d = known ? itinerary.joins([x, z], -object.rotation.y) : null;
+    if (d !== null) {
+      const q = itinerary.en(d);
+      Object.assign(who, isCar ? this.knowledge : { itinerary }, { d, side: (z - q.z) * Math.cos(q.heading) - (x - q.x) * Math.sin(q.heading) });
+      if (isCar) who.served = -1;
+    } else if (known && this.unseen(object.position, camera)) {
+      Object.assign(who, isCar ? this.knowledge : { itinerary }, { d: 12, side: 0, aim: 0 });
+      if (isCar) this.elsewhere(who, camera, around);
+    } else if (known) {
+      // Not now: the next one first.
+      this.lost.push(this.lost.shift()!);
+      this.knowledge = null;
+      return;
+    }
+    this.lost.shift();
+    this.knowledge = null;
   }
 
   /** Space taken by vehicles and trams, as circles. */
@@ -260,6 +323,7 @@ export class Traffic {
       others.push(box);
       this.bikes.add(box);
     }
+    if (this.lost.length) this.learn(dt, camera, around);
     for (const v of this.cars) this.rollOn(v, dt, time, camera, around);
     for (const c of this.cyclists) this.pedal(c, dt, camera);
     const near = (o: THREE.Object3D) => o.position.distanceTo(camera) < this.gone + 4;
@@ -576,6 +640,8 @@ export class Traffic {
     if (distance < 90) c.bike.animate(c.v, c.steering, clamp(lean(c.v, c.steering), -0.4, 0.4), dt, c.v > 0.5);
   }
 }
+
+const busStops = (zone: Zone) => zone.osm.filter((o) => o.tags.highway === "bus_stop" && o.pts.length === 1).map((o) => o.pts[0]);
 
 /** A vehicle that goes the same way, beside or behind. */
 function follows(o: Box, me: Box) {

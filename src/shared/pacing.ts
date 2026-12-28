@@ -14,6 +14,32 @@ export function painted(): Promise<void> {
   });
 }
 
+/** Long work written as a generator: it yields where it may be interrupted, and returns its result. */
+export type Work<T> = Generator<void, T, void>;
+
+/** Does it all now. */
+export function atOnce<T>(work: Work<T>): T {
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** Milliseconds that long work may take at a time: it changes when the player is in a hurry. */
+export type Pace = () => number;
+
+/** Does it between two images, for a few milliseconds each time. */
+export async function between<T>(work: Work<T>, pace: Pace): Promise<T> {
+  let start = performance.now();
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+    if (performance.now() - start < pace()) continue;
+    await painted();
+    start = performance.now();
+  }
+}
+
 const LONGEST_WAIT = 10_000;
 /** Waits for the graphics card to finish what it was given, without freezing the page. */
 export async function cardReady(gl: WebGL2RenderingContext) {

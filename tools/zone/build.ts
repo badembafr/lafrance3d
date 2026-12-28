@@ -9,7 +9,7 @@ import { withoutMistakes } from "./enclosures.ts";
 import { evidence, proofShares } from "./evidence.ts";
 import { distSegment, inPolygon, type P } from "./geo.ts";
 import { bareGround } from "./ground-photo.ts";
-import { lighting } from "./lighting.ts";
+import { type Around, lighting } from "./lighting.ts";
 import { lowObjects } from "./low-objects.ts";
 import { markings } from "./markings.ts";
 import { PointCloud, readPointCloud } from "./point-cloud.ts";
@@ -614,8 +614,15 @@ dit(
     const k = (b * im.info.width + a) * 3;
     return [im.data[k], im.data[k + 1], im.data[k + 2]];
   };
+  const around = await surroundings();
+  dit(
+    around
+      ? `light: ${around.volumes.length} volumes and ${around.trees.length} trees of the surroundings hide the sky too`
+      : "light: no surroundings yet, the edges are too bright (tools/surroundings/build.py, then build again)",
+  );
   output.lighting = await lighting(
     {
+      around,
       X0: e.xmin - ORIGIN.x,
       Z0: ORIGIN.y - e.ymax,
       l,
@@ -633,6 +640,47 @@ dit(
     folder,
     dit,
   );
+}
+
+/** The simple shapes around the district, once tools/surroundings/build.py has written them. */
+async function surroundings(): Promise<Around | undefined> {
+  const file = await readFile(path.join(folder, "surroundings.json"), "utf8").catch(() => null);
+  if (!file) return undefined;
+  const f = JSON.parse(file) as {
+    x0: number;
+    z0: number;
+    side: number;
+    stride: number;
+    terrain: number[];
+    volumes: (number | number[])[][];
+    trees: number[][];
+  };
+  const n = f.side / f.stride + 1;
+  const heights = new Float32Array(n * n);
+  let sum = 0;
+  f.terrain.forEach((v, k) => {
+    sum += v;
+    heights[k] = sum / 20;
+  });
+  const cell = (v: number) => Math.max(0, Math.min(n - 1, Math.round(v / f.stride)));
+  const low = (x: number, z: number) => heights[cell(z - f.z0) * n + cell(x - f.x0)];
+  const volumes = f.volumes.flatMap((v) => {
+    const [, bottom, slopeX, slopeZ, top, x0, z0, least, most] = v as number[];
+    let [x, z] = [0, 0];
+    const outer: P[] = [];
+    // The first outline is the outer one; the next ones, courtyards, continue its deltas and are too small to matter here.
+    const ring = v[10] as number[];
+    for (let k = 0; k < ring.length; k += 3) {
+      x += ring[k];
+      z += ring[k + 1];
+      outer.push([x / 10, z / 10]);
+    }
+    if (bottom / 10 > low(...outer[0]) + 1.6) return []; // an arch or a canopy
+    const height = (px: number, pz: number) =>
+      Math.max(least / 10, Math.min(most / 10, top / 10 + (slopeX / 1000) * (px - x0 / 10) + (slopeZ / 1000) * (pz - z0 / 10)));
+    return [{ ring: outer, top: height }];
+  });
+  return { volumes, trees: f.trees, ground: low };
 }
 
 const text = JSON.stringify(output);

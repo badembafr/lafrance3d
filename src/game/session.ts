@@ -11,7 +11,7 @@ import { TIMES_OF_DAY } from "../rendering/times-of-day.ts";
 import type { Box } from "../shared/boxes.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { clamp } from "../shared/geometry.ts";
-import { cardReady, painted } from "../shared/pacing.ts";
+import { between, cardReady, painted } from "../shared/pacing.ts";
 import { screenRate } from "../shared/screen.ts";
 import { storage } from "../shared/storage.ts";
 import { Curtain } from "../ui/curtain.ts";
@@ -28,6 +28,7 @@ import { PlayerCar } from "../world/life/cars/player-car.ts";
 import { Smoke } from "../world/life/cars/smoke.ts";
 import { Crowd, type Walker } from "../world/life/crowd.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
+import { findSidewalks } from "../world/life/sidewalks.ts";
 import { MODULES } from "../world/life/tramset.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "../world/material-maps.ts";
 import { Spray } from "../world/nature/spray.ts";
@@ -64,8 +65,8 @@ import { type DrivingCar, Traffic } from "./traffic.ts";
 const PAUSE_MS = 1500;
 const MAX_STEP = 0.05;
 const DASHBOARD_REFRESH_MS = 100;
-/** While a district is prepared behind the game, time taken from each image, in milliseconds. */
-const BACKGROUND_MS = 4;
+/** Behind the home page, long work stops this often to let the page move, in milliseconds. */
+const LOADING_MS = 40;
 /** In meters. */
 const STREET_REACH = 30;
 /** Farther than this from a district, its grass, its bushes and its gates are left alone. */
@@ -141,7 +142,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   const links = linked(await loadIndex(), zone.id);
   const neighbors = links.flatMap((entry) => frameOfEntry(entry) ?? []);
   const [scenery, car] = await Promise.all([
-    buildScenery(zone, atmosphere, timeOfDay, { mobile, lite, neighbors }, (part) => progress(part * BUILT)),
+    buildScenery(zone, atmosphere, timeOfDay, { mobile, lite, neighbors, pace: () => LOADING_MS }, (part) => progress(part * BUILT)),
     PlayerCar.load(lite, storage.read("car"), storage.read("finish")),
   ]).catch((e) => {
     renderer.dispose();
@@ -204,7 +205,9 @@ export class Session {
   readonly driver = newDriver();
   readonly bike = new Bike();
   readonly pedestrian = new PlayerOnFoot();
-  readonly circuit: Itinerary;
+  /** The guided tour of the map, and the map it was made for. */
+  circuit: Itinerary;
+  private toured: Zone;
   readonly traffic: Traffic;
   readonly crowd: Crowd;
   readonly encounters: Encounters;
@@ -227,8 +230,8 @@ export class Session {
 
   private readonly terrain: Terrain;
   private readonly controls: Controls;
-  private readonly stations: Stations;
-  private readonly places: Places;
+  private stations: Stations;
+  private places: Places;
   private readonly map: MiniMap;
   private readonly fullMap: FullMap;
   private readonly lights: NightLights;
@@ -289,11 +292,14 @@ export class Session {
     this.bike.group.rotation.order = "YZX";
     scene.add(car.group, this.carShadow, this.bike.group, this.bikeShadow, this.pedestrian.group, this.pedestrianShadow);
 
-    this.circuit = new Itinerary(zone, walls, { seed: SEEDS.tour, length: 6000, bike: true, margin: 12, departure: center });
+    this.toured = zone;
+    this.circuit = this.tourOf(zone, center);
     this.traffic = new Traffic(
       scene,
       {
-        zone,
+        get zone() {
+          return country.zone;
+        },
         walls,
         ground,
         lights: country.trafficLights,
@@ -321,7 +327,7 @@ export class Session {
     );
     this.image = new ImagePipeline(renderer, scene, this.camera);
     this.probe = mobile ? null : new Probe(256);
-    const backdrop = { zone, trams: tram.lines, around: here.surroundings };
+    const backdrop = { zone, trams: tram.lines, around: country.around };
     this.map = new MiniMap(dashboard.map, backdrop, mobile);
     this.fullMap = new FullMap(
       backdrop,
@@ -474,13 +480,27 @@ export class Session {
       ...this.links.flatMap((e) => (e.id === entry.id ? [] : (frameOfEntry(e) ?? []))),
     ];
     const lite = this.settings.textures === "lite";
-    const district = await buildScenery(zone, atmosphere, atmosphere.timeOfDay, { mobile, lite, neighbors, joins: true }, () => {});
+    const district = await buildScenery(
+      zone,
+      atmosphere,
+      atmosphere.timeOfDay,
+      { mobile, lite, neighbors, joins: true, pace: this.journey.pace },
+      () => {},
+    );
     district.light.show(atmosphere.timeOfDay);
     await this.rehearse(district.stage);
     if (this.stopped) return;
     country.open(district);
     this.settle(district);
+    const { crowd } = this;
+    const lines = await between(findSidewalks(zone, crowd.place, country.zone.frame), this.journey.pace);
+    if (this.stopped || !country.districts.includes(district)) return;
+    crowd.grow(country.zone, lines, district.spots);
     this.spread();
+  }
+
+  private tourOf(zone: Zone, departure: V2) {
+    return new Itinerary(zone, this.country.walls, { seed: SEEDS.tour, length: 6000, bike: true, margin: 12, departure });
   }
 
   /** The graphics card receives a district a few objects at a time, between two images. */
@@ -493,7 +513,7 @@ export class Session {
     this.scene.add(stage);
     for (let k = 0; k < objects.length && !this.stopped; ) {
       const start = performance.now();
-      while (k < objects.length && performance.now() - start < BACKGROUND_MS) this.image.rehearse(objects.slice(k, (k += 3)).map(({ o }) => o));
+      while (k < objects.length && performance.now() - start < this.journey.pace()) this.image.rehearse(objects.slice(k, (k += 3)).map(({ o }) => o));
       await painted();
     }
     for (const { o, mask } of objects) o.layers.mask = mask;
@@ -507,6 +527,7 @@ export class Session {
     this.breakables.delete(district);
     this.lamps.delete(district);
     this.atmosphere.forget(district.light);
+    this.crowd.shrink(country.zone, district.zone.frame);
     this.spread();
     free(district.stage);
   }
@@ -518,7 +539,17 @@ export class Session {
 
   /** The map has grown or shrunk: streets, maps and names follow. */
   private spread() {
+    const { country, zone } = this;
+    const stations = country.districts.flatMap((d) => d.street.station);
+    this.stations = new Stations(stations);
+    this.places = new Places(zone, stations);
+    this.guide.learn(zone);
+    this.traffic.spread();
+    const backdrop = { zone, trams: country.tram.lines, around: country.around };
+    this.map.learn(backdrop);
+    this.fullMap.learn(backdrop);
     this.outOfReflections = this.objectsOutOfReflections();
+    this.image.movers = this.movingObjects();
   }
 
   private openCanal() {
@@ -654,6 +685,8 @@ export class Session {
       c.v = c.h = 0;
     }
     if (mode === "tour") {
+      if (this.toured !== this.zone) this.circuit = this.tourOf(this.zone, [c.x, c.z]);
+      this.toured = this.zone;
       c.chainage = this.circuit.chainage([c.x, c.z]);
       this.tourStart = this.time;
     }
