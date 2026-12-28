@@ -144,9 +144,10 @@ export function surveyedBoard(o: Opening, rects: [string, number, number, number
   const band = over
     .filter((r) => !r.block && r.wide > 1.2 && r.out > 0.03 && r.y1 - Math.max(r.y0, foot) > 0.34)
     .sort((a, b) => b.out - a.out || b.wide - a.wide)[0];
-  if (!band) return { ...plainBoard(o), y: foot + 0.36, awning: awning.length > 0 };
-  const low = Math.max(band.y0, foot);
-  const y = (low + band.y1) / 2;
-  const out = Math.max(...over.filter((r) => !r.block && r.y0 < y && r.y1 > y).map((r) => r.out));
-  return { tall: Math.min(BOARD, band.y1 - low - 0.08), y, out, awning: awning.length > 0 };
+  const low = band ? Math.max(band.y0, foot) : foot;
+  const y = band ? (low + band.y1) / 2 : foot + 0.36;
+  const tall = band ? Math.min(BOARD, band.y1 - low - 0.08) : BOARD;
+  // In front of the moldings it crosses.
+  const crossed = over.filter((r) => !r.block && r.y0 < y + tall / 2 && r.y1 > y - tall / 2).map((r) => r.out);
+  return { tall, y, out: Math.max(0.05, ...crossed), awning: awning.length > 0 };
 }

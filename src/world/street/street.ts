@@ -442,10 +442,10 @@ export function buildStreet(
       emissive: 0xffffff,
       emissiveMap: texture2,
       emissiveIntensity: 0,
-      roughness: 0.5,
+      roughness: 0.9,
     });
     neons.push(material);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, tall, w), new THREE.MeshStandardMaterial({ color: me.board, roughness: 0.7 }));
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, tall, w), new THREE.MeshStandardMaterial({ color: me.board, roughness: 0.9 }));
     mesh.add(new THREE.Mesh(new THREE.PlaneGeometry(w, tall).rotateY(Math.PI / 2).translate(0.0506, 0, 0), material));
     mesh.position.set(p[0] + Math.cos(n) * (board.out + 0.04), above, p[1] + Math.sin(n) * (board.out + 0.04));
     mesh.rotation.y = -n;
