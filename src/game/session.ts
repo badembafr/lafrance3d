@@ -4,12 +4,14 @@ import { PROJECT } from "../project.ts";
 import { Atmosphere, applyLighting, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
 import { ImagePipeline, type Mobile as Moving, Probe } from "../rendering/image-pipeline.ts";
 import { fineness } from "../rendering/lighting.ts";
+import { Pace } from "../rendering/pace.ts";
 import { Rescue, Resolution } from "../rendering/resolution.ts";
 import { TIMES_OF_DAY } from "../rendering/times-of-day.ts";
 import type { Box } from "../shared/boxes.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { clamp } from "../shared/geometry.ts";
 import { cardReady, painted } from "../shared/pacing.ts";
+import { screenRate } from "../shared/screen.ts";
 import { storage } from "../shared/storage.ts";
 import { Curtain } from "../ui/curtain.ts";
 import { Dashboard, type Pedal } from "../ui/dashboard.ts";
@@ -49,7 +51,8 @@ import { TireMarks } from "./tire-marks.ts";
 import { type DrivingCar, Traffic } from "./traffic.ts";
 
 /** A frame that took more than a quarter of a second is a pause: lost time is not caught up. */
-const PAUSE_MS = 250;
+/** Longer than this, the page was asleep; a very slow machine must still be measured. */
+const PAUSE_MS = 1500;
 const MAX_STEP = 0.05;
 const DASHBOARD_REFRESH_MS = 100;
 /** In meters. */
@@ -209,6 +212,7 @@ export class Session {
   /** The player drives from the seat rather than from behind the car. */
   private inside = storage.read("view") === "cockpit";
   private lastFrame = 0;
+  private readonly pace = new Pace();
   /** Ground under the front and rear axles at the last step, while driving. */
   private wheelHeights: [number, number] | null = null;
   private lastDashboard = 0;
@@ -391,7 +395,7 @@ export class Session {
 
   private start() {
     this.lastFrame = performance.now();
-    this.renderer.setAnimationLoop(() => this.loop());
+    this.renderer.setAnimationLoop((instant: number) => this.loop(instant));
     this.dashboard.ready();
   }
 
@@ -740,7 +744,6 @@ export class Session {
     if (motor !== this.car.motor && this.mode === "car" && this.sounds.active) this.sounds.startMotor(motor);
     this.car.motor = motor;
     this.resolution.configure(settings);
-    this.atmosphere.shadows.pace = settings.boost ? 6 : 3;
     this.sounds.setVolume(settings.volume);
     this.dashboard.placeVolume(settings.volume);
     this.controls.sensitivity = settings.look;
@@ -781,10 +784,9 @@ export class Session {
 
   // The loop
 
-  private loop() {
-    if (this.paused || this.wantedImage) return;
-    const instant = performance.now();
-    if (instant - this.lastFrame < this.resolution.interval - 1.5) return;
+  /** `instant`: when the screen shows this image. More regular than the clock, so that nothing jerks. */
+  private loop(instant: number) {
+    if (this.paused || this.wantedImage || !this.pace.due(instant, screenRate(), Number(this.settings.limit))) return;
     if (this.studio.active) {
       this.studio.pose();
       this.lastFrame = instant;
@@ -795,7 +797,7 @@ export class Session {
       this.lastFrame = instant;
       this.resolution.forget();
     }
-    const duration = instant - this.lastFrame;
+    const duration = Math.max(0, instant - this.lastFrame);
     this.lastFrame = instant;
     this.advance(Math.min(MAX_STEP, duration / 1000));
     this.draw();
@@ -962,6 +964,7 @@ export class Session {
     carpet.follow(position.x + ahead.x * stride, position.z + ahead.z * stride, height);
     wood.watch(camera, position, range);
     city.shadows(position);
+    atmosphere.shadows.pace = this.resolution.thrifty ? 6 : 3;
     atmosphere.shadows.prepare(camera);
     this.lights.animate(this.time, position);
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -971,8 +974,9 @@ export class Session {
 
     if (!this.probe || !this.settings.reflections) return;
     this.turn++;
-    if (this.settings.boost && this.turn % 3) return;
-    const phase = this.studio.active ? 0 : Math.floor(this.turn / (this.settings.boost ? 3 : 1)) & 1;
+    const gap = this.resolution.thrifty ? 3 : 1;
+    if (this.turn % gap) return;
+    const phase = this.studio.active ? 0 : Math.floor(this.turn / gap) & 1;
     this.probe.render(this.renderer, this.scene, position, this.outOfReflections, phase, this.scenery.ground(position.x, position.z));
   }
 

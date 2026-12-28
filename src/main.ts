@@ -3,11 +3,13 @@ import type { Bookmark, Session } from "./game/session.ts";
 import { Home } from "./home/home.ts";
 import { PROJECT } from "./project.ts";
 import { painted } from "./shared/pacing.ts";
+import { listenToScreen } from "./shared/screen.ts";
 import { Curtain } from "./ui/curtain.ts";
 
 const page = document.querySelector<HTMLElement>("#home")!;
 const game = document.querySelector<HTMLElement>("#game")!;
 const TITLE = document.title;
+listenToScreen();
 
 /** District being loaded or open. */
 let preparation: { id: string; session: Promise<Session>; abandoned: boolean } | null = null;

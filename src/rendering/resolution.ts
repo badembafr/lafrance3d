@@ -1,28 +1,47 @@
 import type * as THREE from "three";
 import type { Settings } from "../game/settings.ts";
+import { screenRate } from "../shared/screen.ts";
 import type { ImagePipeline } from "./image-pipeline.ts";
+import { every, Ladder } from "./pace.ts";
 
-/** Frames counted before judging smoothness. */
-const BATCH = 45;
-const MIN_FINENESS = 0.7;
-/** In performance mode, half the pixels on each side are enough: the previous images give back the rest. */
-const BOOSTED = { start: 0.77, min: 0.5 };
-/** A drop in sharpness that gains less than this share of frames is useless: something else holds the machine, often the screen itself. */
-const WORTH = 1.05;
+/** Smoothness is judged on this many frames, or on this many milliseconds when the machine is slow. */
+const BATCH = { frames: 45, ms: 1600, least: 5 };
+/** Share of the longest frames left out: a hiccup says nothing of the image. */
+const HICCUPS = 1 / 15;
+/** More frames than this are welcome, but never paid with sharpness. */
+const SMOOTH = 60;
 /** Half-resolution passes line up when the sides are multiples of four. */
 const multipleOf4 = (v: number) => Math.max(8, 4 * Math.round(v / 4));
 
-/** Number of pixels computed: it adapts to the machine to stay smooth, going down in steps below 60 frames per second. */
+/** What the machine draws, from the most beautiful to the lightest. */
+interface Rung {
+  /** Pixels computed per page pixel. */
+  fineness: number;
+  /** Shadows of the sky, reflections and light in the air are drawn less often, or left out. */
+  thrifty: boolean;
+  contact: boolean;
+}
+
+/** First fewer pixels than the screen can show, then what nobody notices, and only at the end fewer pixels than the page has. */
+export function rungs(best: number, contact: boolean, floor: number): Rung[] {
+  const list: Rung[] = [];
+  for (let fineness = best; fineness > 1.06; fineness /= 1.15) list.push({ fineness, thrifty: false, contact });
+  const sharp = Math.min(best, 1);
+  list.push({ fineness: sharp, thrifty: false, contact }, { fineness: sharp, thrifty: true, contact });
+  if (contact) list.push({ fineness: sharp, thrifty: true, contact: false });
+  for (let fineness = sharp * 0.9; fineness > floor - 0.01; fineness *= 0.9) list.push({ fineness, thrifty: true, contact: false });
+  return list;
+}
+
+/** Richness of the image: it adapts to the machine to stay smooth, and gives back what it took as soon as it can. */
 export class Resolution {
   ips = 0;
-  private fineness = 1;
-  private drops = 0;
-  private calm = 0;
-  private images = 0;
-  private duration = 0;
-  /** Frames per second before the last drop, and sharpness to go back to if it was useless. */
-  private before: { ips: number; fineness: number } | null = null;
-  private settled = false;
+  private rungs: Rung[] = [];
+  private ladder = new Ladder(0, 0);
+  private forced: number | null = null;
+  private readonly durations: number[] = [];
+  private elapsed = 0;
+  private sized = "";
 
   constructor(
     private readonly frame: HTMLElement,
@@ -38,20 +57,36 @@ export class Resolution {
 
   configure(settings: Settings) {
     this.settings = settings;
-    this.fineness = settings.fineness ?? this.full();
-    const { contact: occ, blur } = settings;
-    const simple = settings.quality === "low";
-    this.image.level = simple ? { occ, taa: false, msaa: 4 } : { occ, taa: true, msaa: 0, effects: true, blur, quick: settings.boost };
-    this.drops = this.calm = 0;
-    this.before = null;
-    this.settled = false;
+    const { fineness, contact, quality } = settings;
+    this.rungs = fineness === null ? rungs(this.best(), contact, this.mobile ? 0.72 : 0.8) : [{ fineness, thrifty: false, contact }];
+    // A screen with many pixels starts lighter, and climbs within a few seconds if the machine can.
+    const start = this.rungs.findIndex((r) => fineness !== null || r.fineness < 1.25);
+    this.ladder = new Ladder(this.rungs.length - 1, start);
+    this.image.level =
+      quality === "low" ? { occ: contact, taa: false, msaa: 4 } : { occ: contact, taa: true, msaa: 0, effects: true, blur: settings.blur };
+    this.forced = null;
+    this.sized = "";
     this.forget();
+    this.apply();
+  }
+
+  private get rung() {
+    return this.rungs[this.ladder.rung];
+  }
+
+  get thrifty() {
+    return this.rung?.thrifty ?? false;
+  }
+
+  /** Forces a fineness, for the photo mode; `configure` gives back the one of the machine. */
+  force(fineness: number) {
+    this.forced = fineness;
     this.fit();
   }
 
-  /** Forces a fineness, for the photo mode. */
-  force(fineness: number) {
-    this.fineness = fineness;
+  private apply() {
+    const { contact, thrifty } = this.rung;
+    Object.assign(this.image.level, { occ: contact, quick: thrifty });
     this.fit();
   }
 
@@ -59,76 +94,46 @@ export class Resolution {
     const l = this.frame.clientWidth;
     const h = this.frame.clientHeight;
     if (!l || !h) return;
-    const { fineness, image, renderer } = this;
-    const shown = Math.max(fineness, Math.min(devicePixelRatio, this.settings.quality === "high" || this.settings.boost ? 2 : 1.6));
+    const { image, renderer } = this;
+    const fineness = this.forced ?? this.rung.fineness;
+    const shown = Math.max(fineness, Math.min(devicePixelRatio, this.settings.quality === "high" ? 2 : 1.6));
     const output = image.level.taa && shown / fineness > 1.02 ? shown : fineness;
-    const [L, H] = [multipleOf4(l * output), multipleOf4(h * output)];
+    const sizes = [multipleOf4(l * fineness), multipleOf4(h * fineness), multipleOf4(l * output), multipleOf4(h * output)] as const;
+    // The images are only made again when their size changes: the previous one would be lost for nothing.
+    const sized = `${sizes},${l},${h},${image.level.taa},${image.level.msaa}`;
+    if (sized === this.sized) return;
+    this.sized = sized;
     renderer.setPixelRatio(1);
-    renderer.setSize(L, H, false);
-    image.size(multipleOf4(l * fineness), multipleOf4(h * fineness), L, H);
+    renderer.setSize(sizes[2], sizes[3], false);
+    image.size(...sizes);
     this.onSize(l, h);
   }
 
   /** Duration of the last frame, in milliseconds. */
   measure(ms: number) {
-    this.duration += ms;
-    if (++this.images < BATCH) return;
-    this.ips = (1000 * BATCH) / this.duration;
+    const { durations } = this;
+    durations.push(ms);
+    this.elapsed += ms;
+    if (durations.length < (this.elapsed > BATCH.ms ? BATCH.least : BATCH.frames)) return;
+    this.ips = (1000 * durations.length) / this.elapsed;
+    const usual = durations.sort((a, b) => a - b).slice(0, Math.ceil(durations.length * (1 - HICCUPS)));
+    const pace = (1000 * usual.length) / usual.reduce((a, b) => a + b, 0);
     this.forget();
     this.onMeasure();
-    if (this.settings.fineness !== null) return; // the player has chosen
-    if (this.settings.boost) return this.race();
-    const aimed = Math.min(60, Number(this.settings.ips) || 60);
-    if (this.ips < aimed * 0.9 && this.fineness > MIN_FINENESS) {
-      this.fineness = Math.max(MIN_FINENESS, this.fineness * (this.ips < aimed / 2 ? 0.75 : 0.88));
-      this.drops++;
-      this.fit();
-    } else if (this.ips > aimed * 0.96 && this.fineness < this.cap() && this.drops < 3 && ++this.calm > 6) {
-      this.fineness = Math.min(this.cap(), this.fineness * 1.12);
-      this.calm = 0;
-      this.fit();
-    }
-  }
-
-  /** Performance mode: trades sharpness for frames as long as it brings some, up to what the screen can show. */
-  private race() {
-    const { before, ips } = this;
-    if (before && ips < before.ips * WORTH) {
-      this.fineness = before.fineness;
-      this.settled = true;
-      this.before = null;
-      return this.fit();
-    }
-    this.before = null;
-    const wanted = Number(this.settings.ips) || 120;
-    // Once settled, only a real slowdown starts the search again.
-    if (ips >= (this.settled ? 50 : wanted * 0.92) || this.fineness <= BOOSTED.min) return;
-    this.before = { ips, fineness: this.fineness };
-    this.fineness = Math.max(BOOSTED.min, this.fineness * 0.86);
-    this.fit();
-  }
-
-  /** Minimum duration of a frame, in milliseconds, from the chosen limit. */
-  get interval() {
-    const limit = Number(this.settings.ips);
-    return limit ? 1000 / limit : 0;
+    const screen = screenRate();
+    const aimed = Math.min(SMOOTH, screen / every(screen, Number(this.settings.limit)));
+    if (this.ladder.judge(pace, aimed)) this.apply();
   }
 
   /** Starts from zero after a pause. */
   forget() {
-    this.images = this.duration = 0;
+    this.durations.length = this.elapsed = 0;
   }
 
-  /** A comfortable machine goes beyond the starting fineness. */
-  private cap() {
-    return this.settings.quality === "medium" && !this.mobile ? Math.min(devicePixelRatio, 1.6) : this.full();
-  }
-
-  private full() {
-    const { quality, boost } = this.settings;
-    if (boost) return BOOSTED.start * Math.min(devicePixelRatio, 1.5);
-    const max = quality === "low" ? (this.mobile ? 1.5 : 1) : quality === "medium" ? 1.15 : 1.6;
-    return Math.min(devicePixelRatio, max);
+  /** The finest image worth computing on this screen. */
+  private best() {
+    const { quality } = this.settings;
+    return Math.min(devicePixelRatio, quality === "low" ? (this.mobile ? 1.5 : 1) : this.mobile && quality === "medium" ? 1.3 : 1.6);
   }
 }
 

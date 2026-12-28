@@ -1,7 +1,21 @@
 import { recommended } from "../game/device.ts";
-import { FINENESS, FPS_LIMITS, LOOK, MOTORS, PRESETS, preset, presetOf, QUALITIES, type Settings, TEXTURES, withQuality } from "../game/settings.ts";
+import {
+  FINENESS,
+  FPS_LIMITS,
+  type FpsLimit,
+  LOOK,
+  MOTORS,
+  PRESETS,
+  preset,
+  presetOf,
+  QUALITIES,
+  type Settings,
+  TEXTURES,
+  withQuality,
+} from "../game/settings.ts";
 import { TIMES_OF_DAY, type TimeOfDay } from "../rendering/times-of-day.ts";
 import { el } from "../shared/dom.ts";
+import { screenRate } from "../shared/screen.ts";
 import { choice } from "./choice.ts";
 import { icon } from "./icons.ts";
 
@@ -10,6 +24,13 @@ export interface SettingsActions {
   timeOfDay: (timeOfDay: TimeOfDay) => void;
   defaultSettings: () => void;
 }
+
+/** The pace of the screen is shown, and limits it cannot reach are left out. */
+const limits = () =>
+  FPS_LIMITS.filter(([value]) => Number(value) < screenRate() * 1.05).map(([value, name]): [FpsLimit, string] => [
+    value,
+    value === "0" ? `${name} (${Math.round(screenRate())})` : name,
+  ]);
 
 /** Settings panel: each change applies right away, behind the panel. */
 export class SettingsPanel {
@@ -73,8 +94,8 @@ export class SettingsPanel {
         choice("quality", QUALITIES, r.quality, (q) => this.actions.change(withQuality(r, q))),
         el("p", { class: "label" }, "Textures"),
         choice("textures", TEXTURES, r.textures, (textures) => this.actions.change({ ...r, textures })),
-        el("p", { class: "label" }, "Images par seconde, au plus"),
-        choice("ips", FPS_LIMITS, r.ips, (ips) => this.actions.change({ ...r, ips })),
+        el("p", { class: "label" }, "Images par seconde"),
+        choice("limit", limits(), r.limit, (limit) => this.actions.change({ ...r, limit })),
         this.check("fineness-auto", "Netteté automatique, pour rester fluide", r.fineness === null, (yes) => ({ fineness: yes ? null : 1 })),
         ...(r.fineness === null
           ? []
@@ -130,7 +151,6 @@ export class SettingsPanel {
   private advice(r: Settings) {
     const chosen = presetOf(r);
     if (!chosen) return "Réglages personnalisés.";
-    if (chosen === "performance") return "Très beau, et le plus d'images par seconde possible.";
     if (chosen === recommended(this.mobile)) return "Conseillé pour ton appareil.";
     const order = PRESETS.map(([name]) => name);
     const heavier = order.indexOf(chosen) > order.indexOf(recommended(this.mobile));
