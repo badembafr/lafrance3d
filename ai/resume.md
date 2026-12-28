@@ -28,6 +28,7 @@
 7. Tire marks that follow the graphics setting: fewer and shorter in low quality, longer in high.
 8. The slats of a wooden fence vanish from afar; a shrub hangs over the water of the quay; grass grows on sidewalks.
 9. Loading: the message of the home page on a small phone.
+10. Drivers with common sense: stuck behind the player for long, or when the player flashes the headlights, they back up a little; when there is room beside, they go around instead of waiting. Never onto a sidewalk with people, nor against the traffic.
 
 Fixed that day and still to be judged by a player: the low quality, which stayed on a tiny blurred image; the brake that stopped the car for people behind a wall; the slower car on grass; the skid, the turbo valve and the voices.
 
