@@ -3,11 +3,12 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import type { Disc } from "../game/obstacles.ts";
 import { applyLighting, shared } from "../rendering/lighting.ts";
 import type { V2 } from "../shared/coordinates.ts";
+import { miters } from "../shared/geometry.ts";
 import { rand } from "../shared/random.ts";
 import { Heap } from "./buildings/buildings.ts";
 import { box, cylinder, drawing, type Pose, parts, repeat } from "./helpers3d.ts";
 import { materialMaps, WALL } from "./material-maps.ts";
-import { hedgeMaterial } from "./nature/hedges.ts";
+import { CURTAIN, hedgeMaterial, hedgeShape } from "./nature/hedges.ts";
 import type { LockSurvey } from "./nature/lock.ts";
 import { GIVES_WAY } from "./street/breakables.ts";
 import type { Door } from "./street/gates.ts";
@@ -125,25 +126,6 @@ function face(T: Heap, P: number[][], N: number[], uv: number[][], o: number[]) 
   const s = (u[1] * v[2] - u[2] * v[1]) * N[0] + (u[2] * v[0] - u[0] * v[2]) * N[1] + (u[0] * v[1] - u[1] * v[0]) * N[2];
   T.quad(s >= 0 ? P : [P[1], P[0], P[3], P[2]], N, s >= 0 ? uv : [uv[1], uv[0], uv[3], uv[2]], o);
 }
-/** Direction and left normal at each point, with the miter stretch at corners. */
-function tabs(l: number[][]) {
-  return l.map((p, i) => {
-    const a = l[Math.max(0, i - 1)];
-    const b = l[Math.min(l.length - 1, i + 1)];
-    const u = (q: number[], r: number[]) => {
-      const d = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1;
-      return [(r[0] - q[0]) / d, (r[1] - q[1]) / d];
-    };
-    const d1 = i ? u(a, p) : u(p, b);
-    const d2 = i < l.length - 1 ? u(p, b) : u(a, p);
-    const dx = d1[0] + d2[0];
-    const dz = d1[1] + d2[1];
-    const m = Math.hypot(dx, dz) || 1;
-    const d = [dx / m, dz / m];
-    const k = 1 / Math.max(0.5, d[0] * d2[0] + d[1] * d2[1]);
-    return { n: [d[1] * k, -d[0] * k], d2 };
-  });
-}
 /** Cuts a line into regular steps. */
 export function end(l: V2[], stride: number): V2[] {
   const r: V2[] = [];
@@ -157,7 +139,7 @@ export function end(l: V2[], stride: number): V2[] {
 }
 /** Continuous wall between two offsets (left is positive); `q`: [x, z, bottom, top] at each point. */
 export function ribbon(T: Heap, q: number[][], e0: number, e1: number, o: number[], ends = true, plinth?: number[]) {
-  const on = tabs(q);
+  const on = miters(q);
   const P = (i: number, e: number, y: number) => [q[i][0] + on[i].n[0] * e, y, q[i][1] + on[i].n[1] * e];
   let u = 0;
   for (let i = 1; i < q.length; i++) {
@@ -228,7 +210,7 @@ export function ribbon(T: Heap, q: number[][], e0: number, e1: number, o: number
 }
 /** Openwork fence along a line: patterns of grilleMaterial. */
 function enclosure(T: Heap, q: number[][], h: number, pattern: number, tint: number, e = 0) {
-  const on = tabs(q);
+  const on = miters(q);
   let u = 0;
   let L = 0;
   for (let i = 1; i < q.length; i++) L += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]);
@@ -793,14 +775,17 @@ export function buildStructures(structures: Structures, supports: Support[], raw
         );
   };
   for (const h of structures.hedges ?? []) if (h.type === "shrubs") paling(h); // the shrubs themselves are planted with the LiDAR bushes
-  for (const type of ["thuja", "boxwood"]) {
-    const l = (structures.hedges ?? []).filter((h) => h.type === type || (type === "thuja" && h.type === "thuyas"));
-    if (!l.length) continue;
-    const geometry = hedges(l.map((h) => ({ q: end(h.pts, 1.2).map(([x, z]) => [x, z, rawGround(x, z)]), l: h.l, h: h.h, bottom: h.bottom })));
-    const mesh = pose(geometry, hedgeMaterial(type), "hedges");
-    mesh.receiveShadow = true;
-    for (const h of l) paling(h);
-  }
+  for (const type of ["thuja", "boxwood"])
+    for (const curtain of [false, true]) {
+      const l = (structures.hedges ?? []).filter(
+        (h) => (h.type === type || (type === "thuja" && h.type === "thuyas")) && h.bottom >= CURTAIN === curtain,
+      );
+      if (!l.length) continue;
+      const geometry = hedgeShape(l.map((h) => ({ q: end(h.pts, 1.2).map(([x, z]) => [x, z, rawGround(x, z)]), l: h.l, h: h.h, bottom: h.bottom })));
+      const mesh = pose(geometry, hedgeMaterial(type, curtain), "hedges");
+      mesh.receiveShadow = true;
+      for (const h of l) paling(h);
+    }
   // Red and white concrete posts at the edge of the quay
   {
     let k = 0;
@@ -1259,87 +1244,4 @@ export function buildStructures(structures: Structures, supports: Support[], raw
     }
     discs.push([M.foot[0], M.foot[1], 0.5]);
   }
-}
-/** Body of the trimmed hedges: sides and top, in three increasingly open skins. */
-function hedges(l: { q: number[][]; l: number; h: number; bottom: number }[]) {
-  const pos: number[] = [];
-  const normals: number[] = [];
-  const uv: number[] = [];
-  const skin: number[] = [];
-  const ind: number[] = [];
-  for (const h of l)
-    for (let s = 0; s < 4; s++) {
-      const e = [0, 0.03, 0.06, 0.095][s];
-      const w = h.l / 2 + e;
-      const on = tabs(h.q);
-      const H = h.h + e * 0.7;
-      let u = 0;
-      const f = (P: number[][], N: number[], U: number[][]) => {
-        const b = pos.length / 3;
-        const a = P[0];
-        const p = [0, 1, 2].map((k) => P[1][k] - a[k]);
-        const q = [0, 1, 2].map((k) => P[2][k] - a[k]);
-        const sg = (p[1] * q[2] - p[2] * q[1]) * N[0] + (p[2] * q[0] - p[0] * q[2]) * N[1] + (p[0] * q[1] - p[1] * q[0]) * N[2];
-        for (let k = 0; k < 4; k++) {
-          pos.push(...P[k]);
-          normals.push(...N);
-          uv.push(...U[k]);
-          skin.push(s);
-        }
-        if (sg > 0) ind.push(b, b + 1, b + 2, b, b + 2, b + 3);
-        else ind.push(b, b + 2, b + 1, b, b + 3, b + 2);
-      };
-      const P = (i: number, k: number, y: number) => [h.q[i][0] + on[i].n[0] * k, h.q[i][2] + y, h.q[i][1] + on[i].n[1] * k];
-      for (let i = 1; i < h.q.length; i++) {
-        const L = Math.hypot(h.q[i][0] - h.q[i - 1][0], h.q[i][1] - h.q[i - 1][1]);
-        const d = on[i - 1].d2;
-        const u1 = u + L;
-        for (const k of [1, -1])
-          f(
-            [P(i - 1, w * k, h.bottom), P(i, w * k, h.bottom), P(i, w * k, H), P(i - 1, w * k, H)],
-            [d[1] * k, 0, -d[0] * k],
-            [
-              [u, h.bottom],
-              [u1, h.bottom],
-              [u1, H],
-              [u, H],
-            ],
-          );
-        f(
-          [P(i - 1, -w, H), P(i, -w, H), P(i, w, H), P(i - 1, w, H)],
-          [0, 1, 0],
-          [
-            [u, 40],
-            [u1, 40],
-            [u1, 40 + 2 * w],
-            [u, 40 + 2 * w],
-          ],
-        );
-        u = u1;
-      }
-      for (const [i, k] of [
-        [0, -1],
-        [h.q.length - 1, 1],
-      ]) {
-        const d = on[i].d2;
-        const D = (p: number[]) => [p[0] + d[0] * k * e, p[1], p[2] + d[1] * k * e];
-        f(
-          [D(P(i, -w, h.bottom)), D(P(i, w, h.bottom)), D(P(i, w, H)), D(P(i, -w, H))],
-          [d[0] * k, 0, d[1] * k],
-          [
-            [-w, h.bottom],
-            [w, h.bottom],
-            [w, H],
-            [-w, H],
-          ],
-        );
-      }
-    }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute("uvh", new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setAttribute("skin", new THREE.Float32BufferAttribute(skin, 1));
-  geometry.setIndex(ind);
-  return geometry;
 }

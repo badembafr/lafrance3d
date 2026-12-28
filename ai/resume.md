@@ -25,8 +25,7 @@
 4. Zebra crossings wherever the law and the map want one, drawn by themselves.
 5. Walls that make sense: a plot is closed up to the building, with a gate where one enters, never a lone wall beside an open gap. Corner of rue Denfert-Rochereau.
 6. From afar the slats of a wooden fence vanish and only its posts remain; a shrub hangs over the water of the quay; grass grows on a sidewalk in front of a door.
-7. The clipped limes of square Pierre de Geyter are perfect boxes: uneven leaves, gaps, trunks that go up into them.
-8. The streets around the square, on the side of the canal, and the school Les Gueldres are still too simple: a wish of a player, right after the bugs.
+7. The streets around the square, on the side of the canal, and the school Les Gueldres are still too simple: a wish of a player, right after the bugs.
 
 **Then:**
 

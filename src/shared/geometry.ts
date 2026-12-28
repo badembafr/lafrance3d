@@ -26,3 +26,23 @@ export function inRing([x, y]: V2, ring: V2[]) {
 
 /** Polygon = [outline, ...inner courtyards]. */
 export const inPolygon = (p: V2, polygon: V2[][]) => inRing(p, polygon[0]) && !polygon.slice(1).some((hole) => inRing(p, hole));
+
+/** Direction and left normal at each point, with the miter stretch at corners. */
+export function miters(l: number[][]) {
+  return l.map((p, i) => {
+    const a = l[Math.max(0, i - 1)];
+    const b = l[Math.min(l.length - 1, i + 1)];
+    const u = (q: number[], r: number[]) => {
+      const d = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1;
+      return [(r[0] - q[0]) / d, (r[1] - q[1]) / d];
+    };
+    const d1 = i ? u(a, p) : u(p, b);
+    const d2 = i < l.length - 1 ? u(p, b) : u(a, p);
+    const dx = d1[0] + d2[0];
+    const dz = d1[1] + d2[1];
+    const m = Math.hypot(dx, dz) || 1;
+    const d = [dx / m, dz / m];
+    const k = 1 / Math.max(0.5, d[0] * d2[0] + d[1] * d2[1]);
+    return { n: [d[1] * k, -d[0] * k], d2 };
+  });
+}
