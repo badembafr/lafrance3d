@@ -19,6 +19,7 @@
 
 **Start here, in this order.** Reported by a player on 28 December 2026. Remove a line once it is fixed and seen in the game, then test again what already worked.
 
+0. **Before everything else: Safari closes the page again and again while the canal loads on an iPhone 17** (28 December, 20:30), most likely for lack of memory. Measured on an emulated phone, low quality, one district: about 510 MB of graphics memory at the peak, 400 of it in textures, and 200 to 270 MB of JavaScript; the same before and after the changes of that evening, so the cause is older or elsewhere. Not measured: with the second district open, and on a true iPhone. Ideas: smaller or compressed textures on phones, one district at a time there, and after a crash open the home page instead of the district, so that it cannot loop.
 1. The middle school beside square Pierre de Geyter, an important place: today blank concrete walls. Every front, the entrance and its gray gate, from free photos; then the school Les Gueldres and the streets between the square and the canal.
 2. The square itself: its true fence and gates, play areas, ball courts, sand for petanque, statue. Sources: the map, the sharp aerial photo, the photos of 17 July 2022. Its lone brick wall was a mistake of the laser and is gone: look for others like it, one by one. Dropping every isolated wall by rule was tried, and took true ones away.
 3. Posts: players find too many of them on the sidewalks of boulevard Marcel Sembat. Count them again on photos, street by street, and remove every row that no photo proves.
