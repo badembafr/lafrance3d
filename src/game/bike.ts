@@ -3,7 +3,6 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyLighting } from "../rendering/atmosphere.ts";
 import { parts } from "../world/helpers3d.ts";
 import { Human, helmet } from "../world/life/human.ts";
-import { hood } from "../world/life/player-on-foot.ts";
 
 const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 const Y = V(0, 1, 0);
@@ -227,7 +226,6 @@ export class Bike {
     this.cyclist = who ? new Human(who) : null;
     if (this.cyclist) {
       const c = helmet(player ? 0x17181b : color ^ 0x303030);
-      if (player) this.cyclist.tagline(hood(), "torso");
       c.position.set(0.016, 0.083, 0);
       c.rotation.z = -0.1;
       c.scale.setScalar(0.96);

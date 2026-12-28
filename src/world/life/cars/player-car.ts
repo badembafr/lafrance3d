@@ -3,6 +3,7 @@ import { decode, type MeshData } from "../../../data/mesh.ts";
 import { bytes, readJSON } from "../../../data/reading.ts";
 import type { Handling } from "../../../game/car-driving.ts";
 import type { Motor } from "../../../game/settings.ts";
+import { type Plane, settle } from "../../../game/stance.ts";
 import { applyLighting, shared } from "../../../rendering/atmosphere.ts";
 import { type Finish, finishOf } from "./finishes.ts";
 import { GARAGE, type Model, modelOf } from "./garage.ts";
@@ -287,6 +288,16 @@ export class PlayerCar {
 
   /** Full beam asked for by the driver. */
   flashing = false;
+
+  /** Up or down from its place, for each wheel, in meters. */
+  private readonly travel = [0, 0, 0, 0];
+  /** Puts each wheel on its own ground: a curb lifts one of them, not the whole car. */
+  rest(under: number[], plane: Plane, dt: number) {
+    settle(this.travel, under, plane, this.dimensions, dt);
+    this.wheels.forEach((w, i) => {
+      w.steered.position.y = this.dimensions.radius + this.travel[i];
+    });
+  }
 
   /** `d`: meters covered; `roll` and `pitch`: the body leans on its springs, not the wheels. */
   animate(d: number, steering: number, roll: number, pitch: number, brake: number) {

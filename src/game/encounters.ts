@@ -1,6 +1,6 @@
 import type { V2 } from "../shared/coordinates.ts";
 import { d2 } from "../shared/geometry.ts";
-import type { Crowd, Walker } from "../world/life/crowd.ts";
+import type { Crowd, Someone } from "../world/life/crowd.ts";
 import type { Tram, Tramset } from "../world/life/tram.ts";
 import type { Boat } from "./boat.ts";
 import type { Mobile } from "./state.ts";
@@ -17,14 +17,14 @@ interface Screen {
 }
 
 /** Within arm's reach to start talking; farther than this, the conversation is over. */
-const TALK = { start: 2.3, end: 4.5 };
+const TALK = { start: 2.6, end: 4.8 };
 /** From the side of a stopped tram, in meters. */
 const DOOR = 3.4;
 const FLOOR = 0.34;
 
 /** What the player does with others on foot: talk to people, get on the tram and off it, take the boat. Missions will start from here. */
 export class Encounters {
-  private talk: { with: Walker; lines: string[]; said: number } | null = null;
+  private talk: { with: Someone; lines: string[]; said: number } | null = null;
   private ride: { tramset: Tramset; car: number } | null = null;
   /** The player holds the tiller. */
   sailing = false;
@@ -65,7 +65,7 @@ export class Encounters {
 
   /** Keeps the passenger in the tram, and ends a conversation when the player walks away. */
   advance(p: Mobile) {
-    if (this.talk && d2([p.x, p.z], this.spot(this.talk.with)) > TALK.end) this.hush();
+    if (this.talk && d2([p.x, p.z], this.talk.with.at()) > TALK.end) this.hush();
     if (this.sailing) {
       const { x, y, z } = this.boat!.deck;
       Object.assign(p, { x, y, z, heading: this.boat!.heading, v: 0, h: 0, vh: 0 });
@@ -93,11 +93,9 @@ export class Encounters {
     leave(at);
   }
 
-  private spot = (m: Walker): V2 => [m.human.group.position.x, m.human.group.position.z];
-
-  private greet(someone: Walker) {
-    someone.listening = true;
-    this.talk = { with: someone, lines: this.conversation(++this.count + someone.tick), said: 0 };
+  private greet(someone: Someone) {
+    someone.listen(true);
+    this.talk = { with: someone, lines: this.conversation(++this.count + someone.seed), said: 0 };
     this.say();
   }
 
@@ -111,7 +109,7 @@ export class Encounters {
 
   private hush() {
     if (!this.talk) return;
-    this.talk.with.listening = false;
+    this.talk.with.listen(false);
     this.talk = null;
     this.screen.speak("");
   }
@@ -137,11 +135,9 @@ export class Encounters {
   }
 
   private getOff(leave: (at: V2) => void) {
-    const { position } = this.ride!.tramset.modules[this.ride!.car];
-    const here: V2 = [position.x, position.z];
+    const { tramset, car } = this.ride!;
+    const { position } = tramset.modules[car];
     this.ride = null;
-    // On the platform if there is one, otherwise beside the track.
-    const platform = this.tram.waitings.map(([x, , z]): V2 => [x, z]).sort((a, b) => d2(a, here) - d2(b, here))[0];
-    leave(platform && d2(platform, here) < 14 ? platform : here);
+    leave(this.tram.platform(tramset.l, [position.x, position.z]));
   }
 }

@@ -28,6 +28,8 @@ export interface Terrain {
   movers: () => Iterable<Circle>;
   /** The player does not leave this rectangle. */
   limits: Frame;
+  /** Breaks what a disc hits at this velocity, if it is weak enough. Returns the speed that it costs, in m/s, or 0. */
+  knock?: (at: { x: number; z: number }, radius: number, vx: number, vz: number) => number;
 }
 
 /** Pushes a disc out of walls and vehicles. */

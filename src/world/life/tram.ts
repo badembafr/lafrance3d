@@ -26,16 +26,30 @@ export interface Tram {
   group: THREE.Group;
   tramsets: Tramset[];
   lines: Line[];
-  advance: (dt: number, player: V2) => void /** Poles of the overhead lines: [x, z]. */;
-  posts: V2[] /** Waiting spots on the platforms: [x, y, z, heading]. */;
+  /** `inTheWay`: what must not be run over, as [x, z, radius]. */
+  advance: (dt: number, inTheWay: Iterable<readonly [number, number, number]>) => void;
+  /** Poles of the overhead lines: [x, z]. */
+  posts: V2[];
+  /** Waiting spots on the platforms: [x, y, z, heading]. */
   waitings: number[][];
+  /** Where to step off a tram of this track, from one of its cars. */
+  platform: (line: Line, car: V2) => V2;
 }
+
+/** Length of a tram, in meters. */
+const TRAIN = MODULES.reduce((sum, l) => sum + l, 0);
+/** From the axis of a track to the people who wait beside it, at most. */
+const BESIDE = 4.4;
+/** From the axis of a track to someone who gets off where there is no platform. */
+const STEP_OFF = 2.7;
+/** Farthest platform reached by walking through the cars. */
+const THROUGH = 45;
 
 /** `destSigns`: line and destination shown, in track order; surveyed by hand. */
 export function buildTram(zone: Zone, ground: (x: number, z: number) => number, mobile: boolean, limits?: number[], destSigns: string[] = []): Tram {
   const group = new THREE.Group();
   const lines = tramTracks(zone, limits);
-  if (!lines.length) return { group, tramsets: [], lines, advance: () => {}, posts: [], waitings: [] };
+  if (!lines.length) return { group, tramsets: [], lines, advance: () => {}, posts: [], waitings: [], platform: (_, car) => car };
   // Grooved rails flush with the ground, in a rust-stained concrete border; the grass or tarmac between them comes from the aerial photo.
   const ribbon = (dec: number, w: number, h: number) => {
     const pos: number[] = [];
@@ -127,6 +141,8 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
   const mWhite = applyLighting(new THREE.MeshStandardMaterial({ color: 0xcfccc2, roughness: 0.8 }));
   const mPodo = applyLighting(new THREE.MeshStandardMaterial({ color: 0xb9b4a6, roughness: 0.9 }));
   const studs: Pose[] = [];
+  /** Part of each track that runs along a platform: its two ends. */
+  const alongside: { line: Line; from: number; to: number }[] = [];
   for (const { pts: p, top } of platforms(zone, ground)) {
     const inside = (x: number, zz: number) => inRing([x, zz], p);
     const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, -y))), { depth: 0.24, bevelEnabled: false })
@@ -148,6 +164,12 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
         }
         if (edge < 0) continue;
         {
+          const served: number[] = [];
+          for (let s = 0; s < line.L; s++) {
+            const q = line.en(s);
+            if (inside(q.x - Math.sin(q.heading) * (edge + 0.6) * side, q.z + Math.cos(q.heading) * (edge + 0.6) * side)) served.push(s);
+          }
+          if (served.length) alongside.push({ line, from: served[0], to: served[served.length - 1] });
           let k = 0;
           for (let s = 3; s < line.L - 3; s += 1) {
             const q = line.en(s);
@@ -201,11 +223,14 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
       group.add(group2);
       return group2;
     });
-    const halts = zone.osm
+    // The middle of the tram stops at the middle of the platform; without a platform on the map, at the mapped stop.
+    const middles = alongside.filter((a) => a.line === line).map(({ from, to }) => (from + to) / 2);
+    const mapped = zone.osm
       .filter((o) => o.tags.railway === "tram_stop")
       .map((o) => line.chainage(o.pts[0]))
-      .filter((a) => a.d < 1.6) // the stop of the other direction is on the other track
-      .map((a) => Math.min(line.L - 2, a.s + 16));
+      .filter((a) => a.d < 1.6 && !middles.some((m) => Math.abs(m - a.s) < 60)) // the stop of the other direction is on the other track
+      .map((a) => a.s);
+    const halts = [...middles, ...mapped].sort((a, b) => a - b).map((middle) => Math.min(line.L - 2, middle + TRAIN / 2));
     return { modules, l: line, s: k ? 40 : line.L * 0.45, v: 8, halts, waiting: 0, done: -1, held: 0 };
   });
   const place = (r: Tramset) => {
@@ -227,8 +252,19 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
   };
   tramsets.forEach(place);
   void mobile;
-  /** Moves the trams: station stops, slowing in curves, braking if the cyclist is on the track. */
-  const advance = (dt: number, player: V2) => {
+  const platform = (line: Line, car: V2): V2 => {
+    const beside = waitings.map(([x, , z]): V2 => [x, z]).filter((p) => line.chainage(p).d < BESIDE);
+    const [nearest] = beside.sort((a, b) => d2(a, car) - d2(b, car));
+    if (nearest && d2(nearest, car) < THROUGH) return nearest;
+    // No platform: down on the side where no other track runs.
+    const q = line.en(line.chainage(car).s);
+    const step = (side: number): V2 => [car[0] - Math.sin(q.heading) * STEP_OFF * side, car[1] + Math.cos(q.heading) * STEP_OFF * side];
+    const room = (p: V2) => Math.min(99, ...lines.filter((l) => l !== line).map((l) => l.chainage(p).d));
+    return room(step(1)) >= room(step(-1)) ? step(1) : step(-1);
+  };
+  /** Moves the trams: station stops, slowing in curves, braking for whoever is on the track. */
+  const advance: Tram["advance"] = (dt, inTheWay) => {
+    const obstacles = [...inTheWay];
     for (const r of tramsets) {
       if (r.waiting > 0) {
         r.waiting -= dt;
@@ -246,10 +282,14 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
       let aim = Math.max(4, 11 - curve * 16);
       const a = r.halts.find((x) => x > r.s - 0.3 && r.done !== x);
       if (a !== undefined) aim = Math.min(aim, Math.sqrt(Math.max(0, 2 * 1.0 * (a - r.s))) + 0.15);
-      const j = r.l.chainage(player);
-      const blocked = j.d < 2.2 && j.s > r.s - 1 && j.s < r.s + 22;
+      let near = Infinity;
+      for (const [x, z, radius] of obstacles) {
+        const j = r.l.chainage([x, z]);
+        if (j.d < 1.25 + radius && j.s > r.s - 1 && j.s - radius < r.s + 24) near = Math.min(near, j.s - radius - r.s);
+      }
+      const blocked = near < Infinity;
       r.held = blocked ? r.held + dt : 0;
-      if (blocked) aim = Math.min(aim, Math.sqrt(Math.max(0, 2 * 2.2 * (j.s - r.s - 4))));
+      if (blocked) aim = Math.min(aim, Math.sqrt(Math.max(0, 2 * 2.2 * (near - 2.5))));
       r.v += Math.max(-2.6 * dt, Math.min(1.1 * dt, aim - r.v));
       r.s += r.v * dt;
       if (a !== undefined && a - r.s < 0.35) {
@@ -260,5 +300,5 @@ export function buildTram(zone: Zone, ground: (x: number, z: number) => number, 
       place(r);
     }
   };
-  return { group, tramsets, lines, advance, posts, waitings };
+  return { group, tramsets, lines, advance, posts, waitings, platform };
 }

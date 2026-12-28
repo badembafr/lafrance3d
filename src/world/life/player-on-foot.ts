@@ -16,23 +16,6 @@ function surface(columns: number, rows: number, at: (u: number, v: number) => [n
   return g;
 }
 
-/** Hood of a sweatshirt, down on the back of the neck. In the frame of the torso joint. */
-export function hood() {
-  const roll = surface(40, 18, (u, v) => {
-    const around = (u - 0.5) * 3.7;
-    const back = Math.max(0, Math.cos(around * 0.62)) ** 1.6;
-    const turn = v * Math.PI * 2;
-    const fold = 1 + 0.07 * Math.sin(turn * 3 + around * 2.4) + 0.05 * Math.sin(around * 7);
-    const [thick, high] = [(0.013 + 0.034 * back) * fold, (0.017 + 0.05 * back) * fold];
-    const [rx, rz] = [0.074 + 0.028 * back, 0.088 + 0.012 * back];
-    const out = Math.cos(turn) * thick;
-    return [0.012 - Math.cos(around) * (rx + out), 0.318 - 0.028 * back + Math.sin(turn) * high, Math.sin(around) * (rz + out)];
-  });
-  const mesh = new THREE.Mesh(roll, cloth(0x7b7d82, 0.93));
-  mesh.castShadow = mesh.receiveShadow = true;
-  return mesh;
-}
-
 /** Cap with a curved visor. In the frame of the head joint. */
 export function cap() {
   const group = new THREE.Group();
@@ -42,7 +25,7 @@ export function cap() {
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   };
-  // Crown: six panels, straighter in front.
+  // Crown: six panels, straighter in front, and wide enough for the hair under it.
   add(
     surface(48, 14, (u, v) => {
       const a = u * Math.PI * 2;
@@ -50,18 +33,18 @@ export function cap() {
       const seam = 1 - 0.012 * Math.max(0, Math.cos(a * 6)) ** 24 * Math.cos(up);
       const front = Math.max(0, Math.cos(a)) * 0.12 * Math.sin(up);
       const r = Math.cos(up) ** (0.72 - front) * seam;
-      return [0.008 + Math.cos(a) * r * 0.116, 0.062 + Math.sin(up) ** 1.12 * 0.139, Math.sin(a) * r * 0.093];
+      return [0.004 + Math.cos(a) * r * 0.125, 0.06 + Math.sin(up) ** 1.05 * 0.153, Math.sin(a) * r * 0.102];
     }),
   );
-  add(new THREE.SphereGeometry(0.0065, 10, 8).translate(0.008, 0.201, 0));
+  add(new THREE.SphereGeometry(0.0065, 10, 8).translate(0.004, 0.213, 0));
   // Visor: longer in the middle, bent down on the sides; two faces a few millimeters apart.
   for (const under of [0, 1])
     add(
       surface(26, 8, (u, v) => {
         const a = (u - 0.5) * 2.05;
         const reach = v * 0.072 * Math.cos(a * 0.86) ** 0.7;
-        const z = Math.sin(a) * (0.0935 + reach * 0.25);
-        return [0.008 + Math.cos(a) * 0.115 + reach, 0.071 - reach * 0.16 - z * z * 3.1 - under * 0.0045, z];
+        const z = Math.sin(a) * (0.1025 + reach * 0.25);
+        return [0.004 + Math.cos(a) * 0.124 + reach, 0.071 - reach * 0.16 - z * z * 3.1 - under * 0.0045, z];
       }),
     );
   return group;
@@ -77,7 +60,6 @@ export class PlayerOnFoot {
 
   constructor() {
     this.human.tagline(cap(), "head");
-    this.human.tagline(hood(), "torso");
     this.group.rotation.order = "YXZ";
   }
 

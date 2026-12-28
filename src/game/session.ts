@@ -45,6 +45,7 @@ import { Places } from "./places.ts";
 import { type Circle, fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
 import { defaultSettings, keep, readSettings, type Settings, withQuality } from "./settings.ts";
 import { Sounds } from "./sounds.ts";
+import { planeOf, underWheels } from "./stance.ts";
 import { lean, type Mode, newCyclist, newWalker, SEEDS, WHEELBASE } from "./state.ts";
 import { Stations } from "./stations.ts";
 import { TireMarks } from "./tire-marks.ts";
@@ -154,6 +155,8 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   return session;
 }
 
+/** A driver who rang for this long, in seconds, waits in silence. */
+const GONG = 8;
 /** How much a bush slows down who goes through, per second. */
 const HELD_BACK: Record<Mode, number> = { flyover: 0, tour: 0, car: 0.9, bike: 2, foot: 2.6 };
 
@@ -834,7 +837,7 @@ export class Session {
     const { x, z } = this.player;
     if (this.encounters.sailing) this.boat!.steer(this.controls.read(), dt, this.terrain);
     this.boat?.place(this.time, dt);
-    tram.advance(dt, aboard ? NOWHERE : [x, z]);
+    tram.advance(dt, this.onTracks());
     if (mode === "foot") this.encounters.advance(p);
     this.view.riding = aboard;
     this.scenery.railway.advance(dt);
@@ -884,6 +887,14 @@ export class Session {
     };
   }
 
+  /** What a tram stops for: the player, and the car or the bike they left on the track. */
+  private *onTracks(): Generator<Circle> {
+    const { mode, car, driver: d, cyclist: c, walker: p } = this;
+    if (car.group.visible) for (const k of [-1.4, 0, 1.4]) yield [d.x + Math.cos(d.heading) * k, d.z + Math.sin(d.heading) * k, 0.95];
+    if (this.bike.group.visible) yield [c.x, c.z, 0.6];
+    if (mode === "foot" && !this.encounters.aboard) yield [p.x, p.z, 0.3];
+  }
+
   /** What the player cannot go through. In a car, people have leapt aside already, and the car brakes for them. */
   private *movers(): Generator<Circle> {
     yield* this.traffic.circles();
@@ -912,33 +923,41 @@ export class Session {
     yield* this.traffic.circles();
   }
 
+  /** Those for whom the car brakes by itself: everybody if the player wants help, otherwise only those who cannot get out of the way. */
+  private inTheWay() {
+    const { walkers, cornered, standing } = this.crowd;
+    const moving = this.settings.assist ? walkers.filter((m) => m.human.group.visible) : cornered;
+    return [...moving.map((m) => m.human.group.position), ...standing];
+  }
+
   private rollOn(dt: number) {
     const { driver: a, car, carShadow } = this;
     const { ground } = this.scenery;
-    const { front, rear, track } = car.dimensions;
-    const pedestrians = this.crowd.walkers.filter((m) => m.human.group.visible).map((m) => m.human.group.position);
     const unhurt = a.impact;
-    driver(a, this.controls.read(), dt, this.terrain, pedestrians, car.handling);
+    driver(a, this.controls.read(), dt, this.terrain, this.inTheWay(), car.handling);
+    if (!this.settings.damage) a.damage = 0;
     if (a.impact > unhurt + 1.2) this.sounds.crash(Math.min(1, a.impact / 14));
-    const [dx, dz] = [Math.cos(a.heading), Math.sin(a.heading)];
-    const [ahead, behind] = [ground(a.x + dx * front, a.z + dz * front), ground(a.x + dx * rear, a.z + dz * rear)];
-    const [left, right] = [ground(a.x + dz * track, a.z - dx * track), ground(a.x - dz * track, a.z + dx * track)];
+    const under = underWheels(ground, a, car.dimensions);
+    const plane = planeOf(under, car.dimensions);
+    const [ahead, behind] = [(under[0] + under[1]) / 2, (under[2] + under[3]) / 2];
+    const tilt = (under[0] + under[2] - under[1] - under[3]) / 2;
     // What the slope does not explain is an edge that the wheels have just met.
     const heights: [number, number] = [ahead, behind];
     if (this.wheelHeights) {
       const expected = Math.tan(a.slope) * a.v * dt;
       const before = a.impact;
       heights.forEach((h, k) => {
-        bump(a, h - this.wheelHeights![k] - expected, (k === 0) === a.v > 0, left - right);
+        bump(a, h - this.wheelHeights![k] - expected, (k === 0) === a.v > 0, tilt);
       });
       if (a.impact > before + 0.1) this.sounds.thud(Math.min(1, a.impact / 4));
     }
     this.wheelHeights = heights;
-    a.y += ((ahead + behind) / 2 - a.y) * (a.y ? Math.min(1, dt * 14) : 1);
-    a.slope += (Math.atan2(ahead - behind, front - rear) - a.slope) * Math.min(1, dt * 10);
-    const camber = Math.atan2(left - right, track * 2);
+    a.y += (plane.y - a.y) * (a.y ? Math.min(1, dt * 14) : 1);
+    a.slope += (plane.slope - a.slope) * Math.min(1, dt * 10);
+    const camber = car.group.rotation.x + (plane.camber - car.group.rotation.x) * Math.min(1, dt * 10);
     car.group.position.set(a.x, a.y + a.heave, a.z);
-    car.group.rotation.set(car.group.rotation.x + (camber - car.group.rotation.x) * Math.min(1, dt * 10), -a.heading, a.slope);
+    car.group.rotation.set(camber, -a.heading, a.slope);
+    car.rest(under, { y: a.y + a.heave, slope: a.slope, camber }, dt);
     car.animate(a.v * dt, a.steering, a.bodyRoll, a.pitch, a.brake);
     carShadow.position.set(a.x, a.y + 0.025, a.z);
     carShadow.rotation.set(0, -a.heading, a.slope, "YZX");
@@ -1131,7 +1150,7 @@ export class Session {
         const sound = this.hear(m.position);
         if (m.visible && sound.d < tram.d) tram = { ...sound, v: tramset.v };
       }
-      if (tramset.held > 0.4) this.sounds.gong(this.hear(tramset.modules[0].position).d);
+      if (tramset.held > 0.4 && tramset.held < GONG) this.sounds.gong(this.hear(tramset.modules[0].position).d);
     }
     this.sounds.follow({
       speed: this.mode === "foot" || inFlyover ? 0 : this.player.v,

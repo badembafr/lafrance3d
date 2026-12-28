@@ -118,8 +118,11 @@ export class SettingsPanel {
         choice("timeOfDay", TIMES_OF_DAY, this.timeOfDay, (m) => this.actions.timeOfDay(m)),
       ),
       group(
-        "Moteur de la voiture",
+        "Voiture",
+        el("p", { class: "label" }, "Moteur"),
         choice("motor", MOTORS, r.motor, (motor) => this.actions.change({ ...r, motor })),
+        this.check("assist", "Freiner tout seul devant les passants", r.assist, (assist) => ({ assist })),
+        this.check("damage", "La voiture s'abîme dans les chocs", r.damage, (damage) => ({ damage })),
       ),
       group(
         "Son",

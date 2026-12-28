@@ -1,6 +1,7 @@
 import type { Zone } from "../../data/zone.ts";
 import type { Obstacles } from "../../game/obstacles.ts";
 import { inFrame, type V2 } from "../../shared/coordinates.ts";
+import { projected } from "../../shared/geometry.ts";
 import { Line, type Street, streets } from "../street/network.ts";
 
 export interface Place {
@@ -30,6 +31,11 @@ const bandsOf = (street: Street): Band[] =>
     ? [1, -1].map((side) => ({ side, start: street.l / 2 + 0.75, widths: 20, preferred: street.l / 2 + 1.9 }))
     : [{ side: 1, start: -1.2, widths: 9, preferred: 0.6 }];
 
+/** Beyond the sidewalk, another carriageway closer than this means a traffic island: nobody strolls there. */
+const ISLAND = 8;
+/** At a street corner, the other street is that close too, but only for a few meters. */
+const AT_CORNER = 12;
+
 /** One row per meter: positions across the sidewalk, cost to get there, and where one comes from. */
 interface Row {
   pts: V2[];
@@ -40,6 +46,11 @@ interface Row {
 /** Sidewalk paths: at each meter, the distance from the curb that passes between trees, posts and facades. */
 export function sidewalks(zone: Zone, place: Place): Line[] {
   const paths: Line[] = [];
+  const mapped = zone.osm.filter(
+    (o) => o.pts.length > 1 && /^(footway|pedestrian|path)$/.test(o.tags.highway ?? "") && o.tags.footway !== "crossing",
+  );
+  const promenade = (p: V2) => mapped.some((o) => o.pts.some((q, i) => i > 0 && projected(p, o.pts[i - 1], q).d < 3));
+  const keep = (rows: Row[], band: Band) => goUp(rows).flatMap((path) => offIslands(path, band, place, promenade));
   for (const street of streets(zone)) {
     if (street.pts.length < 2 || (street.road && !street.name)) continue;
     const axis = new Line(street.pts);
@@ -50,14 +61,37 @@ export function sidewalks(zone: Zone, place: Place): Line[] {
         const row = advance(axis.en(i), band, rows[rows.length - 1], zone, place);
         if (row) rows.push(row);
         else {
-          paths.push(...goUp(rows));
+          paths.push(...keep(rows, band));
           rows = [];
         }
       }
-      paths.push(...goUp(rows));
+      paths.push(...keep(rows, band));
     }
   }
   return paths;
+}
+
+/** Cuts out the stretches that run on a traffic island, unless the map says that people walk there, as on a boulevard with a promenade. */
+function offIslands(path: Line, { side }: Band, { road, walls }: Place, promenade: (p: V2) => boolean): Line[] {
+  const island = path.p.map((p, i) => {
+    const { heading } = path.en(Math.min(i, path.L - 0.01));
+    const outward: V2 = [-Math.sin(heading) * side, Math.cos(heading) * side];
+    for (let d = 0.5; d < ISLAND; d += 0.5) {
+      const q: V2 = [p[0] + outward[0] * d, p[1] + outward[1] * d];
+      if (road(...q) > 0.5) return walls.isFree(p, q) && !promenade(p);
+    }
+    return false;
+  });
+  const parts: V2[][] = [[]];
+  for (let i = 0; i < island.length; ) {
+    let end = i;
+    while (end < island.length && island[end] === island[i]) end++;
+    if (island[i] && end - i > AT_CORNER) parts.push([]);
+    else parts[parts.length - 1].push(...path.p.slice(i, end));
+    i = end;
+  }
+  if (parts.length === 1) return [path];
+  return parts.filter((p) => p.length >= MIN_LENGTH).map((p) => new Line(p));
 }
 
 /** Next row, or `null` if nothing passes. */

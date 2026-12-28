@@ -66,3 +66,60 @@ test("driving: a high platform slows the car more than a curb, and fast more tha
   assert.ok(lost(20, 0.29) > lost(5, 0.29));
   assert.equal(lost(10, 0.01), 0);
 });
+
+test("driving: a slide ends like a braking, not like a wall", () => {
+  const car = Object.assign(newDriver(), { v: 5, drift: 24 });
+  let hardest = 0;
+  let pace = Math.hypot(car.v, car.drift);
+  drive(car, {}, 4, (c) => {
+    const now = Math.hypot(c.v, c.drift);
+    hardest = Math.max(hardest, (pace - now) * 60);
+    pace = now;
+    return false;
+  });
+  assert.ok(hardest < 2 * 9.81, `${(hardest / 9.81).toFixed(1)} g`);
+});
+
+test("driving: uphill takes longer, downhill goes faster, and a parked car stays where it is", () => {
+  const after = (grade: number) => {
+    const car = Object.assign(newDriver(), { slope: Math.atan(grade) });
+    drive(car, { advance: 0.6 }, 4);
+    return car.v;
+  };
+  assert.ok(after(0.12) < after(0) - 3 && after(-0.12) > after(0) + 3, `${after(0.12)} ${after(0)} ${after(-0.12)}`);
+  const parked = Object.assign(newDriver(), { slope: Math.atan(0.15) });
+  drive(parked, {}, 5);
+  assert.ok(Math.abs(parked.x) < 0.01);
+});
+
+test("driving: nobody who cannot move is hit, forward or backward", () => {
+  for (const [keys, x] of [
+    [{ advance: 1 }, 14],
+    [{ brake: 1 }, -14],
+  ] as const) {
+    const car = newDriver();
+    let closest = 99;
+    for (let t = 0; t < 8; t += 1 / 60) {
+      driver(car, { ...IDLE, ...keys }, 1 / 60, LOT, [{ x, z: 0.3 }], CAR);
+      closest = Math.min(closest, Math.abs(x - car.x));
+    }
+    assert.ok(closest > 2.5, `${closest.toFixed(2)} m`);
+  }
+});
+
+test("driving: damage grows with speed, and a damaged car is slower", () => {
+  const wall = (v: number) => {
+    const car = Object.assign(newDriver(), { v });
+    const terrain = { ...LOT, walls: { isFree: () => true, pushOut: (p: { x: number }) => ({ x: Math.min(0, 5 - p.x), z: 0, hit: p.x > 5 }) } };
+    for (let t = 0; t < 2; t += 1 / 60) driver(car, IDLE, 1 / 60, terrain as unknown as Terrain, [], CAR);
+    return car.damage;
+  };
+  assert.equal(wall(3), 0);
+  assert.ok(wall(8.3) > 0.01 && wall(8.3) < 0.15, `30 km/h: ${wall(8.3)}`);
+  assert.ok(wall(27.8) > 0.4, `100 km/h: ${wall(27.8)}`);
+  const wreck = Object.assign(newDriver(), { damage: 1 });
+  const sound = newDriver();
+  drive(wreck, { advance: 1 }, 6);
+  drive(sound, { advance: 1 }, 6);
+  assert.ok(wreck.v < sound.v * 0.8, `${wreck.v} ${sound.v}`);
+});

@@ -43,6 +43,8 @@ export interface Driver extends Mobile {
   heaveSpeed: number;
   /** Strength of the last impact, in m/s; it fades within a second. */
   impact: number;
+  /** From 0, as new, to 1, a wreck that still limps home. */
+  damage: number;
 }
 /** Lowest edge that is felt, height from which it costs its full price, and beyond which the car was simply moved elsewhere; in meters. */
 const EDGE = { felt: 0.035, full: 0.22, moved: 0.6 };
@@ -88,6 +90,7 @@ export const newDriver = (): Driver => ({
   heave: 0,
   heaveSpeed: 0,
   impact: 0,
+  damage: 0,
 });
 
 const G = 9.81;
@@ -109,12 +112,12 @@ const STEP = 1 / 180;
 /** Side grip used at a slip angle, from -1 to 1: it peaks around 8 degrees, then fades, which lets a slide start and be caught. */
 const bite = (angle: number) => Math.sin(1.42 * Math.atan(9.5 * angle));
 
-/** A pedestrian is ahead: the car brakes by itself, as recent cars do. */
-function emergencyBraking(p: Driver, pedestrians: Iterable<{ x: number; z: number }>) {
-  if (p.v < 0.5) return false;
-  const [cx, cz] = [Math.cos(p.heading), Math.sin(p.heading)];
+/** Someone stands on the way, in front or behind when backing up: the car brakes by itself, as recent cars do. */
+function emergencyBraking(p: Driver, k: Command, people: Iterable<{ x: number; z: number }>) {
+  const way = Math.abs(p.v) > 0.3 ? Math.sign(p.v) : k.brake > k.advance ? -1 : 1;
+  const [cx, cz] = [Math.cos(p.heading) * way, Math.sin(p.heading) * way];
   const halt = (p.v * p.v) / 18 + 3.4;
-  for (const q of pedestrians) {
+  for (const q of people) {
     const ahead = (q.x - p.x) * cx + (q.z - p.z) * cz;
     const side = Math.abs((q.z - p.z) * cx - (q.x - p.x) * cz);
     if (ahead > 0 && ahead < halt && side < 1.35) return true;
@@ -122,10 +125,13 @@ function emergencyBraking(p: Driver, pedestrians: Iterable<{ x: number; z: numbe
   return false;
 }
 
+/** Damage done by a blow, in m/s: nothing at walking pace, a scratch at 30 km/h, half a wreck at 100. */
+const hurt = (blow: number) => 0.6 * (Math.max(0, blow - 4) / 26) ** 1.5;
+
 /** Free driving: weight that shifts, tires that let go little by little, a handbrake that throws the rear out. */
-export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, pedestrians: Iterable<{ x: number; z: number }>, car: Handling) {
+export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, people: Iterable<{ x: number; z: number }>, car: Handling) {
   const before: V2 = [p.x, p.z];
-  const emergency = emergencyBraking(p, pedestrians);
+  const emergency = emergencyBraking(p, k, people);
   const reversing = k.brake > 0.1 && p.v < 0.8 && !k.advance && !emergency;
   const goal = emergency ? 0 : reversing ? k.brake * 0.6 : k.advance;
   p.throttle += (goal - p.throttle) * Math.min(1, dt * (goal > p.throttle ? 9 : 16));
@@ -151,6 +157,7 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, pede
   if (!terrain.walls.isFree(before, [p.x, p.z])) {
     [p.x, p.z] = before;
     p.impact = Math.max(p.impact, Math.abs(p.v));
+    p.damage = Math.min(1, p.damage + hurt(Math.abs(p.v)));
     p.v *= -0.2;
     p.drift = p.spin = 0;
   }
@@ -172,10 +179,10 @@ function roll(p: Driver, handbrake: boolean, reversing: boolean, dt: number, car
   const fast = Math.abs(v);
   const way = v < 0 ? -1 : 1;
 
-  // Along the car: motor, brakes, air, tires.
-  const biting = p.shifting > 0 ? 0.25 : 1;
+  // Along the car: motor, brakes, air, tires, slope. A damaged motor has less breath.
+  const biting = (p.shifting > 0 ? 0.25 : 1) * (1 - 0.45 * p.damage);
   let motor = p.throttle * biting * Math.min(car.pull, car.power / Math.max(4, fast));
-  if (fast > (reversing ? REVERSE_SPEED : car.topSpeed)) motor = 0;
+  if (fast > (reversing ? REVERSE_SPEED : car.topSpeed * (1 - 0.4 * p.damage))) motor = 0;
   if (reversing) motor = -motor;
   const coasting = p.throttle < 0.05 ? (car.gears ? 0.9 : 1.9) : 0;
   const drag = (0.16 + coasting + 0.00042 * v * v) * Math.min(1, fast / 0.6);
@@ -202,7 +209,8 @@ function roll(p: Driver, handbrake: boolean, reversing: boolean, dt: number, car
   const acrossFront = -limitFront * left(alongFront, limitFront) * bite(angleFront);
   const acrossRear = -limitRear * holdRear * bite(angleRear);
 
-  const along = alongFront * Math.cos(steering) - acrossFront * Math.sin(steering) + alongRear - way * drag;
+  const climb = G * Math.sin(p.slope);
+  const along = alongFront * Math.cos(steering) - acrossFront * Math.sin(steering) + alongRear - way * drag - climb;
   const across = acrossFront * Math.cos(steering) + alongFront * Math.sin(steering) + acrossRear;
   const turn = (FRONT * (acrossFront * Math.cos(steering) + alongFront * Math.sin(steering)) - REAR * acrossRear) / INERTIA;
 
@@ -210,14 +218,15 @@ function roll(p: Driver, handbrake: boolean, reversing: boolean, dt: number, car
   p.drift += (across - v * spin) * dt;
   p.spin += (turn - spin * (handbrake ? 0.5 : 1.6)) * dt;
 
-  // At parking speed, tires roll without slipping: the car simply follows its front wheels.
-  const slow = 1 - clamp((fast - 1.5) / 3, 0, 1);
+  // At parking speed, tires roll without slipping: the car simply follows its front wheels. A car that slides sideways is not at parking speed.
+  const slow = 1 - clamp((Math.hypot(v, drift) - 1.5) / 3, 0, 1);
   if (slow > 0) {
     const k = Math.min(1, slow * dt * 25);
     p.spin += ((v * Math.tan(steering)) / WHEELBASE - p.spin) * k;
-    p.drift += (p.spin * REAR - p.drift) * k;
+    p.drift += clamp((p.spin * REAR - p.drift) * k, -0.6 * G * dt, 0.6 * G * dt);
   }
-  if (Math.abs(p.v) < 0.06 && p.throttle < 0.02) p.v = p.drift = p.spin = 0;
+  // At rest it holds by itself, on a slope too.
+  if (Math.hypot(p.v, p.drift) < 0.06 && p.throttle < 0.02) p.v = p.drift = p.spin = 0;
 
   p.heading += p.spin * dt;
   const [cx, cz] = [Math.cos(p.heading), Math.sin(p.heading)];
@@ -235,7 +244,19 @@ function roll(p: Driver, handbrake: boolean, reversing: boolean, dt: number, car
 function collide(p: Driver, terrain: Terrain, dt: number) {
   for (const d of [1.45, 0.5, -0.5, -1.45]) {
     const [cx, cz] = [Math.cos(p.heading), Math.sin(p.heading)];
-    const impact = push(terrain, { x: p.x + cx * d, z: p.z + cz * d }, HALF_WIDTH);
+    const at = { x: p.x + cx * d, z: p.z + cz * d };
+    // A post or a bin hit fast enough gives way, and takes some speed with it.
+    const pace = Math.hypot(p.v, p.drift);
+    const spent = terrain.knock?.(at, HALF_WIDTH, cx * p.v - cz * p.drift, cz * p.v + cx * p.drift) ?? 0;
+    if (spent) {
+      const kept = Math.sqrt(Math.max(0, 1 - (spent / pace) ** 2));
+      p.v *= kept;
+      p.drift *= kept;
+      p.spin += d * 0.02 * spent * (p.spin < 0 ? -1 : 1);
+      p.impact = Math.max(p.impact, 1.5 + spent * 0.4);
+      p.damage = Math.min(1, p.damage + hurt(spent) * 0.5);
+    }
+    const impact = push(terrain, at, HALF_WIDTH);
     if (!impact.hit) continue;
     p.x += impact.x;
     p.z += impact.z;
@@ -248,6 +269,7 @@ function collide(p: Driver, terrain: Terrain, dt: number) {
     const toward = -(vx * nx + vz * nz);
     if (toward <= 0) continue;
     p.impact = Math.max(p.impact, toward);
+    p.damage = Math.min(1, p.damage + hurt(toward));
     const lever = d * (cx * nz - cz * nx);
     const kick = (toward * 1.18) / (1 + (lever * lever) / INERTIA);
     p.v += (nx * cx + nz * cz) * kick;

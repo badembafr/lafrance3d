@@ -50,6 +50,10 @@ export interface Settings {
   volume: number;
   /** Look speed with the mouse or a finger; 1 by default. */
   look: number;
+  /** The car brakes by itself in front of people. Otherwise they leap aside, and it only brakes for those who cannot. */
+  assist: boolean;
+  /** Blows damage the car, until a garage repairs it. */
+  damage: boolean;
   motor: Motor;
 }
 export const FINENESS = { min: 0.5, max: 2 };
@@ -59,7 +63,7 @@ const effects = (quality: Quality) => {
   const yes = quality !== "low";
   return { contact: yes, reflections: yes, blur: yes };
 };
-type Image = Omit<Settings, "limit" | "counter" | "volume" | "look" | "motor">;
+type Image = Omit<Settings, "limit" | "counter" | "volume" | "look" | "assist" | "damage" | "motor">;
 export type Preset = "low" | "medium" | "high" | "ultra";
 export const PRESETS: [Preset, string][] = [
   ["low", "Bas"],
@@ -84,6 +88,9 @@ export const defaultSettings = (mobile: boolean): Settings => ({
   counter: false,
   volume: 0.6,
   look: 1,
+  // Thumbs brake late; a keyboard wants full control.
+  assist: mobile,
+  damage: true,
   motor: "own",
 });
 /** Preset that matches the settings exactly, if there is one. */
@@ -117,6 +124,8 @@ export function readSettings(mobile: boolean): Settings {
     counter: yes(keep.counter, departure.counter),
     volume: num(keep.volume, 0, 1, departure.volume),
     look: num(keep.look, LOOK.min, LOOK.max, departure.look),
+    assist: yes(keep.assist, departure.assist),
+    damage: yes(keep.damage, departure.damage),
     motor: MOTORS.find(([v]) => v === keep.motor)?.[0] ?? departure.motor,
   };
 }
