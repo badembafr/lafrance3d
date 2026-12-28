@@ -16,6 +16,21 @@
 
 ## Next
 
+**Reported by a player on 28 December 2026, in this order.** Remove a line once it is fixed, seen in the game, and put back to the test beside what already worked.
+
+1. An invisible wall in front of the supermarket next to the tram stop. Then a check for every district: a wall that stops a car must have something to see.
+2. Shrubs stop a car like concrete. They should slow it down and be flattened, according to the speed.
+3. Loading fails once and never tries again by itself: retry when the network is back, and at each press on play. The message overflows its button.
+4. North-east carriageway of boulevard Marcel Sembat: one lane and parking spaces on the right, not two lanes with a dashed line between them. Check the other streets for the same mistake.
+5. A light, a sign or a mast of the tram that is hit must bend or fall; the car must take less than the post, not the opposite.
+6. A badly dented car should smoke, then mend by itself after a while, according to the mode.
+7. Fronts of the shops near the tram stop: the supermarket stands opposite the crossing as one leaves the stop.
+8. Zebra crossings wherever the law and the map want one, drawn by themselves.
+9. Walls that make sense: a plot is closed up to the building, with a gate where one enters, never a lone wall beside an open gap. Corner of rue Denfert-Rochereau.
+10. From afar the slats of a wooden fence vanish and only its posts remain; a shrub hangs over the water of the quay; grass grows on a sidewalk in front of a door.
+
+**Then:**
+
 - The next piece of the long road: `road.md`. The map comes before everything else.
 - The GPS: on foot and by bike it only knows the streets, not the paths and crossings of OpenStreetMap, so that it sometimes makes a long detour. `game/navigation.ts`
 - A faint purple tint on the ground, within a few meters of the side of a district.
