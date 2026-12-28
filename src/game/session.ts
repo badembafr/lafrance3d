@@ -29,6 +29,7 @@ import { MODULES } from "../world/life/tramset.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "../world/material-maps.ts";
 import { sunDir } from "../world/nature/trees.ts";
 import { buildScenery, type Scenery } from "../world/scenery.ts";
+import { Breakables } from "../world/street/breakables.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { Bike, shadow } from "./bike.ts";
 import { Boat } from "./boat.ts";
@@ -42,7 +43,7 @@ import { LeafBurst } from "./leaf-burst.ts";
 import { Guide } from "./navigation.ts";
 import { NightLights } from "./night-lights.ts";
 import { Places } from "./places.ts";
-import { type Circle, fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
+import { type Circle, climb, fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
 import { defaultSettings, keep, readSettings, type Settings, withQuality } from "./settings.ts";
 import { Sounds } from "./sounds.ts";
 import { planeOf, underWheels } from "./stance.ts";
@@ -199,6 +200,7 @@ export class Session {
   readonly guide: Guide;
   private readonly rescue: Rescue;
   private readonly marks: TireMarks;
+  private readonly breakables: Breakables;
   private readonly torn = new LeafBurst();
   private readonly bikeShadow = shadow(2.1, 0.75, 0.55);
   private readonly carShadow = shadow(5.2, 2.7, 0.9);
@@ -292,7 +294,18 @@ export class Session {
     dashboard.canvas.after(this.shouts.element);
     this.stations = new Stations(street.station);
     this.places = new Places(zone, street.station);
-    this.terrain = { ground: scenery.ground, walls, movers: () => this.movers(), limits: scenery.limits };
+    this.breakables = new Breakables(street.group, street.discs, walls, scenery.ground, (crash, x, z) => {
+      const { d, side } = this.hear({ x, z });
+      this.sounds.smash(crash.strength, crash.metal, d, side);
+    });
+    scene.add(this.breakables.group);
+    this.terrain = {
+      ground: scenery.ground,
+      walls,
+      movers: () => this.movers(),
+      limits: scenery.limits,
+      knock: (at, radius, vx, vz) => this.breakables.knock(at, radius, vx, vz),
+    };
 
     this.view = new GameCamera(
       this.camera,
@@ -625,6 +638,7 @@ export class Session {
 
   hop() {
     const m = this.player;
+    if (this.mode === "foot" && climb(this.walker, this.terrain)) return;
     if (m.h <= 0.001 && this.mode !== "car") m.vh = this.mode === "foot" ? 3.6 : 3.1;
   }
 
@@ -833,6 +847,7 @@ export class Session {
     if (mode === "foot") this.placePedestrian(dt);
 
     this.crossLeaves(dt);
+    this.breakables.animate(dt, this.player);
 
     const { x, z } = this.player;
     if (this.encounters.sailing) this.boat!.steer(this.controls.read(), dt, this.terrain);

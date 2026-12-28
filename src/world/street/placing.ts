@@ -1,9 +1,8 @@
-import type { Obstacles } from "../../game/obstacles.ts";
+import type { Disc, Obstacles } from "../../game/obstacles.ts";
 import { type Frame, inFrame, type V2 } from "../../shared/coordinates.ts";
 import { d2 } from "../../shared/geometry.ts";
 import { closest, type Line, type Street } from "./network.ts";
 
-export type Disc = [number, number, number];
 /** The drawn carriageway is worth 1, a sidewalk 0. */
 const CURB = 0.55;
 /** Nothing stands closer to the curb than this. */
@@ -46,8 +45,9 @@ export class Placing {
     return !this.onRoad(p, r) && this.isFree(p, r) && !this.onTram(p, tram);
   }
 
-  take(p: V2, r: number) {
-    this.discs.push([...p, r]);
+  /** `breaks`: speed at which it gives way, in m/s. */
+  take(p: V2, r: number, breaks?: number) {
+    this.discs.push([...p, r, breaks]);
   }
 
   /** Half a meter behind the closest curb met from `p` in these directions, or in the middle of an island too narrow for that. */

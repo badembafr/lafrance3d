@@ -26,13 +26,15 @@ const TOWARD: Record<Side, V2> = { north: [0, -1], south: [0, 1], east: [1, 0], 
 export interface Palings {
   group: THREE.Group;
   walls: [V2, V2][];
+  /** Of the tallest pales, in meters. */
+  height: number;
 }
 
 /** Low chestnut fences and tall grass between a planted tram track and the sidewalk, as cities usually finish them; never along the carriageway. */
 export function buildPalings(zone: Pick<Zone, "osm">, lawns: V2[][], ground: Height, road: Height, surveyed?: Side): Palings {
   const group = new THREE.Group();
   const walls: [V2, V2][] = [];
-  if (!lawns.length) return { group, walls };
+  if (!lawns.length) return { group, walls, height: 1.25 * HEIGHT };
   const random = rand(913);
   const open = zone.osm
     .filter((o) => o.pts.length === 1 && (/crossing/.test(o.tags.highway ?? o.tags.railway ?? "") || o.tags.railway === "tram_stop"))
@@ -93,12 +95,12 @@ export function buildPalings(zone: Pick<Zone, "osm">, lawns: V2[][], ground: Hei
         }
       }
     }
-  if (!pales.length) return { group, walls };
+  if (!pales.length) return { group, walls, height: 1.25 * HEIGHT };
   const wood = applyLighting(new THREE.MeshStandardMaterial({ color: 0x8d7a62, roughness: 0.95 }));
   group.add(repeat(new THREE.CylinderGeometry(0.012, 0.022, 1, 5).translate(0, 0.5, 0), wood, pales));
   const grass = applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
   group.add(repeat(tuft(random), grass, tufts, false));
-  return { group, walls };
+  return { group, walls, height: 1.25 * HEIGHT };
 }
 
 /** Bent blades of tall grass, green at the foot and straw-colored at the tip. */

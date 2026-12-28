@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Zone } from "../../data/zone.ts";
 import { parkedBike, shadowBike } from "../../game/bike.ts";
-import type { Obstacles } from "../../game/obstacles.ts";
+import type { Disc, Obstacles } from "../../game/obstacles.ts";
 import { applyLighting } from "../../rendering/atmosphere.ts";
 import type { Source } from "../../rendering/glints.ts";
 import { inFrame, type V2 } from "../../shared/coordinates.ts";
@@ -9,9 +9,10 @@ import { d2, inRing, projected } from "../../shared/geometry.ts";
 import { rand } from "../../shared/random.ts";
 import { box, cylinder, drawing, type Pose, panel, parts, repeat, text } from "../helpers3d.ts";
 import { heightOf, type Kind, parkedCars, TINTS } from "../life/cars/traffic-cars.ts";
+import { GIVES_WAY } from "./breakables.ts";
 import { empties, lampPost, pose as placeFurniture, planMaterial } from "./furniture.ts";
 import { closest, type Line, streets } from "./network.ts";
-import { type Disc, Placing } from "./placing.ts";
+import { Placing } from "./placing.ts";
 import { placeShelters, type Shelter } from "./shelter.ts";
 import { erect, type Mat, type Signal } from "./signs.ts";
 import { drawTramShelters, platforms, tramShelters } from "./tram-stop.ts";
@@ -159,7 +160,7 @@ export function buildStreet(
     }
     if (v || onRoad(p) || !isFree(p, 0.25) || !trot(p, 0.2) || onTram(p, 1.9)) return false;
     mats.push({ p, y: ground(...p), heading, l: n.map((x) => ({ n: x, heading })) });
-    discs.push([...p, 0.08]);
+    placing.take(p, 0.08, GIVES_WAY.sign);
     return true;
   };
   /** Point of the right sidewalk, `s` meters after the start of a path followed in the direction of traffic. */
@@ -193,7 +194,7 @@ export function buildStreet(
           const p: V2 = placing.offRoad([a[0] + Math.cos(c) * s - Math.sin(c) * w * side, a[1] + Math.sin(c) * s + Math.cos(c) * w * side]);
           if (onRoad(p) || !isFree(p, 0.45) || onTram(p, 2.2) || !trot(p, 0.3) || lamps.some((q) => d2(p, [q.x, q.z]) < 17)) continue;
           lamps.push(pose(p, c - (Math.PI / 2) * side));
-          discs.push([p[0], p[1], 0.16]);
+          placing.take(p, 0.16, GIVES_WAY.lamp);
           lightSpots(p[0] + Math.sin(c) * 1.6 * side, p[1] - Math.cos(c) * 1.6 * side, 16, 0xffdcb8, 1);
         }
         s -= L;
@@ -412,7 +413,7 @@ export function buildStreet(
         );
         if (!placing.fits(p, 0.2)) continue; // no sidewalk around: rather no light than one in the middle of the street
         pf.push({ ...pose(p, c + Math.PI), tint: lights.length - 1 });
-        discs.push([...p, 0.12]);
+        placing.take(p, 0.12, GIVES_WAY.light);
       }
     }
   const lenses: THREE.InstancedMesh[] = [];
@@ -479,7 +480,7 @@ export function buildStreet(
     }
     const q = placing.near(beside(0, 2.7), 0.1);
     if (!q) continue;
-    placing.take(q, 0.08);
+    placing.take(q, 0.08, GIVES_WAY.sign);
     const texture = drawing(1.1, 0.34, 260, (context, L, H) => {
       context.fillStyle = "#f3f4f2";
       context.fillRect(0, 0, L, H);
@@ -774,15 +775,15 @@ export function buildStreet(
     const k = closest(p, RC);
     return Math.atan2(k.q[1] - p[1], k.q[0] - p[0]);
   };
-  const place = (l: Pose[], p: V2, heading: number, r: number) => {
+  const place = (l: Pose[], p: V2, heading: number, r: number, breaks?: number) => {
     l.push(pose(p, heading));
-    discs.push([...p, r]);
+    placing.take(p, r, breaks);
   };
   for (const o of nodeList) {
     const a = o.t.amenity ?? "";
-    const R0: Record<string, [Pose[], number, number]> = {
-      waste_basket: [M.bins, 0.3, 0.3],
-      post_box: [M.letters, 0.3, 0.3],
+    const R0: Record<string, [Pose[], number, number, number?]> = {
+      waste_basket: [M.bins, 0.3, 0.3, GIVES_WAY.bin],
+      post_box: [M.letters, 0.3, 0.3, GIVES_WAY.letterBox],
       bench: [M.benches, 0.75, 0.5],
       drinking_water: [M.fountains, 0.4, 0.3],
       vending_machine: [M.machines, 0.55, 0.45],
@@ -793,7 +794,7 @@ export function buildStreet(
       (a === "recycling" ? [closest(o.p, RC).d < 14 && !onTram(o.p, 14) ? M.glass : M.markers, 1, 0.95] : null);
     if (!q) continue;
     const p = placing.near(o.p, q[1]);
-    if (p) place(q[0], p, toward(p), q[2]);
+    if (p) place(q[0], p, toward(p), q[2], q[3]);
   }
   for (const o of nodeList)
     if (o.t.railway === "signal" && trams.some((line) => line.chainage(o.p).d < 6)) {
@@ -815,7 +816,7 @@ export function buildStreet(
       const p = placing.offRoad([k.q[0] - Math.sin(k.heading) * (k.r.l / 2 + 0.3), k.q[1] + Math.cos(k.heading) * (k.r.l / 2 + 0.3)]);
       if (onRoad(p)) continue;
       M.rails.push(pose(p, k.heading + Math.PI));
-      discs.push([...p, 0.3]);
+      placing.take(p, 0.3, GIVES_WAY.fence);
     }
   for (const o of nodeList)
     if (o.t.amenity === "bicycle_parking") {
@@ -890,10 +891,10 @@ export function buildStreet(
               break;
             if (f) {
               M.fences.push(pose(p, k.heading + Math.PI / 2));
-              for (const w of [-0.5, 0, 0.5]) discs.push([p[0] + Math.cos(k.heading) * w, p[1] + Math.sin(k.heading) * w, 0.24]);
+              for (const w of [-0.5, 0, 0.5]) placing.take([p[0] + Math.cos(k.heading) * w, p[1] + Math.sin(k.heading) * w], 0.24, GIVES_WAY.fence);
             } else {
               M.bollards.push(pose(p));
-              discs.push([...p, 0.07]);
+              placing.take(p, 0.07, GIVES_WAY.bollard);
             }
           }
     }
@@ -916,7 +917,7 @@ export function buildStreet(
       const p: V2 = [p0[0] + Math.cos(c) * i * 0.72, p0[1] + Math.sin(c) * i * 0.72];
       if (!placing.fits(p, 0.36)) break;
       M.tubs.push({ ...pose(p, n + (random() - 0.5) * 0.22), tint: random() < 0.45 ? 0xd9a514 : random() < 0.7 ? 0x2f6b3f : 0x5b2430 });
-      discs.push([...p, 0.36]);
+      placing.take(p, 0.36, GIVES_WAY.bin);
     }
   }
   group.add(erect(mats, metal), placeFurniture(M, zone));

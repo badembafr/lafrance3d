@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { readJSON } from "../data/reading.ts";
 import { type Zone, zoneFolder } from "../data/zone.ts";
 import { dots } from "../game/bike.ts";
-import { Obstacles } from "../game/obstacles.ts";
+import { type Disc, Obstacles } from "../game/obstacles.ts";
 import { type Atmosphere, applyLighting, type TimeOfDay } from "../rendering/atmosphere.ts";
 import { LampMap } from "../rendering/lamps.ts";
 import type { Frame, V2 } from "../shared/coordinates.ts";
@@ -26,7 +26,6 @@ import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
 import { platforms, withPlatforms } from "./street/tram-stop.ts";
 import { loadSurroundings, type Surroundings } from "./surroundings.ts";
 
-export type Disc = [number, number, number];
 /** Everything that does not move, ready to be explored. */
 export interface Scenery {
   city: City;
@@ -139,7 +138,7 @@ export async function buildScenery(
   walls.addWalls(railway.walls);
   const palings = buildPalings(zone, city.lawns, city.ground, city.road, city.palings);
   scene.add(palings.group);
-  walls.addWalls(palings.walls);
+  walls.addWalls(palings.walls, () => palings.height);
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
   city.cars = city.cars.filter(([x, z]) => offRails(x, z));
@@ -209,7 +208,7 @@ function groundOf(city: City, surroundings: Surroundings | null, outside: (x: nu
 
 function obstaclesOf(zone: Zone, city: City) {
   const walls = new Obstacles(city.panels, zone, city.quays);
-  walls.addWalls(segments(city.lowWalls));
+  walls.addWalls(segments(city.lowWalls), (i) => city.lowWalls[i][4]);
   walls.addWalls(city.rampWalls);
   const { structures } = city;
   if (!structures) return walls;

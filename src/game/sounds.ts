@@ -204,6 +204,42 @@ export class Sounds {
     }
   }
 
+  /** Something falls in the street: a post rings, a bin tumbles. `strength` from 0 to 1, `d` meters away. */
+  smash(strength: number, metal: boolean, d: number, side: number) {
+    if (!this.active || !this.c || !this.white) return;
+    const { c: audio } = this;
+    const now = audio.currentTime;
+    const loud = (0.35 + 0.65 * strength) / (1 + d / 14);
+    const pan = new StereoPannerNode(audio, { pan: Math.max(-0.8, Math.min(0.8, side)) });
+    pan.connect(this.output);
+    // The blow, then what it does to the object, then its fall on the ground.
+    const blows = metal
+      ? [
+          [0, 420, 1.2, 0.16, 0.8],
+          [0.01, 1650, 14, 0.7, 0.55],
+          [0.02, 2740, 18, 0.5, 0.3],
+          [0.62, 980, 9, 0.45, 0.4],
+          [0.86, 1240, 11, 0.3, 0.2],
+        ]
+      : [
+          [0, 260, 1, 0.14, 0.9],
+          [0.12, 520, 2, 0.1, 0.5],
+          [0.3, 340, 1.4, 0.12, 0.6],
+          [0.5, 610, 2.4, 0.08, 0.3],
+        ];
+    for (const [late, frequency, Q, length, share] of blows) {
+      const hit = new AudioBufferSourceNode(audio, { buffer: this.white });
+      const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency: frequency * (0.92 + Math.random() * 0.16), Q });
+      const volume = new GainNode(audio, { gain: 0.0001 });
+      const at = now + late;
+      volume.gain.setValueAtTime(0.0001, at);
+      volume.gain.exponentialRampToValueAtTime(Math.max(0.0002, loud * share), at + 0.004);
+      volume.gain.exponentialRampToValueAtTime(0.0001, at + length);
+      hit.connect(filter).connect(volume).connect(pan);
+      hit.start(at, Math.random() * 3, length + 0.02);
+    }
+  }
+
   /** The horn works even when muted: it was asked for. It lasts until `hornOff`. */
   horn(kind: HornKind) {
     if (!this.c) this.create();

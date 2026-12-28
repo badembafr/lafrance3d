@@ -1,6 +1,9 @@
 import type { Zone } from "../data/zone.ts";
 import type { V2 } from "../shared/coordinates.ts";
 
+/** Round obstacle: x, z, radius, and the speed at which it gives way when a car hits it, in m/s; without it, it holds. */
+export type Disc = [number, number, number, number?];
+
 /** Walls and banks as segments, stored in 8 m cells. */
 export class Obstacles {
   private cells = new Map<string, number[]>();
@@ -13,9 +16,11 @@ export class Obstacles {
     if (quays) for (const q of quays) this.add(q[0], q[1], q[2], q[3]);
     else for (const poly of zone.water.flat()) for (const an of poly) for (let i = 1; i < an.length; i++) this.add(...an[i - 1], ...an[i]);
   }
-  /** Walls and fences added afterwards, in scene coordinates. */
-  addWalls(l: [V2, V2][]) {
-    for (const [a, b] of l) this.add(a[0], a[1], b[0], b[1]);
+  /** Walls and fences added afterwards, in scene coordinates. `top`: height of each one, in meters; without it, nobody gets over. */
+  addWalls(l: [V2, V2][], top: (i: number) => number = () => Infinity) {
+    l.forEach(([a, b], i) => {
+      this.add(a[0], a[1], b[0], b[1], 0, top(i));
+    });
   }
   /** Opens a passage: every wall is cut inside a convex quad (deck of a footbridge). */
   open(poly: V2[], threshold: number, roofEdges: [V2, V2][]) {
@@ -29,7 +34,7 @@ export class Obstacles {
         : -1;
     const n = this.s.length;
     for (let k = 0; k < n; k++) {
-      const [a, b, c, d] = this.s[k];
+      const [a, b, c, d, , top] = this.s[k];
       let t0 = 0;
       let t1 = 1;
       for (let i = 0; i < poly.length && t0 < t1; i++) {
@@ -45,17 +50,17 @@ export class Obstacles {
       if (t1 <= t0) continue;
       const P = (t: number): V2 => [a + (c - a) * t, b + (d - b) * t];
       this.s[k] = [1e6, 1e6, 1e6, 1e6];
-      if (t0 > 0.001) this.add(a, b, ...P(t0));
-      if (t1 < 0.999) this.add(...P(t1), c, d);
-      this.add(...P(t0), ...P(t1), -1);
+      if (t0 > 0.001) this.add(a, b, ...P(t0), 0, top);
+      if (t1 < 0.999) this.add(...P(t1), c, d, 0, top);
+      this.add(...P(t0), ...P(t1), -1, top);
     }
     for (const [a, b] of roofEdges) this.add(a[0], a[1], b[0], b[1], 1);
   }
-  private discs = new Map<string, [number, number, number][]>();
+  private discs = new Map<string, Disc[]>();
   /** What stops nobody, and that people still walk around: bushes. */
-  private leaves = new Map<string, [number, number, number][]>();
-  /** Round obstacles (trunks, posts, parked cars): [x, z, radius]. `soft`: one can go through. */
-  addDiscs(l: [number, number, number][], soft = false) {
+  private leaves = new Map<string, Disc[]>();
+  /** Trunks, posts, parked cars. `soft`: one can go through. */
+  addDiscs(l: Disc[], soft = false) {
     const discs = soft ? this.leaves : this.discs;
     for (const q of l)
       for (let x = Math.floor((q[0] - q[2] - 1) / 8); x <= Math.floor((q[0] + q[2] + 1) / 8); x++)
@@ -64,8 +69,15 @@ export class Obstacles {
           (discs.get(k) ?? discs.set(k, []).get(k)!).push(q);
         }
   }
-  private add(a: number, b: number, c: number, d: number, level = 0) {
-    const k = this.s.push([a, b, c, d, level]) - 1;
+  /** Takes away a round obstacle that has just been knocked down. */
+  removeDisc(disc: Disc) {
+    for (const list of this.discs.values()) {
+      const i = list.indexOf(disc);
+      if (i >= 0) list.splice(i, 1);
+    }
+  }
+  private add(a: number, b: number, c: number, d: number, level = 0, top = Infinity) {
+    const k = this.s.push([a, b, c, d, level, top]) - 1;
     for (let x = Math.floor(Math.min(a, c) / 8); x <= Math.floor(Math.max(a, c) / 8); x++)
       for (let y = Math.floor(Math.min(b, d) / 8); y <= Math.floor(Math.max(b, d) / 8); y++) {
         const q = `${x},${y}`;
@@ -84,13 +96,14 @@ export class Obstacles {
             yield this.s[k];
           }
   }
-  /** Pushes a disc out of walls. Returns the applied correction. `through`: leaves do not stop it. */
-  pushOut(p: { x: number; z: number }, r: number, through = false): { x: number; z: number; hit: boolean } {
+  /** Pushes a disc out of walls. Returns the applied correction. `through`: leaves do not stop it. `over`: height of its foot, which clears low walls. */
+  pushOut(p: { x: number; z: number }, r: number, through = false, over = 0): { x: number; z: number; hit: boolean } {
     let dx = 0;
     let dz = 0;
     let hit = false;
     for (let t = 0; t < 3; t++)
-      for (const [a, b, c, d] of this.near(p.x + dx - r, p.z + dz - r, p.x + dx + r, p.z + dz + r)) {
+      for (const [a, b, c, d, , top] of this.near(p.x + dx - r, p.z + dz - r, p.x + dx + r, p.z + dz + r)) {
+        if (over > top) continue;
         const ex = c - a;
         const ey = d - b;
         const l2 = ex * ex + ey * ey || 1;
@@ -119,21 +132,26 @@ export class Obstacles {
     }
     return { x: dx, z: dz, hit };
   }
-  /** Fraction of the path a -> b covered before the first wall (1 if none). */
-  distance(a: V2, b: V2) {
-    let m = 1;
+  /** First wall on the way from a to b: the share of the way before it, 1 if there is none, and its height. */
+  first(a: V2, b: V2) {
+    let share = 1;
+    let height = 0;
     const rx = b[0] - a[0];
     const ry = b[1] - a[1];
-    for (const [x, y, c, d] of this.near(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) {
+    for (const [x, y, c, d, , top] of this.near(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) {
       const sx = c - x;
       const sy = d - y;
       const k = rx * sy - ry * sx;
       if (Math.abs(k) < 1e-9) continue;
       const t = ((x - a[0]) * sy - (y - a[1]) * sx) / k;
       const u = ((x - a[0]) * ry - (y - a[1]) * rx) / k;
-      if (t > 0 && t < m && u >= 0 && u <= 1) m = t;
+      if (t > 0 && t < share && u >= 0 && u <= 1) [share, height] = [t, top];
     }
-    return m;
+    return { share, height };
+  }
+  /** Fraction of the path a -> b covered before the first wall (1 if none). */
+  distance(a: V2, b: V2) {
+    return this.first(a, b).share;
   }
   isFree(a: V2, b: V2) {
     return this.distance(a, b) === 1;

@@ -33,8 +33,8 @@ export interface Terrain {
 }
 
 /** Pushes a disc out of walls and vehicles. */
-export function push({ walls, movers }: Terrain, p: { x: number; z: number }, radius: number) {
-  const wall = walls.pushOut(p, radius, true);
+export function push({ walls, movers }: Terrain, p: { x: number; z: number }, radius: number, over = 0) {
+  const wall = walls.pushOut(p, radius, true, over);
   let { x, z, hit } = wall;
   for (const [cx, cz, r] of movers()) {
     const nx = p.x + x - cx;
@@ -98,19 +98,49 @@ export function ride(c: Cyclist, k: Command, dt: number, terrain: Terrain) {
 /** On foot, in meters per second: a brisk walk, and a sprint. */
 const PACE = { walk: 2, run: 6.6 };
 
+/** Highest thing one climbs over, how far it is reached from, and room needed behind it; in meters. */
+const CLIMB = { top: 1.55, reach: 1.3, beyond: [0.5, 0.8, 1.1], drop: 1.4 };
+
+/** Climbs over the low wall or the fence right ahead, if there is room behind it. */
+export function climb(p: Mobile, { walls, ground }: Terrain) {
+  if (p.over || p.h > 0) return false;
+  const at = (d: number): V2 => [p.x + Math.cos(p.heading) * d, p.z + Math.sin(p.heading) * d];
+  const { share, height } = walls.first([p.x, p.z], at(CLIMB.reach));
+  if (share === 1 || height > CLIMB.top) return false;
+  const wall = share * CLIMB.reach;
+  const landing = CLIMB.beyond
+    .map((d) => at(wall + d))
+    .find((q) => !walls.pushOut({ x: q[0], z: q[1] }, 0.28, true).hit && walls.isFree(at(wall + 0.02), q));
+  if (!landing || Math.abs(ground(...landing) - ground(p.x, p.z)) > CLIMB.drop) return false;
+  p.over = { from: [p.x, p.z], to: landing, top: height, done: 0, lasts: 0.4 + height * 0.25 };
+  return true;
+}
+
 /** On foot, keys go in the direction of the look (`yaw`): the character turns toward where they walk. */
 export function walk(p: Mobile, k: Command, dt: number, terrain: Terrain, yaw: number) {
+  if (p.over) {
+    const { from, to, top, lasts } = p.over;
+    p.over.done += dt / lasts;
+    const done = Math.min(1, p.over.done);
+    [p.x, p.z] = [from[0] + (to[0] - from[0]) * done, from[1] + (to[1] - from[1]) * done];
+    p.h = (top + 0.08) * Math.min(1, 1.7 * Math.sin(Math.PI * done));
+    if (done === 1) p.over = null;
+    return;
+  }
   const ahead = k.advance - k.brake;
   const force = Math.min(1, Math.hypot(ahead, k.turn));
   const moves = force > 0.1;
-  const aim = moves ? (k.fast ? PACE.run : PACE.walk) * force : 0;
+  // Legs too feel the slope.
+  const [c, s] = [Math.cos(p.heading) * 0.5, Math.sin(p.heading) * 0.5];
+  const grade = clamp(terrain.ground(p.x + c, p.z + s) - terrain.ground(p.x - c, p.z - s), -0.3, 0.3);
+  const aim = moves ? (k.fast ? PACE.run : PACE.walk) * force * (1 - Math.max(grade * 1.3, grade * 0.3)) : 0;
   // One step to walk, a few to sprint, and heels that brake.
   p.v += clamp(aim - p.v, -13 * dt, (p.v < PACE.walk ? 8 : 5.5) * dt);
   const nimble = 11 - (5 * p.v) / PACE.run;
   if (moves) p.heading += wrapAngle(yaw + Math.atan2(k.turn, ahead) - p.heading) * Math.min(1, dt * nimble);
   p.x += Math.cos(p.heading) * p.v * dt;
   p.z += Math.sin(p.heading) * p.v * dt;
-  const gap = push(terrain, p, 0.3);
+  const gap = push(terrain, p, 0.3, p.h);
   p.x += gap.x;
   p.z += gap.z;
   keepInside(p, terrain.limits);
@@ -168,7 +198,7 @@ export function followCircuit(c: Cyclist, circuit: Itinerary, dt: number, time: 
 }
 
 export function fall(m: Mobile, dt: number) {
-  if (!m.vh && m.h <= 0) return;
+  if (m.over || (!m.vh && m.h <= 0)) return;
   m.vh -= GRAVITY * dt;
   m.h += m.vh * dt;
   if (m.h <= 0) m.h = m.vh = 0;
