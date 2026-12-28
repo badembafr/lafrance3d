@@ -2571,6 +2571,24 @@
       "ep": 0.25,
       "mat": "concrete",
       "tint": "#8f8b84"
+    },
+    {
+      "name": "mur de clôture coiffé de tuiles, photo aérienne de l'IGN à 5 cm par pixel, hauteur du laser",
+      "pts": [
+        [
+          -687.3,
+          110.0
+        ],
+        [
+          -686.75,
+          115.0
+        ]
+      ],
+      "h": 2.3,
+      "ep": 0.25,
+      "mat": "plaster",
+      "tint": "#d3c9b4",
+      "coping": "#9a4f36"
     }
   ],
   "hedges": [
@@ -3907,6 +3925,64 @@
         3,
         1.6
       ]
+    },
+    {
+      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [
+        [
+          -698.87,
+          61.63
+        ],
+        [
+          -697.64,
+          81.53
+        ],
+        [
+          -696.99,
+          103.82
+        ]
+      ],
+      "w": 0.9,
+      "dashes": [
+        0.55,
+        0.68
+      ]
+    },
+    {
+      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [
+        [
+          -708.57,
+          61.99
+        ],
+        [
+          -707.41,
+          81.53
+        ],
+        [
+          -707.12,
+          90.21
+        ]
+      ],
+      "w": 0.8,
+      "dashes": [
+        0.55,
+        0.68
+      ]
+    },
+    {
+      "name": "blocs blancs au bord du couloir de bus, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [
+        [
+          -699.52,
+          41.0
+        ],
+        [
+          -698.87,
+          59.96
+        ]
+      ],
+      "w": 0.2
     }
   ],
   "checkers": [
@@ -5182,6 +5258,248 @@
     }
   ],
   "aplats": [
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -710.02,
+          127.84
+        ],
+        [
+          -706.98,
+          127.84
+        ],
+        [
+          -706.61,
+          142.32
+        ],
+        [
+          -709.8,
+          142.32
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -709.94,
+          99.98
+        ],
+        [
+          -706.98,
+          99.98
+        ],
+        [
+          -707.12,
+          123.5
+        ],
+        [
+          -710.02,
+          123.5
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -709.94,
+          90.94
+        ],
+        [
+          -707.27,
+          90.94
+        ],
+        [
+          -706.98,
+          99.98
+        ],
+        [
+          -709.94,
+          99.98
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -710.02,
+          80.08
+        ],
+        [
+          -707.55,
+          80.08
+        ],
+        [
+          -707.27,
+          90.94
+        ],
+        [
+          -709.94,
+          90.94
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -710.23,
+          69.95
+        ],
+        [
+          -708.13,
+          69.95
+        ],
+        [
+          -707.55,
+          80.08
+        ],
+        [
+          -710.02,
+          80.08
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -710.67,
+          60.18
+        ],
+        [
+          -708.71,
+          60.18
+        ],
+        [
+          -708.13,
+          69.95
+        ],
+        [
+          -710.23,
+          69.95
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -696.19,
+          113.37
+        ],
+        [
+          -692.86,
+          113.37
+        ],
+        [
+          -692.57,
+          122.42
+        ],
+        [
+          -695.98,
+          122.42
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -696.48,
+          99.98
+        ],
+        [
+          -693.37,
+          99.98
+        ],
+        [
+          -692.86,
+          113.37
+        ],
+        [
+          -696.19,
+          113.37
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -697.5,
+          80.08
+        ],
+        [
+          -694.38,
+          80.08
+        ],
+        [
+          -693.37,
+          99.98
+        ],
+        [
+          -696.48,
+          99.98
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -698.8,
+          59.96
+        ],
+        [
+          -695.54,
+          59.96
+        ],
+        [
+          -694.38,
+          80.08
+        ],
+        [
+          -697.5,
+          80.08
+        ]
+      ]
+    },
+    {
+      "name": "couloir de bus rouge, photo aérienne de l'IGN à 5 cm par pixel",
+      "c": 9,
+      "poly": [
+        [
+          -699.52,
+          41.0
+        ],
+        [
+          -696.27,
+          41.0
+        ],
+        [
+          -695.54,
+          59.96
+        ],
+        [
+          -698.8,
+          59.96
+        ]
+      ]
+    },
     {
       "name": "grand motif blanc peint",
       "c": 5,
@@ -6867,6 +7185,18 @@
       231.61,
       -721.56,
       223.48
+    ],
+    [
+      -687.76,
+      107.99,
+      -689.77,
+      103.68
+    ],
+    [
+      -686.25,
+      114.87,
+      -687.85,
+      105.76
     ]
   ]
 }

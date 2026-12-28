@@ -330,13 +330,14 @@ export function strokes(zone: Zone, P: Paint, RC: Street[], road: (x: number, z:
     }
   return r;
 }
-const material = (map: THREE.Texture | null) => {
+/** `under`: a colored surface, on which paint may be laid. */
+const material = (map: THREE.Texture | null, under = false) => {
   const material = new THREE.MeshStandardMaterial({
     roughness: 0.62,
     map: map,
     polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -5,
+    polygonOffsetFactor: under ? -1 : -2,
+    polygonOffsetUnits: under ? -5 : -40,
   });
   material.onBeforeCompile = (s) => {
     s.uniforms.planC = materialMaps.groundsC;
@@ -368,7 +369,8 @@ const material = (map: THREE.Texture | null) => {
           } else if (vTq.z > 5.5)
             colS = (vTq.z < 6.5   ? vec3(.40, .385, .355)
                     : vTq.z < 7.5 ? vec3(.225, .125, .100)
-                                  : vec3(.085, .087, .090)) *
+                    : vTq.z < 8.5 ? vec3(.085, .087, .090)
+                                  : vec3(.142, .092, .084)) *
                    (.78 + .36 * g2.g) * (1. - .20 * smoothstep(.45, .8, g1.r));
           else if (vTq.z > 3.5)
             colS = vTq.z < 4.5 ? vec3(.055, .053, .050) * (.7 + .6 * g2.g)
@@ -442,11 +444,12 @@ export function buildMarkings(l: Stroke[], P: Paint, ground: (x: number, z: numb
     }
     if (ind.length) pose(pos, tq, ind, material(null));
   }
-  {
+  const areas = P.aplats ?? [];
+  for (const under of [true, false]) {
     const pos: number[] = [];
     const tq: number[] = [];
     const ind: number[] = [];
-    for (const q of P.aplats ?? [])
+    for (const q of areas.filter((a) => a.c > 5.5 === under))
       for (const l of tiles(q.poly)) {
         const b0 = pos.length / 3;
         for (const [x, z] of l) {
@@ -462,7 +465,7 @@ export function buildMarkings(l: Stroke[], P: Paint, ground: (x: number, z: numb
           ind.push(b0 + t[0], b0 + t[s > 0 ? 2 : 1], b0 + t[s > 0 ? 1 : 2]);
         }
       }
-    if (ind.length) pose(pos, tq, ind, material(null));
+    if (ind.length) pose(pos, tq, ind, material(null, under));
   }
   const byText = new Map<string, NonNullable<Paint["texts"]>>();
   for (const t of P.texts ?? []) (byText.get(t.t) ?? byText.set(t.t, []).get(t.t)!).push(t);
