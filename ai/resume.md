@@ -7,18 +7,21 @@
 
 ## State
 
-- **Open districts**: canal Saint-Denis (300 by 370 m, the example to follow: every kind of survey is used there) and boulevard de la Villette, Paris, added by a contributor.
+- **Open districts**: canal Saint-Denis (300 by 370 m, the example to follow: every kind of survey is used there), boulevard Marcel Sembat, joined to it without any loading, and boulevard de la Villette, Paris, added by a contributor.
+- **The long road** from Saint-Denis to la Villette is open to everybody, one piece each: `npm run road`, then `road.md`. Piece 1 is done, the project builds piece 2, and pieces are taken from both ends.
 - **By** car, bike, boat, barge, tram, on foot and swimming; from the sky; at four times of day. The car gets damaged and is repaired at the garage, tires burst, water splashes, the lock works, the garage and the underground car parks open. Keys can be changed.
 - The square kilometer around a district is only a background: seen from the street it is far too simple, and the maintainer refused to open it. `docs/quality.md` holds the picture that passes and the one that does not.
 - A third car, a sport estate with a V8, is kept by the maintainer in `local/`. Its author does not want it given to an AI: never open it, render it or look at pictures of it. `npx tsx tools/models/car.ts estate <file>` converts it, one line in `garage.ts` and in `ASSETS.csv` adds it, and only the maintainer judges how it looks.
-- **Never checked**: the sound of the motors by ear, the game on a real phone, in Firefox and in Safari, the speed on a real graphics card.
+- **Tried by the maintainer on an iPhone 17**: 25 to 60 images per second in low quality, less in car parks and in crowded streets. **Never checked**: the sound of the motors by ear, Firefox, the speed on a real graphics card.
 
 ## Next
 
+- The next piece of the long road: `road.md`. The map comes before everything else.
+- The GPS: on foot and by bike it only knows the streets, not the paths and crossings of OpenStreetMap, so that it sometimes makes a long detour. `game/navigation.ts`
+- A faint purple tint on the ground, within a few meters of the side of a district.
 - Yards, gates, lanes and lawns of the other streets of the canal district, seen from above as was done for boulevard Jules Guesde and boulevard Marcel Sembat: `npm run overhead -- --at x,z --shadows`.
 - More places to enter, with `street/rooms.ts`: the bakery, a hall, a furnished flat.
 - The true shape of the T8.
-- Joining Saint-Denis and la Villette along the canal: **the maintainer starts it**, do not begin alone.
 - Then new districts, monuments first: basilica, Porte de Paris, Légion d'honneur, town center, place du 8 Mai 1945, market. Not the Île-Saint-Denis side. Their data has to be downloaded where the sites of `docs/add-a-district.md` are allowed.
 
 ## Before you stop
