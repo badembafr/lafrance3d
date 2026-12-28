@@ -13,7 +13,6 @@ import type { Attitude } from "./life/human.ts";
 import { WALL } from "./material-maps.ts";
 import type { LockSurvey } from "./nature/lock.ts";
 import { Waterway } from "./nature/waterway.ts";
-import { above, type Room } from "./street/car-parks.ts";
 import type { FenceSurvey } from "./street/fences.ts";
 import type { LampSurvey } from "./street/furniture.ts";
 import type { Door } from "./street/gates.ts";
@@ -23,8 +22,10 @@ import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./stre
 import { straighten, streets } from "./street/network.ts";
 import { rampWalls } from "./street/ramps.ts";
 import { headroom, type Ramp, type RampSurvey } from "./street/relief.ts";
+import { above, type Room } from "./street/rooms.ts";
 import { steps } from "./street/steps.ts";
 import type { ShopSurvey } from "./street/trades.ts";
+import type { WorkshopSurvey } from "./street/workshops.ts";
 import { type Built, buildStructures, type Structures, type Support } from "./structures.ts";
 
 /** Written by tools/zone/build.ts: lengths in whole centimeters, stored as successive differences. */
@@ -62,6 +63,7 @@ interface Data {
       /** Ways down to underground car parks, and ground laid by hand where the laser saw something else: corners `[x, z, height]`. */
       carParks?: RampSurvey[];
       slopes?: [number, number, number][][];
+      workshops?: WorkshopSurvey[];
       /** Rubbish bins seen from above: x, z, heading, and the color of the lid. */
       bins?: [number, number, number, string][];
       /** Width of the carriageway of a street, between its two curbs, in meters. */
@@ -95,7 +97,7 @@ export interface City {
   /** Side walls of the car park ramps. */
   rampWalls: [V2, V2][];
   ramps: Ramp[];
-  /** Underground car parks, and what closes them. */
+  /** Underground car parks and garages, and what closes them. */
   rooms: Room[];
   closings: Door[];
   /** Stretches of tram track laid in grass. */
@@ -192,6 +194,7 @@ export async function loadCity(
     cobbleBond: v.structures?.cobbleBond,
     carParks: v.structures?.carParks,
     slopes: v.structures?.slopes,
+    workshops: v.structures?.workshops,
     gateways: (v.structures?.doors ?? []).filter((d) => Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) > 2.2).map((d): [V2, V2] => [d.a, d.b]),
     surfaces: v.structures?.surfaces ?? [],
     supports: v.supports ?? [],
@@ -270,10 +273,15 @@ export async function loadCity(
     bakeries: zone.osm.filter((o) => /^(bakery|pastry)$/.test(o.tags.shop ?? "")).map((o): V2 => o.pts[0]),
     cellars: (a, b) =>
       grounds.rooms.flatMap((room) => {
-        const part = above(room, a, b);
+        const part = room.parking && above(room, a, b);
         return part ? [{ part, top: room.ceiling + 0.06 }] : [];
       }),
-    openings: grounds.ramps.map((r) => ({ ...r, top: r.floor + headroom(r) })),
+    openings: [
+      ...grounds.ramps.map((r) => ({ ...r, top: r.floor + headroom(r) })),
+      ...grounds.rooms
+        .filter((room) => !room.parking)
+        .map(({ q, a, door, ceiling }) => ({ q, out: [-a[0], -a[1]] as V2, width: door * 2 + 0.3, top: ceiling - 0.38 })),
+    ],
   });
   placeInfo(v.lighting);
 

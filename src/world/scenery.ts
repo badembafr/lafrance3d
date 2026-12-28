@@ -21,14 +21,16 @@ import { Lock } from "./nature/lock.ts";
 import { type Plantation, plantTrees } from "./nature/trees.ts";
 import type { Waterway } from "./nature/waterway.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
-import { CarParks } from "./street/car-parks.ts";
+import { furnishCarPark } from "./street/car-parks.ts";
 import { buildFences, type Panel } from "./street/fences.ts";
 import { loadFurniture } from "./street/furniture.ts";
 import { Gates } from "./street/gates.ts";
 import { segments } from "./street/low-walls.ts";
 import { inRamp } from "./street/relief.ts";
+import { Rooms } from "./street/rooms.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
 import { platforms, withPlatforms } from "./street/tram-stop.ts";
+import { furnishWorkshop } from "./street/workshops.ts";
 import { loadSurroundings, type Surroundings } from "./surroundings.ts";
 
 /** Everything that does not move, ready to be explored. */
@@ -39,7 +41,7 @@ export interface Scenery {
   /** Low fences that a fast car flattens. */
   panels: Panel[];
   gates: Gates;
-  carParks: CarParks;
+  rooms: Rooms;
   /** The canal, if the district has one. */
   water: Water | null;
   tram: Tram;
@@ -150,9 +152,9 @@ export async function buildScenery(
   walls.addWalls(tram.railings, () => RAILING);
   const fences = buildFences(city.fences, city.ground);
   // The door of a car park is hung once the facade above it lets people through.
-  const carParks = new CarParks(city.rooms, walls, mobile);
+  const rooms = new Rooms(city.rooms, walls, mobile, (room) => (room.parking ? furnishCarPark(room, room.parking) : furnishWorkshop(room)));
   const gates = new Gates([...(city.structures?.doors ?? []), ...city.closings], walls, city.ground);
-  scene.add(gates.group, carParks.group);
+  scene.add(gates.group, rooms.group);
   const water = buildWater(city, walls);
   if (water) scene.add(water.group);
   const offRails = (x: number, z: number) =>
@@ -214,7 +216,7 @@ export async function buildScenery(
     street,
     panels: fences.panels,
     gates,
-    carParks,
+    rooms,
     water,
     tram,
     railway,

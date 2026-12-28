@@ -9,7 +9,7 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Traffic lights, bins, bike docks on the road | each object was placed by its own code | one class decides: no room, no object. `street/placing.ts` |
 | A dock or a refuge blocked the street | what is mapped as a point has a size | size and direction are checked before placing. `street/placing.ts` |
 | Bus shelters at a tram stop | one shelter for everything | tram shelters stand on the mapped platforms. `street/tram-stop.ts` |
-| A garage ramp looked like a hole, then a door that never opened | the laser sees the bottom, not the walls | small hollows are filled, those a car can reach become a ramp with walls, a door that opens and a car park behind it. `street/relief.ts`, `street/car-parks.ts` |
+| A garage ramp looked like a hole, then a door that never opened | the laser sees the bottom, not the walls | small hollows are filled, those a car can reach become a ramp with walls, a door that opens and a car park behind it. `street/relief.ts`, `street/rooms.ts` |
 | A pit in the street beside an underpass | the measured ground spills over the wall | behind a retaining wall, the ground is at its top. `holdGround` in `street/relief.ts` |
 | A railway was a tarmac lot | only streets were read | tracks, ballast, wires and a fence wherever the map has rails. `life/railway.ts` |
 | A footbridge nobody could cross | the parapet of the quay ran across its ends | walls open over the landings too; `inspect` walks across |

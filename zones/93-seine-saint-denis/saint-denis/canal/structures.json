@@ -2091,6 +2091,13 @@
       "z": 67.75,
       "heading": -2.0,
       "a": "poches"
+    },
+    {
+      "x": -680.2,
+      "z": 102.3,
+      "heading": 2.9,
+      "a": "wait",
+      "name": "worker"
     }
   ],
   "chimneys": [
@@ -2374,5 +2381,16 @@
     [-750.34, 165.86, -0.45, "#d9a514"],
     [-749.73, 165.56, -0.45, "#d9a514"],
     [-749.12, 165.27, -0.45, "#d9a514"]
+  ],
+  "workshops": [
+    {
+      "name": "garage : emplacement OpenStreetMap, façade vue du ciel ; porte et intérieur inventés",
+      "door": [-687.6, 99.5],
+      "toward": [-690, 99.6],
+      "width": 3.3,
+      "height": 2.9,
+      "depth": 9.6,
+      "sides": [4.2, 6.6]
+    }
   ]
 }

@@ -319,8 +319,8 @@ export class Session {
     scene.add(this.breakables.group);
     this.terrain = {
       // Down in a car park, the player walks on its floor, not on the street above.
-      ground: (x, z) => scenery.carParks.floor(x, z, this.player.y) ?? scenery.ground(x, z),
-      ceiling: (x, z) => scenery.carParks.ceiling(x, z, this.player.y),
+      ground: (x, z) => scenery.rooms.floor(x, z, this.player.y) ?? scenery.ground(x, z),
+      ceiling: (x, z) => scenery.rooms.ceiling(x, z, this.player.y),
       walls,
       movers: () => this.movers(),
       limits: scenery.limits,
@@ -520,7 +520,7 @@ export class Session {
 
   /** Ground under somebody whose feet are at height `y`: down in a car park, its floor. */
   private level(x: number, z: number, y: number) {
-    return this.scenery.carParks.floor(x, z, y) ?? this.scenery.ground(x, z);
+    return this.scenery.rooms.floor(x, z, y) ?? this.scenery.ground(x, z);
   }
 
   // What the player can ask for
@@ -1111,7 +1111,7 @@ export class Session {
     const { ground } = this.terrain;
     const unhurt = a.impact;
     // It does not rain in a car park.
-    const wet = this.scenery.carParks.floor(a.x, a.z, a.y) === undefined ? shared.wet.value : 0;
+    const wet = this.scenery.rooms.floor(a.x, a.z, a.y) === undefined ? shared.wet.value : 0;
     // Fast in a puddle, the tires float.
     const floats = wet && a.v > 13 ? 0.5 * puddleAt(a.x, a.z) : 0;
     const before = a.worn.filter((w) => w >= FLAT).length;
@@ -1215,13 +1215,13 @@ export class Session {
     const headlight = shared.beamP.value.setFromMatrixPosition(carrier.headlight.matrixWorld);
     shared.beamD.value.setFromMatrixPosition(carrier.aim.matrixWorld).sub(headlight).normalize();
     // Headlights come on by themselves at night, and down in a car park.
-    const { carParks } = this.scenery;
+    const { rooms } = this.scenery;
     const { x, y, z } = this.player;
-    const under = carParks.floor(x, z, y) !== undefined;
+    const under = rooms.floor(x, z, y) !== undefined;
     const dark = shared.night.value > 0.5 ? 1 : under ? 0.05 : 0;
     shared.beamF.value =
       (carrier === car ? car.beam : 1) * (carrier === car && car.flashing ? 5200 : carrier.group.visible ? dark * (carrier === car ? 2200 : 60) : 0);
-    atmosphere.rain.visible = shared.wet.value > 0 && carParks.floor(position.x, position.z, position.y - 1) === undefined;
+    atmosphere.rain.visible = shared.wet.value > 0 && rooms.floor(position.x, position.z, position.y - 1) === undefined;
 
     const range = atmosphere.range(clamp(120 + (height - 9) * 11, 120, 950));
     camera.getWorldDirection(ahead);
@@ -1234,7 +1234,7 @@ export class Session {
     this.lights.animate(this.time, position);
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     street.watch(position, this.frustum.setFromProjectionMatrix(this.projection));
-    carParks.watch(position, this.frustum);
+    rooms.watch(position, this.frustum);
     this.image.render(atmosphere.air, this.lastStep);
     this.shouts.place(camera, this.dashboard.canvas, this.time);
 

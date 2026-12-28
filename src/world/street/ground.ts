@@ -9,6 +9,7 @@ import { closing, roomBehind } from "./car-parks.ts";
 import { closest, streets as network, tramTracks } from "./network.ts";
 import { cutCells, drawRamps, rampCollar, streetAt, withRamps } from "./ramps.ts";
 import { headroom, holdGround, inRamp, layGround, type RampSurvey, rampFrom, readRelief } from "./relief.ts";
+import { type WorkshopSurvey, workshopDoor, workshopRoom } from "./workshops.ts";
 
 export interface Terrain {
   X0: number;
@@ -34,6 +35,7 @@ export interface Surveys {
   /** Ways down to car parks, and ground laid by hand: corners `[x, z, height]`. */
   carParks?: RampSurvey[];
   slopes?: [number, number, number][][];
+  workshops?: WorkshopSurvey[];
   /** Gates wide enough for a car, from one post to the other. */
   gateways?: [V2, V2][];
 }
@@ -513,8 +515,9 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     });
     return room ? [room] : [];
   });
-  // Under a building, the ground may be lower than the ceiling of its car park.
-  for (const room of rooms)
+  const workshops = (rel.workshops ?? []).map((w) => workshopRoom(w, sidewalk));
+  // Under a building, the ground may be lower than the ceiling of its car park, and above the floor of its garage.
+  for (const room of [...rooms, ...workshops])
     for (let u = 1; u < room.depth; u += 0.5)
       for (let w = -room.sides[0] + 1; w < room.sides[1]; w += 0.5) {
         const x = room.q[0] + room.a[0] * u - room.a[1] * w;
@@ -843,11 +846,14 @@ export function buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: nu
     sidewalk,
     ramps,
     lawns,
-    rooms,
-    closings: rooms.map((room) => {
-      const k = ramps.findIndex((r) => r.q === room.q);
-      return closing(ramps[k], room, streets[k]);
-    }),
+    rooms: [...rooms, ...workshops],
+    closings: [
+      ...rooms.map((room) => {
+        const k = ramps.findIndex((r) => r.q === room.q);
+        return closing(ramps[k], room, streets[k]);
+      }),
+      ...workshops.map(workshopDoor),
+    ],
   };
 }
 

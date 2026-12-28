@@ -55,7 +55,7 @@ interface State extends Door {
 }
 
 /** One leaf, hinged at x = 0, along +x: frame, panel and bars. */
-function drawLeaf(l: number, { h, iron, tint }: Door, metal: THREE.Material, bars: THREE.Material) {
+function drawLeaf(l: number, { h, iron, tint, move }: Door, metal: THREE.Material, bars: THREE.Material) {
   const leaf = new THREE.Group();
   const top = h + iron;
   const pieces: [THREE.BufferGeometry, number][] = [
@@ -66,6 +66,8 @@ function drawLeaf(l: number, { h, iron, tint }: Door, metal: THREE.Material, bar
     [box(0.14, 0.025, 0.1, l - 0.16, Math.min(1.02, top - 0.12), 0), 0x20211f],
   ];
   if (h > 0.05) pieces.push([box(l - 0.06, h - 0.1, 0.03, l / 2, h / 2 + 0.04, 0), tint]);
+  // The slats of a door that rolls up.
+  if (move === "lift") for (let y = 0.3; y < h - 0.1; y += 0.3) pieces.push([box(l - 0.08, 0.025, 0.036, l / 2, y, 0), 0x3c4146]);
   const frame = new THREE.Mesh(parts(pieces), metal);
   frame.castShadow = frame.receiveShadow = true;
   leaf.add(frame);
