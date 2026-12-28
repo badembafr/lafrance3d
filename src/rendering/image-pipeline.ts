@@ -776,6 +776,9 @@ export class ImagePipeline {
     }
     this.brandNew = true;
   }
+  isSized(l: number, h: number) {
+    return this.L === l && this.H === h;
+  }
   /** Forgets the previous frame (cut between two shots). */
   cut() {
     this.brandNew = true;

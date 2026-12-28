@@ -45,7 +45,8 @@ export function shopsOf(zone: Zone, panels: number[][], streets: Street[], surve
     .map((f) => ({ ...f, away: closest([(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], streets).d }));
   const placed: V2[] = [];
   const used = new Set<string>();
-  return zone.osm.flatMap(({ tags, pts }): Shop[] => {
+  const unknown = surveys.flatMap(({ kind, name, at }) => (kind ? [{ tags: { shop: kind, name } as Record<string, string>, pts: [at] }] : []));
+  return [...unknown, ...zone.osm].flatMap(({ tags, pts }): Shop[] => {
     const [p] = pts;
     const sign = pts.length === 1 && !placed.some((o) => d2(o, p) < 1.5) ? signOf(tags, p, surveys, used) : null;
     if (!sign) return [];

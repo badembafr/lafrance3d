@@ -2962,5 +2962,6 @@
       "street": "Impasse Thiers",
       "note": "photos du 17/07/2022"
     }
-  ]
+  ],
+  "notWalls": [[-634.99, 478.18, -643.65, 469.52]]
 }

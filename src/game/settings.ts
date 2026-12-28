@@ -15,10 +15,11 @@ export const TEXTURES: [Textures, string][] = [
   ["fines", "Fines"],
 ];
 /** Frames per second to come close to, without cutting a refresh of the screen in two; 0: all those that the screen can show. */
-export type FpsLimit = "30" | "60" | "120" | "0";
+export type FpsLimit = "30" | "60" | "90" | "120" | "0";
 export const FPS_LIMITS: [FpsLimit, string][] = [
-  ["0", "Comme l'écran"],
+  ["0", "Illimité"],
   ["120", "120"],
+  ["90", "90"],
   ["60", "60"],
   ["30", "30"],
 ];

@@ -47,6 +47,11 @@ const output: Record<string, unknown> = { origin: ORIGIN, bounds: e };
 
 // Hand-surveyed structures: lock, footbridge, retaining walls, surfaces.
 const structures: Structures | null = JSON.parse(await readFile(path.join(FOLDERS.surveys, id, "structures.json"), "utf8").catch(() => "null"));
+for (const { name, like, height, poly } of structures?.annexes ?? []) {
+  const main = z.buildings.find((b: any) => b.id === like);
+  if (!main) throw new Error(`annexes: no building ${like} for "${name}"`);
+  z.buildings.push({ ...main, id: like, height, lidar: null, polys: [[[...poly, poly[0]].map(([x, y]) => [z.origin.x + x, z.origin.y - y])]] });
+}
 
 // Terrain at a 1 m step; hollowed out under water.
 const basins: Reach[] = structures?.lock
@@ -177,7 +182,7 @@ const basins: Reach[] = structures?.lock
 }
 Object.assign(output, waterOf(basins, structures, ORIGIN, e));
 if (structures) {
-  const { _note, earthworks, retainingWalls, ...rest } = structures;
+  const { _note, earthworks, retainingWalls, annexes, ...rest } = structures;
   void _note;
   void earthworks;
   void retainingWalls;
@@ -185,7 +190,11 @@ if (structures) {
   // A path surveyed as slabs or cobbles is not a carriageway: it loses its tarmac and curbs.
   const S = (structures.surfaces ?? []).map((s) => [toMap(s.poly, ORIGIN)]);
   const within = (p: P) => S.some((q) => inPolygon(p, q) || q[0].some((c, i) => distSegment(p, c, q[0][(i + 1) % q[0].length]) < 1.6));
+  // Nobody drives through a building: a road that the map draws under one, behind the door of a car park, is closed.
+  const closed = (annexes ?? []).map((a) => toMap(a.poly, ORIGIN));
+  const under = ([a, b]: P[]) => Array.from({ length: 41 }, (_, k): P => [a[0] + ((b[0] - a[0]) * k) / 40, a[1] + ((b[1] - a[1]) * k) / 40]);
   output.pedestrianAreas = z.roads.flatMap((r: any, i: number) => {
+    if (closed.some((c) => r.pts.some((p: P, k: number) => k && under([r.pts[k - 1], p]).some((q) => inPolygon(q, [c]))))) return [i];
     const e2 = r.pts.filter((p: P) => p[0] > e.xmin && p[0] < e.xmax && p[1] > e.ymin && p[1] < e.ymax);
     return r.level === 0 && e2.length > 1 && e2.filter(within).length > e2.length * 0.6 ? [i] : [];
   });

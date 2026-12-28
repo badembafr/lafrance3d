@@ -58,7 +58,7 @@ export class Resolution {
   configure(settings: Settings) {
     this.settings = settings;
     const { fineness, contact, quality } = settings;
-    this.rungs = fineness === null ? rungs(this.best(), contact, this.mobile ? 0.72 : 0.8) : [{ fineness, thrifty: false, contact }];
+    this.rungs = fineness === null ? rungs(this.best(), contact, this.mobile ? 0.72 : 0.9) : [{ fineness, thrifty: false, contact }];
     // A screen with many pixels starts lighter, and climbs within a few seconds if the machine can.
     const start = this.rungs.findIndex((r) => fineness !== null || r.fineness < 1.25);
     this.ladder = new Ladder(this.rungs.length - 1, start);
@@ -101,7 +101,8 @@ export class Resolution {
     const sizes = [multipleOf4(l * fineness), multipleOf4(h * fineness), multipleOf4(l * output), multipleOf4(h * output)] as const;
     // The images are only made again when their size changes: the previous one would be lost for nothing.
     const sized = `${sizes},${l},${h},${image.level.taa},${image.level.msaa}`;
-    if (sized === this.sized) return;
+    // What is prepared out of sight is drawn on a tiny image: it must not stay tiny.
+    if (sized === this.sized && image.isSized(sizes[0], sizes[1])) return;
     this.sized = sized;
     renderer.setPixelRatio(1);
     renderer.setSize(sizes[2], sizes[3], false);
@@ -133,7 +134,7 @@ export class Resolution {
   /** The finest image worth computing on this screen. */
   private best() {
     const { quality } = this.settings;
-    return Math.min(devicePixelRatio, quality === "low" ? (this.mobile ? 1.5 : 1) : this.mobile && quality === "medium" ? 1.3 : 1.6);
+    return Math.min(devicePixelRatio, quality === "low" ? (this.mobile ? 1.5 : 1.4) : this.mobile && quality === "medium" ? 1.3 : 1.6);
   }
 }
 

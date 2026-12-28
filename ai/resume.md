@@ -17,15 +17,19 @@
 
 ## Next
 
-**Reported by a player on 28 December 2026, in this order.** Remove a line once it is fixed, seen in the game, and put back to the test beside what already worked.
+**Start here, in this order.** Reported by a player on 28 December 2026. Remove a line once it is fixed and seen in the game, then test again what already worked.
 
-1. An invisible wall in front of the supermarket next to the tram stop. Then a check for every district: a wall that stops a car must have something to see.
-2. North-east carriageway of boulevard Marcel Sembat: one lane and parking spaces on the right, not two lanes with a dashed line between them. Check the other streets for the same mistake.
-3. Fronts of the shops near the tram stop: the supermarket stands opposite the crossing as one leaves the stop.
-4. Zebra crossings wherever the law and the map want one, drawn by themselves.
-5. Walls that make sense: a plot is closed up to the building, with a gate where one enters, never a lone wall beside an open gap. Corner of rue Denfert-Rochereau.
-6. From afar the slats of a wooden fence vanish and only its posts remain; a shrub hangs over the water of the quay; grass grows on a sidewalk in front of a door.
-7. The streets around the square, on the side of the canal, and the school Les Gueldres are still too simple: a wish of a player, right after the bugs.
+1. The middle school beside square Pierre de Geyter, an important place: today blank concrete walls. Every front, the entrance and its gray gate, from free photos; then the school Les Gueldres and the streets between the square and the canal.
+2. The square itself: its true fence and gates, play areas, ball courts, sand for petanque, statue. Sources: the map, the sharp aerial photo, the photos of 17 July 2022. Its lone brick wall was a mistake of the laser and is gone: look for others like it, one by one. Dropping every isolated wall by rule was tried, and took true ones away.
+3. Posts: players find too many of them on the sidewalks of boulevard Marcel Sembat. Count them again on photos, street by street, and remove every row that no photo proves.
+4. Walls that make sense: a plot is closed up to the building, with a gate where one enters. Corner of rue Denfert-Rochereau. A check in `drive` for a wall that stops a car with nothing to see.
+5. Fronts of the shops near the tram stop, from photos. The supermarket is now opposite the crossing.
+6. Zebra crossings wherever the law and the map want one. The other streets may still show two lanes where there is one, and parked cars where nobody parks.
+7. Tire marks that follow the graphics setting: fewer and shorter in low quality, longer in high.
+8. The slats of a wooden fence vanish from afar; a shrub hangs over the water of the quay; grass grows on sidewalks.
+9. Loading: the message of the home page on a small phone.
+
+Fixed that day and still to be judged by a player: the low quality, which stayed on a tiny blurred image; the brake that stopped the car for people behind a wall; the slower car on grass; the skid, the turbo valve and the voices.
 
 **Then:**
 

@@ -73,6 +73,8 @@ export class Country {
   };
   readonly road = (x: number, z: number) => this.holder(x, z).city.road(x, z);
   readonly leafy = (x: number, y: number, z: number) => this.holder(x, z).leafy(x, y, z);
+  /** 1 on a lawn, 0 elsewhere. */
+  readonly grass = (x: number, z: number) => this.holder(x, z).city.grass(x, z);
   /** Floor and ceiling of the room under the street where somebody is, if they are in one. */
   readonly floor = (x: number, z: number, y: number) => this.at(x, z)?.rooms.floor(x, z, y);
   readonly ceiling = (x: number, z: number, y: number) => this.holder(x, z).rooms.ceiling(x, z, y);

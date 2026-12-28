@@ -26,12 +26,9 @@ export interface SettingsActions {
   defaultSettings: () => void;
 }
 
-/** The pace of the screen is shown, and limits it cannot reach are left out. */
+/** Every limit is offered, whatever the screen: only a try tells which one runs best on a machine. The pace of the screen is shown beside the one that has none. */
 const limits = () =>
-  FPS_LIMITS.filter(([value]) => Number(value) < screenRate() * 1.05).map(([value, name]): [FpsLimit, string] => [
-    value,
-    value === "0" ? `${name} (${Math.round(screenRate())})` : name,
-  ]);
+  FPS_LIMITS.map(([value, name]): [FpsLimit, string] => [value, value === "0" ? `${name} (écran : ${Math.round(screenRate())})` : name]);
 
 /** Settings panel: each change applies right away, behind the panel. */
 export class SettingsPanel {

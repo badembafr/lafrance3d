@@ -187,6 +187,10 @@ const LIMPS = 0.25;
 const MENDS = 60;
 /** One person in three has something to say; then the street is silent for that long, in seconds, twice as long at most. */
 const QUIET = { one: 3, usual: 14, honked: 3 };
+/** Nobody farther than this makes the car brake by itself, in meters. */
+const BRAKES_FOR = 40;
+/** How much a lawn holds a car back: about 50 km/h at most. */
+const LAWN = 0.045;
 /** Words said farther than this are not heard, in meters. */
 const HEARD = 18;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
@@ -1286,7 +1290,11 @@ export class Session {
   private inTheWay() {
     const { walkers, cornered, standing } = this.crowd;
     const moving = this.settings.assist ? walkers.filter((m) => m.human.group.visible) : cornered;
-    return [...moving.map((m) => m.human.group.position), ...standing];
+    const { x, z } = this.driver;
+    // Someone behind a wall or a fence is in nobody's way: the car would stop for no reason that its driver can see.
+    return [...moving.map((m) => m.human.group.position), ...standing].filter(
+      (p) => Math.hypot(p.x - x, p.z - z) < BRAKES_FOR && this.country.walls.isFree([x, z], [p.x, p.z]),
+    );
   }
 
   private rollOn(dt: number) {
@@ -1298,7 +1306,10 @@ export class Session {
     // Fast in a puddle, the tires float.
     const floats = wet && a.v > 13 ? 0.5 * puddleAt(a.x, a.z) : 0;
     const before = a.worn.filter((w) => w >= FLAT).length;
-    driver(a, this.controls.read(), dt, this.terrain, this.inTheWay(), car.handling, wet + floats);
+    // Tires sink and slip on a lawn: less grip, and no way to go as fast as on the road.
+    const lawn = clamp(this.country.grass(a.x, a.z), 0, 1);
+    driver(a, this.controls.read(), dt, this.terrain, this.inTheWay(), car.handling, Math.min(1, wet + floats + lawn * 0.45));
+    a.v *= Math.exp(-dt * lawn * LAWN * Math.max(0, Math.abs(a.v) - 4));
     this.spared = a.impact > unhurt + 0.5 ? 0 : this.spared + dt;
     if (!this.settings.damage) this.heal();
     else if (this.settings.mends && this.spared > MENDS && a.damage) {

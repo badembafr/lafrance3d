@@ -10,6 +10,8 @@ export interface Sign {
 }
 /** A real shop surveyed by hand: same place and same colors, invented name. */
 export interface ShopSurvey {
+  /** Only for a shop that the map does not know, or puts in the wrong place: what it sells, in the words of OpenStreetMap. */
+  kind?: string;
   at: V2;
   name: string;
   board?: string;

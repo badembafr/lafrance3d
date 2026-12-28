@@ -97,7 +97,7 @@ export function hedgeShape(rows: Row[]) {
   const surface = (grid: number[][][], uvs: number[][][], outward: number[], k: number) => {
     const first = position.length / 3;
     const [n, m] = [grid.length, grid[0].length];
-    grid.forEach((line, i) =>
+    grid.forEach((line, i) => {
       line.forEach((p, j) => {
         const [a, b] = [grid[Math.max(0, i - 1)][j], grid[Math.min(n - 1, i + 1)][j]];
         const [c, d] = [line[Math.max(0, j - 1)], line[Math.min(m - 1, j + 1)]];
@@ -108,8 +108,8 @@ export function hedgeShape(rows: Row[]) {
         normal.push(...cross.map((v) => v / size));
         uv.push(...uvs[i][j]);
         skin.push(k);
-      }),
-    );
+      });
+    });
     const at = (i: number, j: number) => first + i * m + j;
     for (let i = 1; i < n; i++)
       for (let j = 1; j < m; j++) index.push(at(i - 1, j - 1), at(i, j - 1), at(i, j), at(i - 1, j - 1), at(i, j), at(i - 1, j));

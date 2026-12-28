@@ -38,6 +38,8 @@ export interface Structures {
   earthworks?: { poly: V[] }[];
   retainingWalls?: RetainingWall[];
   surfaces?: { s: string; poly: V[] }[];
+  /** Parts of buildings that the map leaves out, such as the floors above a covered passage: they look like the building they belong to. */
+  annexes?: { name: string; like: string; height: number; poly: V[] }[];
   [k: string]: unknown;
 }
 export interface Reach {
