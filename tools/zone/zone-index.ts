@@ -15,10 +15,11 @@ export async function writeIndex(folder: string) {
   await writeFile(path.join(folder, "index.json"), `${JSON.stringify(zones, null, 2)}\n`);
 }
 
-/** The district asked for on the command line: its whole folder, or just its end ("canal") when only one matches. The first one by default. */
+/** The district asked for on the command line: its whole folder, or any part of it ("canal", "villette") when only one matches. The first one by default. */
 export function findZone(folder: string, asked?: string): string {
   const ids = (JSON.parse(readFileSync(path.join(folder, "index.json"), "utf8")) as { id: string }[]).map((z) => z.id);
-  const found = asked ? ids.filter((id) => id === asked || id.endsWith(`/${asked}`)) : ids.slice(0, 1);
+  const exact = ids.filter((id) => id === asked || id.endsWith(`/${asked}`));
+  const found = !asked ? ids.slice(0, 1) : exact.length ? exact : ids.filter((id) => id.includes(asked));
   if (found.length === 1) return found[0];
   throw new Error(found.length ? `several districts match "${asked}": ${found.join(", ")}` : `unknown district "${asked}"; known: ${ids.join(", ")}`);
 }

@@ -45,6 +45,8 @@ const here = await downloadPhotos(photos, list, folder, gaps);
 const page = path.join(FOLDERS.cache, "photos", `${id.replaceAll("/", "_")}.md`);
 await mkdir(path.dirname(page), { recursive: true });
 await writeFile(page, photoList(zone.name, path.relative(".", folder), list, here));
+// Where each photo was taken: `compare` stands on the same spot.
+await writeFile(page.replace(/md$/, "json"), JSON.stringify(photos.filter((p) => here.has(p.id))));
 const blind = list.filter((r) => !r.seen.length && !r.near.length).length;
 console.log(`\n${here.size} photos ready. ${list.length - blind} buildings out of ${list.length} have one. Open: ${path.relative(".", page)}`);
 if (blind) console.log(`${blind} buildings without a photo: follow the order of docs/photos.md (map, record, neighbors, region).`);
