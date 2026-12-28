@@ -776,8 +776,9 @@ export function buildStructures(structures: Structures, supports: Support[], raw
       for (const [x, z] of end(g.pts, 1.9)) metal.push([box(0.05, g.h + 0.04, 0.05, x, rawGround(x, z) + g.h / 2, z), hexa(g.tint ?? "#9a9f9e")]);
     follow(g.pts);
   }
-  const paling = (h: { pts: V2[]; l: number; slatFence?: number }) => {
-    follow(h.pts);
+  const paling = (h: { pts: V2[]; l: number; bottom?: number; slatFence?: number }) => {
+    // One walks under trees clipped like a hedge.
+    if ((h.bottom ?? 0) < 1.8) follow(h.pts);
     if (h.slatFence)
       for (const e of [h.l / 2 + 0.16, -h.l / 2 - 0.16])
         enclosure(

@@ -22,6 +22,7 @@ import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
 import { inStrip, islandOutline, offTheCurb, outline, type ParkingSurvey, parkIn, parkingStrips, type Strip } from "./street/parking.ts";
+import { type PostRow, postsOf } from "./street/posts.ts";
 import { rampWalls } from "./street/ramps.ts";
 import { headroom, type Ramp, type RampSurvey } from "./street/relief.ts";
 import { above, type Room } from "./street/rooms.ts";
@@ -69,6 +70,7 @@ interface Data {
       carParks?: RampSurvey[];
       slopes?: [number, number, number][][];
       workshops?: WorkshopSurvey[];
+      postRows?: PostRow[];
       /** Rubbish bins seen from above: x, z, heading, and the color of the lid. */
       bins?: [number, number, number, string][];
       /** Width of the carriageway of a street, between its two curbs, in meters. */
@@ -185,6 +187,8 @@ function* assemble(
     zone.osm = zone.osm.filter(
       (o) => o.tags.amenity !== "drinking_water" || !relF.some((f) => Math.hypot(o.pts[0][0] - f.p[0], o.pts[0][1] - f.p[1]) < 3),
     ); // fountains surveyed on photos
+  // Surveyed posts join those of the map.
+  for (const p of postsOf(v.structures?.postRows ?? [], streets(zone))) zone.osm.push({ id: "", tags: { barrier: "bollard" }, pts: [p] });
   // Where a hand survey exists, it replaces what the LiDAR suggested.
   const off = (l: V2[], d: number) => (x: number, y: number) =>
     l.every((b, i) => {

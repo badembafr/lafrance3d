@@ -21,6 +21,8 @@ import { drawTramShelters, platforms, tramShelters } from "./tram-stop.ts";
 
 /** Two plans of the district are never closer than this, in meters. */
 const ONE_PLAN = 25;
+/** A sidewalk runs along a building when one stands this close, in meters. */
+const SIDEWALK = 12;
 /** Meters between two docks of a bike station, and between two bike stands. */
 const DOCK = 0.85;
 const STAND = 0.95;
@@ -719,25 +721,29 @@ export function buildStreet(
       });
     };
   }
+  const crossings = nodeList.filter((o) => o.t.highway === "crossing").map((o) => o.p);
+  // Never in the way of those who cross, nor on a street that starts there.
   for (const o of nodeList)
-    if (o.t.barrier === "bollard" && placing.fits(o.p, 0.05)) {
+    if (o.t.barrier === "bollard" && placing.fits(o.p, 0.08) && !crossings.some((p) => d2(p, o.p) < 2.4 + closest(p, RC).r.l / 2 - 1)) {
       M.bollards.push(pose(o.p));
       placing.take(o.p, 0.07, GIVES_WAY.bollard);
     }
-  // Furniture placed according to common practice, for lack of a survey: barriers at traffic lights, their cabinet, bins of the buildings. Never a bollard: a post that is not there in real life is what people notice first.
+  // Furniture placed according to common practice, for lack of a survey: posts and barriers that keep cars off a sidewalk beside a crossing, traffic light cabinet, bins of the buildings. Only on a true sidewalk, one that runs along buildings: never on the side of a tram, on an island or in a lawn.
   const side = (k: ReturnType<typeof closest>, s: number, u: number, m: number): V2 =>
     placing.offRoad([
       k.q[0] + Math.cos(k.heading) * u - Math.sin(k.heading) * s * (k.r.l / 2 + m),
       k.q[1] + Math.sin(k.heading) * u + Math.cos(k.heading) * s * (k.r.l / 2 + m),
     ]);
+  const alongBuildings = (p: V2) => F.some((f) => projected(p, f.a, f.b).d < SIDEWALK);
   for (const o of nodeList)
-    if (o.t.highway === "crossing" && o.t.crossing === "traffic_signals" && o.t["crossing:markings"] !== "no") {
+    if (o.t.highway === "crossing" && o.t["crossing:markings"] !== "no") {
       const k = closest(o.p, RC);
       if (k.d > 5) continue;
+      const signals = o.t.crossing === "traffic_signals";
       for (const s of [1, -1])
         for (const e of [1, -1])
-          for (let i = 0; i < 3; i++) {
-            const u = e * (3.2 + i * 1.62);
+          for (let i = 0; i < (signals ? 3 : 2); i++) {
+            const u = e * (signals ? 3.2 + i * 1.62 : 2.5 + i * 1.5);
             const p = side(k, s, u, 0.42);
             const k2 = closest(p, RC);
             if (
@@ -745,10 +751,16 @@ export function buildStreet(
               Math.abs(k2.d - k.r.l / 2 - 0.42) > 0.35 ||
               onRoad(p) ||
               onTram(p, 5.5) ||
-              !isFree(p, 0.8) ||
+              !alongBuildings(p) ||
+              !isFree(p, signals ? 0.8 : 0.2) ||
               nodeList.some((q) => q.t.highway === "bus_stop" && d2(q.p, p) < 9)
             )
               break;
+            if (!signals) {
+              M.bollards.push(pose(p));
+              placing.take(p, 0.07, GIVES_WAY.bollard);
+              continue;
+            }
             M.fences.push(pose(p, k.heading + Math.PI / 2));
             for (const w of [-0.5, 0, 0.5]) placing.take([p[0] + Math.cos(k.heading) * w, p[1] + Math.sin(k.heading) * w], 0.24, GIVES_WAY.fence);
           }

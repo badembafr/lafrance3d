@@ -14,6 +14,7 @@ A folder is always `department/town/district`. `npm run district` chooses it by 
 
 | District | Detailed | Of what is worth doing | First thing to improve |
 |---|---|---|---|
+| [Boulevard Marcel Sembat](93-seine-saint-denis/saint-denis/boulevard-marcel-sembat/PROGRESS.md) | 41% | 77% | École maternelle Les Gueldres, Place du Square Pierre de Geyter |
 | [Canal Saint-Denis](93-seine-saint-denis/saint-denis/canal/PROGRESS.md) | 48% | 78% | Boulevard Marcel Sembat, near Rue Denfert-Rochereau |
 
 ## Inside a district

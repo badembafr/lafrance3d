@@ -8,8 +8,9 @@ Saint-Denis and la Villette, eight kilometers apart, are being joined along the 
 4. **Keep its frame**: the neighbors count on it, and the checks refuse another one. If a side cuts a street badly, change it for both pieces at once in `zones/road.json`, in a pull request of its own, before either is built.
 5. **Prepare**: the sites to allow (`npm run access`), given to the person before the download. Then the command of `npm run road`, `npm run surroundings`, `npm run district:build`.
 6. **Survey it fast**: `npm run unroll -- --zone <id> --along="x,z x,z"` lays a street flat, so that curbs, lanes, islands and trees are read in meters along and across, then written back with `--write`. `docs/add-a-district.md` for the rest.
-7. **Drive through the join both ways** and look at it: ground, lines, rails, light, trees, people, map.
-8. **Finish with the grade** of `npm run report`, and what would raise it. A piece is sent when its streets are beautiful (`docs/quality.md`), and a monument is very detailed: the Stade de France, the Cité des Sciences and the rotunda of Stalingrad are pieces for someone patient.
+7. **It is a game**: each piece keeps one shortcut for a chase and one place to hide, true or likely, such as a passage, a yard whose gate opens or a gap between two walls. What closes the street without a reason goes away; what stands there in real life goes back to its true place.
+8. **Drive through the join both ways** and look at it: ground, lines, rails, light, trees, people, map.
+9. **Finish with the grade** of `npm run report`, and what would raise it. A piece is sent when its streets are beautiful (`docs/quality.md`), and a monument is very detailed: the Stade de France, the Cité des Sciences and the rotunda of Stalingrad are pieces for someone patient.
 
 One piece per pull request, title "Morceau 7 : Pont du Landy", so that `npm run road` finds it. Two pieces sent the same day never conflict: `npm run sync` writes the common lists again (`ai/sync.md`).
 

@@ -14,6 +14,20 @@
     ]
   },
   {
+    "id": "93-seine-saint-denis/saint-denis/boulevard-marcel-sembat",
+    "name": "Boulevard Marcel Sembat",
+    "place": "Saint-Denis (93)",
+    "x": 653,
+    "y": 6870,
+    "chain": "93-seine-saint-denis/saint-denis/canal",
+    "frame": [
+      -660,
+      195,
+      -380,
+      565
+    ]
+  },
+  {
     "id": "93-seine-saint-denis/saint-denis/canal",
     "name": "Canal Saint-Denis",
     "place": "Saint-Denis (93)",

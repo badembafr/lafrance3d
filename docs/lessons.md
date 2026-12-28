@@ -48,7 +48,7 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Three cafés of the same name | short lists of names, dealt by position | a district never uses a name twice while others remain. `street/trades.ts` |
 | Two people alike side by side | faces were dealt in turn | never the same person within 9 m. `crowd.ts` |
 | The same couple twice in the same street | pairs were dealt in rounds of the same length as the list | the list is shifted at each round. `crowd.ts` |
-| Posts on the lawn of a tram, seen three times by the same player | bollards were invented "as is usual" on both sides of a crossing | a post is never invented: the map or a survey has it, or it is not there. `street/street.ts` |
+| Posts on the lawn of a tram, seen three times by the same player | bollards were placed on both sides of a crossing, whatever was there | they protect a sidewalk that runs along buildings, never a lawn, an island or a tram. Taking them all away was wrong too: the player wants them where they belong. `street/street.ts` |
 | A low wooden fence as high as a car | a tall enclosure of the same kind raised every fence | one drawing per kind and per height. `street/fences.ts` |
 | A scrap of lawn left beyond a crossing | grass is read every 12 m along the track | a lawn that would end just after a crossing stops at it. `tramLawns` |
 | The button that mattered was hidden on a phone | rare actions are folded behind three dots | what the player needs now is one large button in the middle. `dashboard.spot`, `urgent` |

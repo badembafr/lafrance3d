@@ -164,11 +164,13 @@ export function lampPost(): { mat: THREE.BufferGeometry; pane: THREE.BufferGeome
     pane: box(0.5, 0.006, 0.17, 1.74, 7.722, 0),
   };
 }
+/** The steel post of the streets of Saint-Denis: charcoal gray, flat top, a groove under its head. No white ring: photos of 17/07/2022. */
 const bollard = () =>
   parts([
-    [cylinder(0.038, 0.038, 0.98, 0, 0, 0, 14), 0x2c3234],
-    [new THREE.SphereGeometry(0.038, 14, 6, 0, 7, 0, 1.571).translate(0, 0.98, 0), 0x2c3234],
-    [cylinder(0.0395, 0.0395, 0.11, 0, 0.8, 0, 14), 0xdedfdc],
+    [cylinder(0.045, 0.045, 0.8, 0, 0, 0, 14), 0x2f3538],
+    [cylinder(0.036, 0.036, 0.03, 0, 0.8, 0, 14), 0x1d2123],
+    [cylinder(0.045, 0.045, 0.13, 0, 0.83, 0, 14), 0x2f3538],
+    [new THREE.CylinderGeometry(0.036, 0.045, 0.012, 14).translate(0, 0.966, 0), 0x3a4144],
   ]);
 const hoop = () =>
   parts([
