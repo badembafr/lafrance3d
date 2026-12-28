@@ -82,6 +82,9 @@ export class Sounds {
     this.force = volume * 0.92;
     if (this.c) this.output.gain.setTargetAtTime(this.force, this.c.currentTime, 0.05);
   }
+  get on() {
+    return this.active;
+  }
   toggle() {
     if (!this.c) this.create();
     this.active = !this.active;

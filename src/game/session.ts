@@ -60,6 +60,7 @@ import { lean, type Mode, newCyclist, newWalker, SEEDS, WHEELBASE } from "./stat
 import { Stations } from "./stations.ts";
 import { TireMarks } from "./tire-marks.ts";
 import { type DrivingCar, Traffic } from "./traffic.ts";
+import { sayAloud } from "./voice.ts";
 
 /** A frame that took more than a quarter of a second is a pause: lost time is not caught up. */
 /** Longer than this, the page was asleep; a very slow machine must still be measured. */
@@ -325,7 +326,14 @@ export class Session {
       rush: () => this.rush(),
       says: (m, why) => this.answer(m, why),
     });
-    this.encounters = new Encounters(this.crowd, tram, dashboard, (seed) =>
+    const screen = {
+      announce: (text: string) => dashboard.announce(text),
+      speak: (words: string, who: number) => {
+        dashboard.speak(words);
+        sayAloud(words, who, this.sounds.on ? this.settings.volume : 0);
+      },
+    };
+    this.encounters = new Encounters(this.crowd, tram, screen, (seed) =>
       conversation(seed, {
         street: this.places.street([this.walker.x, this.walker.z]),
         time: atmosphere.timeOfDay,
@@ -1239,7 +1247,13 @@ export class Session {
     const { position: p } = car.object;
     const { d, side } = this.hear(p);
     this.sounds.honk(car.horn, length, d, side);
-    if (atPlayer && d < 24) this.shouts.say(this.traffic.cars.indexOf(car), "blocked", car.object, car.model.design.dimensions.height + 0.55);
+    if (atPlayer && d < 24)
+      this.shouts.say(
+        this.traffic.cars.indexOf(car),
+        car.model.design.dimensions.length > 9 ? "bus" : "blocked",
+        car.object,
+        car.model.design.dimensions.height + 0.55,
+      );
   }
 
   /** The player and everything that moves, as pedestrians walk around them. */
@@ -1443,7 +1457,7 @@ export class Session {
     if (this.workshop()) dashboard.spot("Réparer la voiture", keys.name("act"), true);
     else if (this.limps()) dashboard.spot("Voiture abîmée : aller au garage", keys.name("act"), true);
     else if (this.mode === "car") dashboard.spot("Changer de voiture", keys.name("switchCar"));
-    else if (offer) dashboard.spot(offer.text, keys.name(offer.talks ? "act" : "ride"));
+    else if (offer) dashboard.spot(offer.text, keys.name(offer.talks ? "act" : "ride"), matchMedia("(pointer: coarse)").matches);
     else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), keys.name("ride"));
     this.remind();
     dashboard.pass(this.places.here([x, z]));

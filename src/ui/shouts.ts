@@ -1,20 +1,22 @@
 import * as THREE from "three";
 import { el } from "../shared/dom.ts";
 
-/** What people say to the player: stuck behind them, nearly run into, honked at, or let through. */
+/** What people say to the player: stuck behind them, nearly run into, honked at, or let through. Most of them are patient, and a bus driver always is. */
 const WORDS = {
   blocked: [
+    "Je peux passer, s'il te plaît ?",
+    "Prends ton temps.",
+    "Tout va bien ?",
+    "Besoin d'un coup de main ?",
+    "Quand tu veux !",
     "Allez, avance !",
-    "Oh, tu bouges ?",
+    "T'es en panne ?",
+    "Pas de souci, j'attends.",
     "C'est pas un parking ici !",
-    "Tu dors ou quoi ?",
-    "Y'en a qui bossent !",
-    "Sérieux, là ?",
-    "Pousse-toi un peu !",
-    "Mais avance, enfin !",
+    "Tu me laisses passer ?",
     "Je vais être en retard, moi !",
-    "T'as eu ton permis où ?",
   ],
+  bus: ["Prenez votre temps, je patiente.", "Bonjour ! Je peux passer ?", "Attention, le bus est large.", "Merci de laisser passer le bus."],
   scared: ["Eh oh !", "Doucement !", "Ça va pas, non ?", "Regarde devant toi !", "Oh là, attention !", "Mais il est fou !", "Hé, ralentis !"],
   honked: [
     "Oui, oui, j'avance !",

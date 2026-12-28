@@ -47,6 +47,14 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | A café whose name, a familiar word for a black coffee, read like a remark about people | the name was chosen without being read alone on a wall | read every invented name as a stranger would. `street/trades.ts` |
 | Three cafés of the same name | short lists of names, dealt by position | a district never uses a name twice while others remain. `street/trades.ts` |
 | Two people alike side by side | faces were dealt in turn | never the same person within 9 m. `crowd.ts` |
+| The same couple twice in the same street | pairs were dealt in rounds of the same length as the list | the list is shifted at each round. `crowd.ts` |
+| Posts on the lawn of a tram, seen three times by the same player | bollards were invented "as is usual" on both sides of a crossing | a post is never invented: the map or a survey has it, or it is not there. `street/street.ts` |
+| A low wooden fence as high as a car | a tall enclosure of the same kind raised every fence | one drawing per kind and per height. `street/fences.ts` |
+| A scrap of lawn left beyond a crossing | grass is read every 12 m along the track | a lawn that would end just after a crossing stops at it. `tramLawns` |
+| The button that mattered was hidden on a phone | rare actions are folded behind three dots | what the player needs now is one large button in the middle. `dashboard.spot`, `urgent` |
+| A person all black | their picture had not arrived, or never did | a plain color meanwhile, and the file is asked for again. `picture` in `data/mesh.ts` |
+| The player landed in a closed yard | far from a street, they went exactly where they clicked | always the nearest street or path. `goTo` |
+| The home page moved while one scrolled, and its drawing stuttered | a sentence changed height, and a canvas was drawn by the busy page | fixed heights, and only `transform` and `opacity` move. `home/sketch.ts` |
 | Every shop sold books | one window for all | bread at the baker's, packets, clothes. `buildings/walls.ts` |
 | The game was slower on a screen of 100 Hz than on one of 60 | a limit in milliseconds | follow the refresh of the screen. `rendering/pace.ts` |
 | A moving thing that is transparent disappeared | the image pipeline uses its alpha to know what moves | `mobile` materials are never transparent |

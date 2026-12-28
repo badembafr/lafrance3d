@@ -52,6 +52,8 @@ const BAND = 1.6;
 
 /** Meters of track judged at once: a tram line changes from lawn to paving at a street, not every two steps. */
 const WINDOW = 12;
+/** A lawn that would end this close after a crossing stops at the crossing, in meters. */
+const STUB = 9;
 /**
  * Stretches of tram track laid in a lawn. The aerial photo is full of shadows and dry patches: each stretch takes the look most of it has.
  */
@@ -69,7 +71,9 @@ function tramLawns(zone: Zone, T: Terrain, photo: THREE.Texture): V2[][] {
     const o = (Math.floor(((z - T.Z0) / T.H) * canvas.height) * canvas.width + Math.floor(((x - T.X0) / T.L) * canvas.width)) * 4;
     return data[o + 1] > data[o] + 3 && data[o + 1] > data[o + 2] + 5;
   };
+  const crossings = zone.osm.filter((o) => o.pts.length === 1 && /^tram_(level_)?crossing$/.test(o.tags.railway ?? "")).map((o) => o.pts[0]);
   return tracks.flatMap((track) => {
+    const crossed = crossings.map((p) => track.chainage(p)).filter(({ d }) => d < 1);
     const share = Array.from({ length: Math.ceil(track.L / WINDOW) }, (_, k) => {
       let n = 0;
       for (let s = 0; s < WINDOW; s++)
@@ -81,7 +85,18 @@ function tramLawns(zone: Zone, T: Terrain, photo: THREE.Texture): V2[][] {
     });
     // A stretch follows its neighbors when it hesitates.
     const lawn = share.map((v, k) => (v + 0.6 * (share[k - 1] ?? v) + 0.6 * (share[k + 1] ?? v)) / 2.2 > 0.36);
-    return lawn.flatMap((yes, k) => (yes ? [track.p.slice(k * WINDOW, (k + 1) * WINDOW + 1)] : []));
+    const runs: [number, number][] = [];
+    lawn.forEach((yes, k) => {
+      if (yes && lawn[k - 1]) runs[runs.length - 1][1] = Math.min(track.L, (k + 1) * WINDOW);
+      else if (yes) runs.push([k * WINDOW, Math.min(track.L, (k + 1) * WINDOW)]);
+    });
+    return runs.map(([from, to]) => {
+      for (const { s } of crossed) {
+        if (s > from && s - from < STUB && from > 0) from = s;
+        if (s < to && to - s < STUB && to < track.L) to = s;
+      }
+      return track.p.slice(from, to + 1);
+    });
   });
 }
 
@@ -249,10 +264,10 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
         r * 2,
         "rgb(255,0,255)",
       );
+  B.x.lineCap = "butt";
   for (const l of lawns) line(B.x, l, 3.5, GROUNDS.grass);
   // Where people cross the tracks, large concrete slabs go from one sidewalk to the other: an opening in a lawn or a fence has a reason that one can see.
   const across = osm.filter((o) => o.p.length === 1 && /^tram_(level_)?crossing$/.test(o.t.railway ?? "")).map((o) => o.p[0]);
-  B.x.lineCap = "butt";
   for (const o of osm)
     if (o.p.length > 1 && /footway|path|pedestrian|cycleway/.test(o.t.highway ?? "") && o.p.some((p) => across.some((q) => d2(p, q) < 0.3)))
       line(B.x, o.p, TRAM_CROSSING, tint(o.t.surface) || "rgb(0,200,0)");

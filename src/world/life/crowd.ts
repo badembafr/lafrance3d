@@ -78,6 +78,8 @@ export interface Surroundings {
 }
 type Seen = (x: number, z: number) => boolean;
 
+/** One couple among this many people. */
+const PAIRS = 5;
 const WALKERS = { computer: 28, phone: 9 };
 const GROUPS = { computer: 6, phone: 2 };
 /** Pedestrians live around the player: beyond that, they reappear closer, out of sight. Going fast opens the circle, by this many meters per m/s. */
@@ -214,11 +216,12 @@ export class Crowd {
 
   private addWalker(i: number) {
     const { random, walkers } = this;
-    const names = this.place.mobile ? PEDESTRIANS.slice(0, 5) : PEDESTRIANS;
-    const human = new Human(names[i % names.length], 0.96 + random() * 0.08);
+    const names = this.place.mobile ? PEDESTRIANS.slice(0, 7) : PEDESTRIANS;
+    // Shifted at each round: the same two people would walk together everywhere.
+    const human = new Human(names[(i + Math.floor(i / PAIRS)) % names.length], 0.96 + random() * 0.08);
     const underFeet = shadow(0.8, 0.8, 0.45);
     const neighbor = walkers[i - 1];
-    const inPair = i % 5 === 1 && neighbor && !neighbor.follow;
+    const inPair = i % PAIRS === 1 && neighbor && !neighbor.follow;
     this.scene.add(human.group, underFeet);
     walkers.push({
       human,

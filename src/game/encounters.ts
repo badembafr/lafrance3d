@@ -12,20 +12,22 @@ export interface Offer {
   talks?: boolean;
 }
 interface Screen {
-  /** What someone says, or nothing to close the bubble. */
-  speak: (words: string) => void;
+  /** What someone says, or nothing to close the bubble. `who`: their number, for their voice. */
+  speak: (words: string, who: number) => void;
   announce: (text: string) => void;
 }
 
 /** Within arm's reach to start talking; farther than this, the conversation is over. */
 const TALK = { start: 2.6, end: 4.8 };
+/** Time to hear and read a sentence, in milliseconds: the next one follows by itself. */
+const HEARD = { least: 1500, letter: 68 };
 /** From the side of a stopped tram, in meters. */
 const DOOR = 3.4;
 const FLOOR = 0.34;
 
 /** What the player does with others on foot: talk to people, get on the tram and off it. Missions will start from here. */
 export class Encounters {
-  private talk: { with: Someone; lines: string[]; said: number } | null = null;
+  private talk: { with: Someone; lines: string[]; said: number; until: number } | null = null;
   private ride: { tramset: Tramset; car: number } | null = null;
   private count = 0;
 
@@ -47,7 +49,7 @@ export class Encounters {
       if (tramset.waiting <= 0 || !tramset.modules[car].visible) return null;
       return { text: "Descendre", act: () => this.getOff(leave) };
     }
-    if (this.talk) return { text: this.talk.said < this.talk.lines.length ? "Écouter la suite" : "Au revoir", act: () => this.say(), talks: true };
+    if (this.talk) return { text: this.talk.said < this.talk.lines.length ? "Passer" : "Au revoir", act: () => this.say(), talks: true };
     const door = this.door([p.x, p.z]);
     if (door) return { text: "Monter dans le tram", act: () => this.getOn(door) };
     const boat = nearby();
@@ -59,6 +61,7 @@ export class Encounters {
   /** Keeps the passenger in the tram, and ends a conversation when the player walks away. */
   advance(p: Mobile) {
     if (this.talk && d2([p.x, p.z], this.talk.with.at()) > TALK.end) this.hush();
+    else if (this.talk && performance.now() > this.talk.until) this.say();
     if (!this.ride) return;
     const { position, rotation } = this.ride.tramset.modules[this.ride.car];
     Object.assign(p, { x: position.x, y: position.y + FLOOR, z: position.z, heading: -rotation.y, v: 0, h: 0, vh: 0 });
@@ -72,7 +75,7 @@ export class Encounters {
 
   private greet(someone: Someone) {
     someone.listen(true);
-    this.talk = { with: someone, lines: this.conversation(++this.count + someone.seed), said: 0 };
+    this.talk = { with: someone, lines: this.conversation(++this.count + someone.seed), said: 0, until: 0 };
     this.say();
   }
 
@@ -80,15 +83,16 @@ export class Encounters {
     const { talk } = this;
     if (!talk) return;
     const words = talk.lines[talk.said++];
-    if (words) this.screen.speak(words);
-    else this.hush();
+    if (!words) return this.hush();
+    talk.until = performance.now() + HEARD.least + words.length * HEARD.letter;
+    this.screen.speak(words, talk.with.seed);
   }
 
   private hush() {
     if (!this.talk) return;
     this.talk.with.listen(false);
     this.talk = null;
-    this.screen.speak("");
+    this.screen.speak("", 0);
   }
 
   /** Car of a stopped tram whose side is close enough to step in. */
