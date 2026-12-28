@@ -70,4 +70,4 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Voices of robots | the device also lists voices made for old screen readers, and the pitch was changed too much | `src/game/voice.ts` keeps the natural ones, close to their own pitch |
 | Low quality showed squares as large as a hand | the game prepares its images on a tiny one, and the size remembered afterwards said that nothing had changed | `fit` in `src/rendering/resolution.ts` asks the image for its true size |
 | One lane and its parking looked like two lanes | the survey only described the parking of the first fifty meters | lay the street flat with `npm run unroll` and describe it from end to end: lane, bike lane, bays, sidewalk |
-| A gap between two buildings, and a car stopped by nothing in it | the map leaves out the floors above a covered passage | `annexes` in `structures.json`; the road under them is closed |
+| A gap between two buildings, and a car stopped by nothing in it | the map leaves out the floors above a covered passage | an annex that reaches the ground closed a true shortcut, and was taken away: never close a way through, `docs/quality.md` |
