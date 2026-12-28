@@ -78,7 +78,7 @@ if (blocked.length) {
   console.log("\nSay this to the person, in their language, before you start:");
   console.log(`« Je n'ai pas accès à ${blocked.length} site(s). Sans eux, il manquera ${[...new Set(blocked.map((b) => b.site.lost))].join(" ; ")}.`);
   console.log(
-    "Peux-tu les autoriser ? Dans Claude sur le web : Settings, Capabilities, domaines autorisés ; ailleurs, le réglage du réseau de ton outil.",
+    "Peux-tu les autoriser ? Discussion Claude sur le web : Settings, Capabilities, domaines autorisés. Claude Code en ligne : réglages de l'environnement, « Network access : Limited », « Allowed domains ». Ailleurs : le réglage du réseau de ton outil.",
   );
   console.log(`${blocked.map((b) => b.host).join("\n")} »`);
 }

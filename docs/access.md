@@ -20,7 +20,7 @@ It says which sites this machine can reach, what is lost without each one, and p
 | `api.github.com` | which pieces of the long road are taken | look at the open issues by hand |
 | `<owner>.github.io` | the published game | nobody looks at it once it is online |
 
-**Something is blocked? Tell the person at once**, in their language, before you start: which sites, what will be missing, and where to allow them. In Claude on the web: Settings, Capabilities, allowed domains. Elsewhere: the network settings of the tool. Say it once, not at each step.
+**Something is blocked? Tell the person at once**, in their language, before you start: which sites, what will be missing, and where to allow them. In a chat of Claude on the web: Settings, Capabilities, allowed domains. In a cloud session of Claude Code: the settings of its environment, "Network access: Limited", then one site per line in "Allowed domains". Elsewhere: the network settings of the tool. On the computer of the person, nothing is blocked. Say it once, not at each step.
 
 **Then go on with what is open.** The data of the published districts is already here: facades, streets, code and tests can all be improved. Write in `FIDELITY.md` what is assumed because a site was closed. For a new district, run step 1 of `docs/add-a-district.md` on a computer of the person, or ask the maintainer to download it. Never look for another way around a refusal.
 
