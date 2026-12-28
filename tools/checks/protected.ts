@@ -1,8 +1,8 @@
 import type { Check, RepoFile } from "./common.ts";
 
-/** The rules of the game: a contribution cannot loosen the checks that judge it. */
+/** The rules of the game, and what builds and publishes the site: a contribution cannot loosen the checks that judge it, nor run its own code where the site is made. */
 const PROTECTED =
-  /^(\.github\/(.*\.(ya?ml|json)|copilot-instructions\.md)|\.(claude|cursor|gemini)\/.*|ai\/.*|CLAUDE\.md|\.githooks\/.*|tools\/checks\/.*|\.github\/[^/]*\.md|docs\/(licenses|quality|sensitive-places)\.md|AGENTS\.md|LICENSE(-MIT)?|\.npmrc)$/;
+  /^(\.github\/(.*\.(ya?ml|json)|copilot-instructions\.md)|\.(claude|cursor|gemini)\/.*|ai\/.*|CLAUDE\.md|\.githooks\/.*|tools\/checks\/.*|\.github\/[^/]*\.md|docs\/(licenses|quality|sensitive-places|architects)\.md|AGENTS\.md|LICENSE(-MIT)?|\.npmrc|\.nvmrc|package(-lock)?\.json|vite\.config\.ts|index\.html|tools\/site\/.*|tools\/(start|identity)\.mjs)$/;
 
 const contents = (files: RepoFile[]) => new Map(files.filter((f) => PROTECTED.test(f.filePath)).map((f) => [f.filePath, f.bytes.toString("base64")]));
 

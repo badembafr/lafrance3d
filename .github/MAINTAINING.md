@@ -5,7 +5,8 @@
 3. Open every new link of `ASSETS.csv`: the license must be the one written.
 4. Look at the pictures. No brand, face, plate, or home address.
 5. Approve, then "Create a merge commit". Before you confirm, read the line "This commit will be authored by": if it shows a real e-mail, cancel. "Squash and merge" can write the contributor's real address in the public history, even when their own commits hide it.
-6. Thank them, and turn what went wrong into one line of `AGENTS.md` or of a guide.
+6. A request of Dependabot is always refused by `trusted-checks`, on purpose: it changes `package.json`. Read its diff (one version, nothing else), then merge it as an administrator. The same goes for any change of the rules or of the pipelines that you want yourself.
+7. Thank them, and turn what went wrong into one line of `AGENTS.md` or of a guide.
 
 GitHub refuses on its own, but never accepts on its own: a check cannot recognize every trick, and accepted code runs in the browser of every player.
 

@@ -1,8 +1,10 @@
 ---
-name: Bug
-about: Something does not work
+name: Un bug
+about: Quelque chose ne marche pas, ou ne ressemble pas à la vraie rue
 ---
 
-What happens, and what you expected:
+Ce qui se passe, en quelques mots (une capture d'écran suffit) :
 
-Browser and device:
+La rue ou le lieu public, sans numéro :
+
+Ton navigateur et ton appareil :

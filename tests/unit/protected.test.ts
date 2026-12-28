@@ -13,6 +13,11 @@ const RULES = [
   "tools/checks/index.ts",
   ".github/SECURITY.md",
   "ai/review.md",
+  ".github/workflows/pages.yml",
+  "package.json",
+  "vite.config.ts",
+  "index.html",
+  "tools/site/public-pages.ts",
 ];
 const main = [...RULES, "docs/lessons.md"].map((path) => file(path, "rule"));
 

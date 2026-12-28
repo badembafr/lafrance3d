@@ -4,6 +4,7 @@ The rules are in [AGENTS.md](../AGENTS.md), at the root, because tools look for 
 
 | You are asked to | Read |
 |---|---|
+| do anything well: a place, a bug, something to play with | [method.md](method.md) |
 | continue the project | [resume.md](resume.md) |
 | do more with fewer tokens, choose a model | [spend-less.md](spend-less.md) |
 | avoid the traps already met | [../docs/lessons.md](../docs/lessons.md) |

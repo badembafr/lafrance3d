@@ -1,8 +1,8 @@
 ---
-name: Propose a district
-about: A public place to add to the map
+name: Proposer un quartier
+about: Un lieu public à ajouter à la carte
 ---
 
-Public place and town (never a home address):
+Le lieu public et la ville (jamais une adresse personnelle) :
 
-Why it is worth a visit:
+Pourquoi il vaut le détour :

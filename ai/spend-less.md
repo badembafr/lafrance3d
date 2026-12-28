@@ -11,6 +11,8 @@
 | What does this building really look like? | `npm run photos -- --zone <id>`: which photo to open for each building | guessing, or opening every photo |
 | What should I improve now? | `npm run next -- --zone <id>`: one building, why it matters, its photos, the file to open | reading the whole district |
 | Does it look like the real place? | `npm run compare -- --zone <id> --building <id>`: photo and game side by side | remembering the photo |
+| What is really on the ground there? | `npm run overhead -- --zone <id> --at x,z --shadows --photo-only`: the street from above, 5 cm a pixel | guessing lanes, islands and yards |
+| Did I improve it? | `npm run before-after -- --zone <id> --at x,z --toward x,z`: reality, before, after | two sessions side by side |
 | Can every street be driven? | `npm run drive -- --zone <id>`: what blocks, steps, twelve views without names | driving around |
 | How do I change a facade? | one line with a recipe, then `npm run restyle -- --zone <id>`: one second | building the district again |
 | Is it correct? | `npm run fix`, then `npm run verify` | reading everything again |
@@ -28,5 +30,9 @@
 | judge the picture, review | large, briefly | agent `critic` | the strongest model |
 | order several wishes, share the work | large, briefly | agent `lead` | the strongest model |
 | make it faster; try to break it | medium to large | agents `performance`, `tester` | the usual coding model |
+
+In Claude Code, `/model opusplan` thinks with the strongest model and writes with a cheaper one: a good default for a contribution.
+
+**When a usage limit is near**: commit what works, write in one line in `ai/resume.md` or in the pull request what comes next, and stop there. Coming back, "Read ai/resume.md and continue" is enough: nothing is explained twice. Never start a long build or several agents in the last part of a limit.
 
 **Know when to stop.** Critic, builder, critic: that is one round. Three rounds at most per district, then propose it. The next person will continue.

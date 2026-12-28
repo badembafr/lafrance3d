@@ -9,7 +9,7 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Traffic lights, bins, bike docks on the road | each object was placed by its own code | one class decides: no room, no object. `street/placing.ts` |
 | A dock or a refuge blocked the street | what is mapped as a point has a size | size and direction are checked before placing. `street/placing.ts` |
 | Bus shelters at a tram stop | one shelter for everything | tram shelters stand on the mapped platforms. `street/tram-stop.ts` |
-| A garage ramp looked like a hole | the laser sees the bottom, not the walls | small hollows are filled, those a car can reach become a ramp with walls and a door. `street/relief.ts` |
+| A garage ramp looked like a hole, then a door that never opened | the laser sees the bottom, not the walls | small hollows are filled, those a car can reach become a ramp with walls, a door that opens and a car park behind it. `street/relief.ts`, `street/car-parks.ts` |
 | A pit in the street beside an underpass | the measured ground spills over the wall | behind a retaining wall, the ground is at its top. `holdGround` in `street/relief.ts` |
 | A railway was a tarmac lot | only streets were read | tracks, ballast, wires and a fence wherever the map has rails. `life/railway.ts` |
 | A footbridge nobody could cross | the parapet of the quay ran across its ends | walls open over the landings too; `inspect` walks across |
@@ -27,3 +27,20 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | A village anywhere in France would have looked like a Paris suburb | one palette for the whole country | old houses follow their department. `zone/regions.ts` |
 | Red or ocher plaster drawn as brick | the material was guessed from the color | the region and the survey name the material: `plaster`, `rubble`, `blocks`, `timber`. `zone/style.ts` |
 | Real wall colors were downloaded and never used | OpenStreetMap tags were read for other needs | every source is gathered before a guess, and the report counts the proofs. `zone/evidence.ts` |
+| Doors and shops buried in a street that climbs | the whole building stood on its lowest corner | each bay starts at the street in front of it; `drive` measures every door. `buildings.ts`, `risesAlong` |
+| A crossing, a hatched area, a dead end with a zebra that do not exist | paint read by the computer on a photo in the shade | a survey replaces it, `unpainted` erases it; compare with `overhead --shadows` |
+| Stop signs seen from their back, three signs on one post | signs were placed at a point, without a side | a sign stands on the right, faces who arrives, and its reason is beside it. `street/road-signs.ts` |
+| A fence nobody had ever seen, too high, of the wrong kind | it was invented because "there must be one" | no fence, wall or gate without the land registry and a photo; a plain one when only its line is known. `helpers/plots.ts` |
+| A wall in front of a garage | the laser took an awning for a wall | `plots --doubts` shows such walls on one sheet; `notWalls` drops them |
+| Bumps at the entry of a car park | bushes and parked cars were taken for ground | `slopes` lays the ground between known corners |
+| A curb across every gate for cars | the sidewalk was the same everywhere | it goes down in front of a gate wide enough for a car. `ground.ts`, `driveways` |
+| Yards in the shade drawn as tarmac | grass was read by its green, and shade is blue | a surveyed lawn is green whatever the photo says |
+| Cars parked in the bus lane | they were driving when the laser passed | nobody parks in a surveyed lane. `zone/restyle.ts` |
+| Two people alike side by side | faces were dealt in turn | never the same person within 9 m. `crowd.ts` |
+| Every shop sold books | one window for all | bread at the baker's, packets, clothes. `buildings/walls.ts` |
+| The game was slower on a screen of 100 Hz than on one of 60 | a limit in milliseconds | follow the refresh of the screen. `rendering/pace.ts` |
+| A moving thing that is transparent disappeared | the image pipeline uses its alpha to know what moves | `mobile` materials are never transparent |
+| A boat that shook and could not leave the lock | it was pushed out of a wall at each frame | bodies slide along walls and lose speed, they are never thrown back. `game/boat.ts` |
+| The player rose through the floor | the ground had one height per place | a place may have two levels: the height of the player decides. `Obstacles.cellar`, `terrain.ground` |
+| Stripes of shadow on a flat floor | a thin sheet shaded itself | sheets receive shadows, only solid things cast them |
+| Ten seconds lost on each command | the whole output was read | cut every output, and stop at the first error of the page. `tools/game-page.ts` |

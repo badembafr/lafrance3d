@@ -19,8 +19,16 @@ Coordinates: Lambert-93. In the scene, x = east - origin.x and z = origin.y - no
 
 Cars: `garage.ts` lists the ones the player can drive. Each shape is a file of `public/models/cars/`, written from a free 3D model by `tools/models/car.ts` and drawn by `player-car.ts`; the screen is in `instruments.ts`, the physics in `src/game/car-driving.ts`. To add a car: check its license, convert it, add it to the garage. For the traffic, `design.ts` describes a car with a few curves, `assembly.ts` builds its mesh and `paint.ts` draws paint, windows and lamps.
 
+What the player's car suffers: `cars/dents.ts` (bodywork, lamps, mirrors), `cars/smoke.ts`, tires and handling in `car-driving.ts`, puddles in `street/puddles.ts`. Keys are actions, never letters: `game/keys.ts`.
+
 On foot, the player is `player-on-foot.ts`: a person of `human.ts` in clothes made by `tools/models/street-outfit.py`.
 
-Life in the street: `traffic.ts` drives cars and bikes along itineraries, with footprints (`shared/boxes.ts`) checked ahead; `crowd.ts` walks people on the sidewalks found by `sidewalks.ts`, from one to the next through `passages.ts` (corners and pedestrian crossings), around each other with `sidestep.ts`; `encounters.ts` is what the player does with all of them on foot: talk (`dialogue.ts`), take the tram or the boat (`boat.ts`). Missions will start from there. `navigation.ts` is the GPS.
+Life in the street: `traffic.ts` drives cars and bikes along itineraries, with footprints (`shared/boxes.ts`) checked ahead; `crowd.ts` walks people on the sidewalks found by `sidewalks.ts`, from one to the next through `passages.ts` (corners and pedestrian crossings), around each other with `sidestep.ts`; `encounters.ts` is what the player does with all of them on foot: talk (`dialogue.ts`), take the tram. Missions will start from there. `navigation.ts` is the GPS.
+
+The canal: `nature/waterway.ts` knows the level of each basin, `nature/lock.ts` works the gates by itself, `game/canal.ts` lets the player steer a boat or a barge (`boat.ts`), dive, swim (`swimming.ts`) and climb the ladders.
+
+Gates and doors that open are in `street/gates.ts`. Behind the door of a ramp, `street/car-parks.ts` invents an underground car park. Two floors at the same place: `terrain.ground` and `Obstacles.cellar` answer according to the height of the player; `scenery.ground` is always the street.
+
+What a hand survey can say about a street, in `zones/<id>/structures.json`: `surfaces`, `carriageways`, `islands`, `aplats` (colored ground), `lines`, `passages`, `texts`, `unpainted`, `walls`, `doors`, `carParks`, `slopes`, `flowerBeds`, `bins`, `shops`, `notWalls`... The canal district uses all of them: copy an entry from there. `restyle` applies them in one second.
 
 Around a district, `surroundings.ts` draws the square kilometer measured by laser. It stays a background until `"open": true` is written in `zones/<id>/surroundings.json`: then the player drives there, and `scenery.ground`, `scenery.walls` and `scenery.limits` cover it. The checks refuse it until it is beautiful from the street, not just from the sky (`docs/quality.md`). To give a street the full detail, make it a district.

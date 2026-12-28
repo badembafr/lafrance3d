@@ -1,3 +1,4 @@
+import path from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { createServer } from "vite";
 
@@ -20,9 +21,13 @@ export interface GamePage {
   close: () => Promise<void>;
 }
 
-/** Opens a district in a browser that nobody sees, ready to be driven through `window.lafrance3d`. */
-export async function openGame(id: string, viewport: { width: number; height: number }): Promise<GamePage> {
-  const server = await createServer({ logLevel: "error", server: { port: 5290 } });
+/** Opens a district in a browser that nobody sees, ready to be driven through `window.lafrance3d`. `root`: another copy of the project. */
+export async function openGame(id: string, viewport: { width: number; height: number }, root?: string): Promise<GamePage> {
+  const server = await createServer({
+    ...(root && { root, configFile: path.join(root, "vite.config.ts"), cacheDir: path.join(root, "cache/vite") }),
+    logLevel: "error",
+    server: { port: 5290 },
+  });
   await server.listen();
   const browser = await openBrowser();
   const close = async () => {

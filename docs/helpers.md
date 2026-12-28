@@ -1,6 +1,6 @@
 # Helpers: they prepare, you decide
 
-`next`, `compare` and `drive` save time. They are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
+`next`, `compare`, `overhead`, `plots`, `drive` and `before-after` save time. They are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
 
 **Trust nothing, check everything.** A helper can be wrong, and so can you.
 
@@ -13,6 +13,20 @@
 7. Everything rests on something: a block on the quay, a person on a seat, an awning above heads. After adding or moving anything by hand, run `drive`, look at the place from two sides, and compare with a photo. A mistake found by a player becomes one more detector, so that it never comes back.
 8. Tell the person what is seen, what is assumed and what failed. Correct only what is really wrong.
 
+**Which one, when**
+
+| You want to | Command |
+|---|---|
+| see a real street from above, 5 cm a pixel, shade lifted, with a grid of coordinates | `overhead -- --at x,z --side 60 --shadows --photo-only` |
+| compare it with the game, same scale; in red, walls that follow nothing | `overhead -- --at x,z` |
+| find walls, gates and yards that are missing between private land and the street | `plots`, then `plots -- --write` once you have looked |
+| judge 24 doubtful walls in one look | `plots -- --doubts` |
+| see which building to do next, with its photos | `next`, `compare` |
+| know if every street can be driven and every door reached, and what floats, repeats or blocks | `drive`, `inspect` |
+| show a change: reality, before, after | `before-after -- --at x,z --toward x,z` |
+
+Roofs lean on an aerial photo: judge the ground, not what stands beside a tall building. `overhead`, `plots` and `photos` need the sites listed in `docs/add-a-district.md`; without them, everything else still works.
+
 **A helper must earn its place.** Before it is kept, it goes through a trial it can fail, against the simplest method and against luck, with its settings chosen before the results are known. No clear gain: it is removed. It never changes a rule, a check or a license.
 
 | Helper | Trial of 27 December 2026 | Result | Decision |
@@ -24,6 +38,9 @@
 | `drive`, road missing under the map | four places in Paris looked at from above | mostly a square rebuilt since the map | kept as a question, not as a defect |
 | `compare`, picture | nine free photos | the same crossing, fronts and trees can be judged at a glance | kept |
 | `compare`, score | each photo must match its own view among nine | 5 out of 9 first, luck 1; but good views only reach 30 to 50 | never shown as a mark, only warns of a wrong or old photo |
+| `overhead`, `plots` | one boulevard surveyed with them, then judged from the street | bus lanes, islands, lawns, ramps and gates found that no photo showed; two false crossings and three false walls removed | kept |
+| dropping every laser wall that follows no property line | 101 walls of a district, twelve looked at from above | real walls among them, in the shade or on public land | refused: shown with `--doubts`, a person or an AI decides |
+| sunken doors, in `drive` | 212 doors of two districts | 0 after the repair, up to 1.7 m of earth before | kept |
 | learning the taste of a person from pairs | sixty invented people | 0 to 6 points better after 40 choices, almost nothing before 20 | removed |
 
 `temperature` draws the map of what rests on photos and what is a guess, and lists the visible buildings to find photos for. Warm means "drawn after a photo", not "right": the office building that came out black was warm. It says nothing of the ground, signs or bollards yet.

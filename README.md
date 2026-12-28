@@ -12,10 +12,11 @@
 
 Les immeubles, le relief et les arbres viennent de mesures réelles : laser aérien de l'IGN (LiDAR HD), BD TOPO, BD ORTHO et OpenStreetMap. Premier quartier ouvert : le canal Saint-Denis. Chacun peut ajouter le sien.
 
-- **Conduire** : poids qui bascule, pneus qui lâchent peu à peu, frein à main, traces et fumée. Une berline 6 cylindres ou un coupé électrique, en quatre couleurs, et trois moteurs au choix.
+- **Conduire** : poids qui bascule, pneus qui lâchent peu à peu, frein à main, traces et fumée, tôle qui se froisse, flaques, garage pour réparer. Une berline 6 cylindres ou un coupé électrique, en quatre couleurs, et trois moteurs au choix.
 - **Bouger** : marche, course, saut, et un vélo qui monte à 54 km/h.
 - **Regarder** : clique dans la rue et la souris tourne la vue, comme dans un jeu de voiture. Vue cockpit ou extérieure.
-- **Vivre la ville** : parle aux passants, monte dans le tram à l'arrêt, prends la barque du canal. Le GPS te guide sur la mini-carte.
+- **Vivre la ville** : parle aux passants, monte dans le tram, descends dans un parking souterrain dont le portail s'ouvre. Le GPS te guide sur la mini-carte.
+- **Sur l'eau** : pilote la barque ou la péniche, passe l'écluse qui se vide et se remplit, plonge, nage et remonte par l'échelle.
 - **Partout** : ordinateur, tablette et téléphone, avec des réglages de Bas à Ultra et un mode Performance : très beau, le plus fluide possible.
 
 ## Lancer
@@ -41,6 +42,10 @@ C'est tout : la première fois, la commande installe ce qu'il faut, puis le jeu 
 | `npm run photos` | cherche toutes les photos libres du quartier, et dit laquelle ouvrir pour chaque bâtiment |
 | `npm run look` | prend six vues du quartier sur une seule image |
 | `npm run inspect` | cherche tout seul ce qui cloche : objet sur la route, pont fermé, trou, voitures l'une dans l'autre |
+| `npm run overhead` | la vraie rue vue du ciel, à 5 cm près, à côté du jeu |
+| `npm run plots` | trouve les murs, portails et cours qui manquent |
+| `npm run drive` | parcourt chaque rue et ouvre chaque porte pour trouver ce qui bloque |
+| `npm run before-after` | une image réalité, avant, après, pour montrer ton travail |
 | `npm run restyle` | applique une nouvelle façade en une seconde |
 | `npm run artifact` | prépare la page à publier dans Claude |
 
@@ -79,7 +84,7 @@ Sur téléphone : le pouce gauche tourne, le pouce droit a les pédales.
 npm run district -- --place "place Bellecour, Lyon"
 ```
 
-Choisis un lieu public, jamais une adresse personnelle ni un [lieu sensible](docs/sensitive-places.md) (site militaire, prison, centrale). Le script trouve le nom du quartier et range ses fichiers tout seul, par exemple dans `zones/69-rhone/lyon/place-bellecour`. Il y écrit un `PROGRESS.md` : le détail de chaque rue, mur par mur, et la liste de ce qu'il faut améliorer en premier. La liste des quartiers est dans [zones/README.md](zones/README.md), et le niveau demandé dans [docs/quality.md](docs/quality.md), avec une image acceptée et une image refusée. La suite est dans [CONTRIBUTING.md](.github/CONTRIBUTING.md), écrit en anglais pour que les assistants de programmation le suivent bien : ouvre le projet avec le tien, il lira les règles tout seul.
+Choisis un lieu public, jamais une adresse personnelle ni un [lieu sensible](docs/sensitive-places.md) (site militaire, prison, centrale). Le script trouve le nom du quartier et range ses fichiers tout seul, par exemple dans `zones/69-rhone/lyon/place-bellecour`. Il y écrit un `PROGRESS.md` : le détail de chaque rue, mur par mur, et la liste de ce qu'il faut améliorer en premier. La liste des quartiers est dans [zones/README.md](zones/README.md), et le niveau demandé dans [docs/quality.md](docs/quality.md), avec une image acceptée et une image refusée. La suite est dans [CONTRIBUTING.md](.github/CONTRIBUTING.md). Avec un assistant IA, une adresse, une capture d'écran ou « bug ici » suffisent : il lit les règles et la méthode tout seul.
 
 ### Avant d'envoyer ta proposition
 
@@ -87,7 +92,7 @@ Cinq réflexes qui évitent les allers-retours :
 
 1. **Cache ton e-mail** : `npm start` le fait dans ce projet. Fais-le aussi sur GitHub : Settings, Emails, coche « Keep my email addresses private ». Sans cela, ton adresse peut rester pour toujours dans l'historique public.
 2. **Signe toi-même** : demande à ton assistant IA de ne pas s'ajouter comme co-auteur, ni de laisser un lien vers sa session. S'il n'y arrive pas, dis-le, ce n'est pas bloquant.
-3. **Un seul sujet par proposition** : un quartier dans l'une, un changement du code dans une autre, avec un titre clair et des images.
+3. **Un seul sujet par proposition** : un quartier dans l'une, un changement du code dans une autre, avec un titre clair et une image réalité, avant, après.
 4. **Repars de la dernière version** juste avant d'envoyer, puis lance `npm run verify`.
 5. **Dis ce qui manque** : un défaut écrit dans `FIDELITY.md` ne bloque rien, un défaut caché si. Si un de nos outils plante, dis-le aussi.
 

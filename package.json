@@ -25,6 +25,7 @@
     "report": "tsx tools/zone/report.ts",
     "next": "tsx tools/helpers/next.ts",
     "compare": "tsx tools/helpers/compare.ts",
+    "before-after": "tsx tools/helpers/before-after.ts",
     "overhead": "tsx tools/helpers/overhead.ts",
     "plots": "tsx tools/helpers/plots.ts",
     "temperature": "tsx tools/helpers/temperature.ts",
