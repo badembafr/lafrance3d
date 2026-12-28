@@ -77,7 +77,7 @@ Open the picture of `npm run look` and compare it with the two of `docs/quality.
 
 **Do not wait for a description.** Most people will never describe a place or look for a photo. Search, compare several photos and dates, then use what you know, and write "assumed". Tools and helpers are often wrong: check with your own eyes (`docs/helpers.md`).
 
-**Look for one more defect.** Whatever you are asked, finish with one thing that nobody told you: a mistake you noticed, a rule that could prevent it, a street that deserves one more hour. The map first, the rest after. Do it if it is small, write it in the pull request if it is not.
+**Look for one more defect.** Whatever you are asked, finish with one thing that nobody told you: a mistake you noticed, a rule that could prevent it, a street that deserves one more hour. The map first, the rest after. Do it if it is small, write it in the pull request if it is not. An alarm of a tool is true until you have looked at the place.
 
 **Show it.** After a visible change, `npm run before-after` draws the real place, the game before and the game after on one picture, without any private detail. Open it, show it to the person, and attach it to the pull request only after their yes.
 

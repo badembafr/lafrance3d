@@ -35,6 +35,7 @@ Roofs lean on an aerial photo: judge the ground, not what stands beside a tall b
 | `drive` | twenty walls, trenches and potholes hidden in two districts | full walls 9/10, trenches 9/10, potholes 9/10, half walls 5/10 (some can be driven around), no extra alarm | kept |
 | `drive`, nonsense in the scene | seats moved away and furniture raised by 0.8 m in two districts | 22 out of 26, the four missed are pieces of furniture; it also found 9 awnings too low that nobody had told. Top of a signpost: one false alarm | kept |
 | `drive`, street life | four minutes of simulated life per district, the player's car across a sidewalk | found people up to 134 m away from their path; with a limit of 2.5 m none was left. Chance plays a part: run it twice | kept |
+| `drive`, traffic jams and cars that vanish in plain sight | seven simulated minutes at five places, before and after the repair | before, the boulevard was blocked for good after one minute; after, 5 to 9 cars a minute pass near the player and none waits | kept. The first alarm had been taken for a false one: look before you say so |
 | `drive`, road missing under the map | four places in Paris looked at from above | mostly a square rebuilt since the map | kept as a question, not as a defect |
 | `compare`, picture | nine free photos | the same crossing, fronts and trees can be judged at a glance | kept |
 | `compare`, score | each photo must match its own view among nine | 5 out of 9 first, luck 1; but good views only reach 30 to 50 | never shown as a mark, only warns of a wrong or old photo |
