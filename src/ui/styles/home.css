@@ -208,8 +208,14 @@
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 6px rgb(0 0 0 / 0.75);
 }
+/* The words keep one line, whatever they say; the bar takes what is left. */
+.home .loading > :not(div) {
+  flex: none;
+  white-space: nowrap;
+}
 .home .loading div {
-  flex: 0 0 34%;
+  flex: 1 1 40px;
+  max-width: 34%;
   height: 4px;
   position: relative;
   overflow: hidden;
