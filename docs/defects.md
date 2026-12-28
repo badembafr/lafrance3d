@@ -26,6 +26,7 @@ The list that `ai/resume.md` starts with.
    On the same picture a black bar floats above the back of some cars, away from the body: a spoiler or a roof bar in the wrong place.
    A traffic light that has been knocked down hangs flat in the air at the height of the bumper, instead of lying on the ground.
 11. People who move away by themselves when the player arrives: the maintainer dislikes it, on foot and in a car. They go on with what they do, and react only at the last moment to a real danger, or when touched. The delay went from 1.25 to 0.85 s that day, and it is still too early.
+   Players do not know the keys: horn, headlights, flash, change of car, getting out. The hints come one at a time, fade, and the bottom of the screen may hide them. Show the useful ones long enough the first times, in each mode, and one key or button that opens the whole list, on a phone too.
 12. Fronts without any free photo: look on the net for free photos of the same kind of shop and building of that time, take the usual parts from them, and write assumed.
 
 Fixed that day and still to be judged by a player: the low quality, which stayed on a tiny blurred image; the brake that stopped the car for people behind a wall; the slower car on grass; the skid, the turbo valve and the voices.
