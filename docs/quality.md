@@ -26,3 +26,9 @@ What a player sees from the street decides, not what the map looks like from the
 The checks refuse a district whose monument is under 85% in `PROGRESS.md`.
 
 **Order of work**: monument, its square, shopping streets, then the rest. One finished place is worth more than ten started ones.
+
+## The level to reach everywhere
+
+The quay and the lock of the canal district are the reference of the maintainer: every barrier, gate, bollard, slab and hut was read one by one on several photos of the same spot. **Any other street has to reach that level**, or its `PROGRESS.md` says what is missing. Fewer photos is no excuse: use the sharp aerial photo, the laser, the map, then what is usual there, marked assumed.
+
+**Nothing without a reason, strict.** No sign, post, wall or parked car is placed because it fills a gap. A photo, the map or the laser shows it, or a rule of the street asks for it there. A sign with nothing on it is always a mistake.
