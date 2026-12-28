@@ -1,4 +1,5 @@
 import type { Zone } from "../data/zone.ts";
+import { ACTIONS, type Action, keys } from "../game/keys.ts";
 import type { Mode } from "../game/state.ts";
 import { install, needsIcon } from "../home/install.ts";
 import { SHARED_CREDITS } from "../project.ts";
@@ -31,8 +32,8 @@ const MODES: [Mode, string][] = [
   ["foot", "À pied"],
   ["tour", "Balade"],
 ];
-/** Keys and what they do, in the order they are shown; on a phone, one sentence. */
-const HINTS: Record<Mode, { keys: [string, string][]; finger: string }> = {
+/** Keys and what they do, in the order they are shown; on a phone, one sentence. "walk" stands for the four keys that move. */
+const HINTS: Record<Mode, { keys: [Action | "walk" | (string & {}), string][]; finger: string }> = {
   flyover: {
     keys: [
       ["Glisser", "se déplacer"],
@@ -44,35 +45,61 @@ const HINTS: Record<Mode, { keys: [string, string][]; finger: string }> = {
   },
   bike: {
     keys: [
-      ["ZQSD", "rouler"],
-      ["Maj", "sprint"],
-      ["Espace", "saut"],
-      ["E", "descendre"],
-      ["U", "masquer"],
+      ["walk", "rouler"],
+      ["fast", "sprint"],
+      ["jump", "saut"],
+      ["act", "sonnette"],
+      ["ride", "descendre"],
     ],
     finger: "Pouce gauche pour rouler, pouce droit pour regarder.",
   },
   car: {
     keys: [
-      ["ZQSD", "conduire"],
-      ["Espace", "frein à main"],
-      ["H", "klaxon"],
-      ["L", "phares"],
-      ["E", "descendre"],
-      ["U", "masquer"],
+      ["walk", "conduire"],
+      ["jump", "frein à main"],
+      ["act", "klaxon"],
+      ["behind", "derrière"],
+      ["view", "cockpit"],
+      ["ride", "descendre"],
     ],
     finger: "Pouce gauche pour tourner, pédales à droite.",
   },
   foot: {
     keys: [
-      ["ZQSD", "marcher"],
-      ["Maj", "courir"],
-      ["E", "vélo, tram, parler"],
-      ["U", "masquer"],
+      ["walk", "marcher"],
+      ["fast", "courir"],
+      ["jump", "sauter, plonger"],
+      ["act", "parler"],
+      ["ride", "monter à bord"],
     ],
     finger: "Pouce gauche pour marcher, pouce droit pour regarder.",
   },
-  tour: { keys: [["ZQSD", "reprendre le guidon"]], finger: "La balade suit les vraies rues. Touche l'écran à gauche pour reprendre." },
+  tour: { keys: [["walk", "reprendre le guidon"]], finger: "La balade suit les vraies rues. Touche l'écran à gauche pour reprendre." },
+};
+/** Said one at a time to whoever stops for a while. `{action}` becomes the name of the key. */
+const TIPS: Partial<Record<Mode, string[]>> = {
+  car: [
+    "Tiens {behind} pour voir derrière toi.",
+    "{jump} en plein virage : la voiture dérape.",
+    "{map} ouvre la carte : clique une rue pour lancer le GPS.",
+    "Voiture abîmée ? Arrête-toi devant un garage.",
+    "{lights} : pleins phares. {flash} : appel de phares.",
+    "La nuit il pleut : freine plus tôt, ça glisse.",
+    "{switchCar} change de voiture.",
+  ],
+  bike: [
+    "{jump} pour sauter.",
+    "{wheelie} en roulant : roue arrière.",
+    "Rends le vélo à une station avec {ride}.",
+    "{map} ouvre la carte et le GPS.",
+  ],
+  foot: [
+    "{jump} face à un muret : tu passes par-dessus.",
+    "{jump} au bord de l'eau : tu plonges.",
+    "Approche-toi d'un passant et parle-lui avec {act}.",
+    "La barque et la péniche se pilotent : {ride} à côté.",
+    "{interface} cache tous les boutons.",
+  ],
 };
 const HELP_DURATION = 6500;
 const NOTICE_DURATION = 3200;
@@ -173,11 +200,9 @@ export class Dashboard {
         this.soundButton,
         this.timeButton,
         button("Photo", "photo", actions.photo),
-        ...(document.fullscreenEnabled || (this.mobile && needsIcon())
-          ? [button(this.mobile ? "Plein écran" : "Plein écran (F)", "screen", () => void this.fillScreen())]
-          : []),
+        ...(document.fullscreenEnabled || (this.mobile && needsIcon()) ? [button("Plein écran", "screen", () => void this.fillScreen())] : []),
         button("Réglages", "settings", actions.settings),
-        button(this.mobile ? "Masquer les boutons" : "Masquer les boutons (U)", "eye", actions.toggleInterface),
+        button(this.mobile ? "Masquer les boutons" : `Masquer les boutons (${keys.name("interface")})`, "eye", actions.toggleInterface),
         ...(this.mobile ? [button("Plus de boutons", "more", () => this.scene.classList.toggle("more"), { class: "more" })] : []),
       ),
       button("Afficher les boutons", "eye", actions.toggleInterface, { class: "restore" }),
@@ -213,15 +238,28 @@ export class Dashboard {
     this.scene.dataset.mode = mode;
   }
 
+  private tip = 0;
+  /** The player has stopped for a while: the keys come back with one tip, and stay until they move again. */
+  remind(mode: Mode, yes: boolean) {
+    if (!yes) return this.help.classList.add("gone");
+    const tips = TIPS[mode];
+    if (!tips || this.mobile) return;
+    const said = tips[this.tip++ % tips.length].split(/\{(\w+)\}/).map((part, i) => (i % 2 ? el("kbd", {}, keys.name(part as Action)) : part));
+    this.explain(mode);
+    clearTimeout(this.helping);
+    this.help.append(el("span", { class: "tip" }, ...said));
+  }
+
   /** What to do with the keys or the thumbs, for a few seconds. */
   private explain(mode: Mode) {
-    const { keys, finger } = HINTS[mode];
+    const { keys: list, finger } = HINTS[mode];
     // Upright works too, but sideways shows twice as much street: said once.
     if (this.mobile && mode !== "flyover" && !this.advised && matchMedia("(orientation: portrait)").matches) {
       this.advised = true;
       return this.hint(["Couche ton téléphone : on voit bien mieux la rue."]);
     }
-    this.hint(this.mobile ? [finger] : keys.map(([key, what]) => el("span", {}, el("kbd", {}, key), what)));
+    const name = (key: string) => (key === "walk" ? keys.walk : ACTIONS.some(([a]) => a === key) ? keys.name(key as Action) : key);
+    this.hint(this.mobile ? [finger] : list.map(([key, what]) => el("span", {}, el("kbd", {}, name(key)), what)));
   }
 
   /** While the game holds the mouse, the buttons step back, and the way out is shown. */
@@ -296,12 +334,12 @@ export class Dashboard {
 
   /** Name of the other view, on its button. */
   view(inside: boolean) {
-    this.label(this.viewButton, inside ? "Vue extérieure" : "Vue cockpit", "C");
+    this.label(this.viewButton, inside ? "Vue extérieure" : "Vue cockpit", keys.name("view"));
   }
 
   private label(button: HTMLElement, text: string, key: string) {
-    if (button.dataset.text === text) return;
-    button.dataset.text = text;
+    if (button.dataset.text === text + key) return;
+    button.dataset.text = text + key;
     button.replaceChildren(...(this.mobile ? [] : [el("kbd", {}, key)]), text);
   }
 

@@ -42,6 +42,7 @@ import { Controls } from "./controls.ts";
 import { conversation } from "./dialogue.ts";
 import { Encounters } from "./encounters.ts";
 import { Itinerary } from "./itinerary.ts";
+import { keys } from "./keys.ts";
 import { LeafBurst } from "./leaf-burst.ts";
 import { Guide } from "./navigation.ts";
 import { NightLights } from "./night-lights.ts";
@@ -159,6 +160,8 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   return session;
 }
 
+/** Without a key for this long, in seconds, the player may have forgotten them. */
+const IDLE = 5;
 /** A workshop repairs cars that stop this close to it, in meters. */
 const WORKSHOP = 13;
 /** Words said farther than this are not heard, in meters. */
@@ -234,6 +237,9 @@ export class Session {
   private wantedTimeOfDay: TimeOfDay = "night";
   private tourStart = 0;
   private bikeReturned = false;
+  private fullBeam = false;
+  /** The keys were shown again since the player stopped. */
+  private reminded = false;
   /** The player drives from the seat rather than from behind the car. */
   private inside = storage.read("view") === "cockpit";
   private lastFrame = 0;
@@ -338,14 +344,19 @@ export class Session {
         photo: () => this.photography(),
         nextTimeOfDay: () => this.nextTimeOfDay(),
         map: () => this.openMap(),
-        fillScreen: () => void this.dashboard.fillScreen(),
+        settings: () => this.openSettings(),
         closePanel: () => {
           const { isOpen } = this.fullMap;
+          const { element: panel } = this.panel;
+          const open = isOpen || panel.open;
           if (isOpen) this.fullMap.close();
-          return isOpen;
+          else if (open) panel.close();
+          return open;
         },
-        ringBell: (held) => this.ringBell(held),
+        act: (held) => this.act(held),
         flash: (held) => this.flash(held),
+        lights: () => this.toggleLights(),
+        behind: (held) => this.lookBehind(held),
         getOnOrOff: () => this.getOnOrOff(),
         car: () => this.pass(this.mode === "car" ? "bike" : "car"),
         switchCar: () => void this.switchCar(),
@@ -604,9 +615,8 @@ export class Session {
   }
 
   private getOnOrOff() {
-    if (this.workshop()) return this.getRepaired();
     const offer = this.offer();
-    if (offer) return offer.act();
+    if (offer && !offer.talks) return offer.act();
     if (this.encounters.aboard) return this.dashboard.announce("Attends l'arrêt pour descendre");
     if (this.canal?.boat) return this.dashboard.announce("Ralentis près d'un quai bas ou d'une échelle, ou plonge avec Espace");
     if (this.canal?.wet) return this.dashboard.announce("Nage jusqu'à un bord bas ou une échelle");
@@ -616,19 +626,43 @@ export class Session {
     this.pass(this.mode !== "foot" ? "foot" : near ? "car" : "bike");
   }
 
+  /** One key to speak, act or honk: what is right here comes first. */
+  private act(held: boolean) {
+    if (!held) return this.ringBell(false);
+    if (this.workshop()) return this.getRepaired();
+    if (this.mode !== "foot" || this.canal?.boat) return this.ringBell(true);
+    this.offer()?.act();
+  }
+
   ringBell(held: boolean) {
     if (!held) return this.sounds.hornOff();
-    if (this.mode === "car") this.sounds.horn("big");
+    const boat = this.canal?.boat;
+    if (boat) this.sounds.horn(boat.kind.id === "barge" ? "ship" : "small");
+    else if (this.mode === "car") this.sounds.horn("big");
     else this.sounds.bikeBell();
     this.warn();
   }
 
+  private lookBehind(yes: boolean) {
+    if (this.view.behind === yes) return;
+    this.view.behind = yes;
+    this.image.cut();
+  }
+
+  /** Full beam until asked again; the usual lights come on by themselves at night. */
+  private toggleLights() {
+    if (this.mode !== "car") return;
+    this.fullBeam = !this.fullBeam;
+    this.car.flashing = this.fullBeam;
+    this.dashboard.announce(this.fullBeam ? "Pleins phares" : "Feux normaux");
+  }
+
   /** Full beam: seen by those in front, by day as by night. */
   flash(held: boolean) {
-    const now = held && this.mode === "car";
-    if (now === this.car.flashing) return;
+    const asked = held && this.mode === "car";
+    const now = asked || (this.fullBeam && this.mode === "car");
+    if (asked) this.warn();
     this.car.flashing = now;
-    if (now) this.warn();
   }
 
   /** The horn, the bell and the headlights say the same thing to everybody ahead: here I come. */
@@ -1207,10 +1241,11 @@ export class Session {
     dashboard.guide(this.guide.left);
     const station = this.station();
     const offer = this.offer();
-    if (this.workshop()) dashboard.spot("Faire réparer la voiture", "E");
-    else if (this.mode === "car") dashboard.spot("Changer de voiture", "G");
-    else if (offer) dashboard.spot(offer.text, "E");
-    else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), "E");
+    if (this.workshop()) dashboard.spot("Faire réparer la voiture", keys.name("act"));
+    else if (this.mode === "car") dashboard.spot("Changer de voiture", keys.name("switchCar"));
+    else if (offer) dashboard.spot(offer.text, keys.name(offer.talks ? "act" : "ride"));
+    else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), keys.name("ride"));
+    this.remind();
     dashboard.pass(this.places.here([x, z]));
     const tramsets = this.scenery.tram.tramsets.filter((r) => r.modules[2].visible).map((r) => r.modules[2].position);
     this.map.draw(
@@ -1226,6 +1261,15 @@ export class Session {
     if (!this.view.seat) return;
     const { v, throttle, brake } = this.driver;
     this.car.instruments.show({ speed: v, effort: throttle - brake, moving: Math.abs(v) > 0.3 || throttle > 0, street, map: dashboard.map });
+  }
+
+  /** Whoever stops for a while sees the keys again, until they move. */
+  private remind() {
+    const v = this.canal?.boat?.along ?? this.player.v;
+    const still = Math.abs(v) < 0.1 && this.controls.idle > IDLE && !this.panel.element.open && !this.fullMap.isOpen && !this.encounters.aboard;
+    if (still === this.reminded) return;
+    this.reminded = still;
+    this.dashboard.remind(this.mode, still);
   }
 
   // Details

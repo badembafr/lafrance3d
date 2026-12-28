@@ -1,4 +1,5 @@
 import { clamp } from "../shared/geometry.ts";
+import { type Action, keys } from "./keys.ts";
 import type { Command } from "./riding.ts";
 import type { Mode } from "./state.ts";
 
@@ -9,13 +10,17 @@ export interface Actions {
   photo: () => void;
   nextTimeOfDay: () => void;
   map: () => void;
-  fillScreen: () => void;
+  settings: () => void;
   /** A panel is open over the game. Returns true if it was closed. */
   closePanel: () => boolean;
-  /** Bell or horn: it lasts while the key is held. */
-  ringBell: (held: boolean) => void;
+  /** Horn or bell, while the key is held; on foot, talks to whoever is there. */
+  act: (held: boolean) => void;
   /** Full beam, while the key is held: "let me through", "after you". */
   flash: (held: boolean) => void;
+  /** Full beam, until asked again. */
+  lights: () => void;
+  /** Looks back, while the key is held. */
+  behind: (held: boolean) => void;
   getOnOrOff: () => void;
   /** Takes the car, or gives it back for the bike. */
   car: () => void;
@@ -34,13 +39,7 @@ export interface Actions {
   pose: (x: number, y: number) => void;
 }
 
-const USEFUL = /^(Key[WASDQZHEXNPMCGVUFL]|Arrow|Space|Shift|Escape)/;
-// Physical codes: the same keys on a French keyboard (ZQSD) and on an English one (WASD).
-const ADVANCE = ["KeyW", "ArrowUp"];
-const BRAKE = ["KeyS", "ArrowDown"];
-const LEFT = ["KeyA", "ArrowLeft"];
-const RIGHT = ["KeyD", "ArrowRight"];
-const FAST = ["ShiftLeft", "ShiftRight"];
+/** In aerial view, two keys turn around the aimed point. */
 const PIVOT_LEFT = ["KeyQ"];
 const PIVOT_RIGHT = ["KeyE"];
 /** Distance the thumb travels to give everything, as a share of the stick. */
@@ -55,6 +54,7 @@ export class Controls {
   /** Look speed, set by the player. */
   sensitivity = 1;
   private readonly pressed = new Set<string>();
+  private lastSign = 0;
   private readonly thumb = { x: 0, y: 0, id: -1 };
   private readonly finger = { x: 0, y: 0, id: -1 };
   private readonly click = { x: 0, y: 0, t: 0, alone: false, consumed: false };
@@ -123,14 +123,22 @@ export class Controls {
 
   private letGo(code: string) {
     this.pressed.delete(code);
-    if (code === "KeyH") this.actions.ringBell(false);
-    if (code === "KeyL") this.actions.flash(false);
+    const action = keys.read(code);
+    if (action === "act") this.actions.act(false);
+    if (action === "flash") this.actions.flash(false);
+    if (action === "behind") this.actions.behind(false);
   }
 
   private letGoAll() {
     this.pressed.clear();
-    this.actions.ringBell(false);
+    this.actions.act(false);
     this.actions.flash(false);
+    this.actions.behind(false);
+  }
+
+  /** Time since the last key, click or move of the mouse, in seconds of play. */
+  get idle() {
+    return this.clock() - this.lastSign;
   }
 
   /** A click in the street hands the mouse over to the game: it turns the view without holding a button. Escape gives it back. */
@@ -144,7 +152,7 @@ export class Controls {
     const speed = (this.captured ? 0.0024 : 0.005) * this.sensitivity;
     this.look.dx += dx * speed;
     this.look.dy = clamp(this.look.dy + dy * speed, -0.45, 1.15);
-    this.lastLook = this.clock();
+    this.lastLook = this.lastSign = this.clock();
   }
 
   read(): Command {
@@ -153,54 +161,63 @@ export class Controls {
     // In the car, the left thumb only steers: the right one has the pedals.
     const y = this.actions.mode() === "car" ? 0 : thumb.y;
     return {
-      advance: Math.min(1, pressed(ADVANCE) + Number(pedals.gas) + Math.max(0, -y)),
-      brake: Math.min(1, pressed(BRAKE) + Number(pedals.brake) + Math.max(0, y)),
+      advance: Math.min(1, pressed(keys.of("advance")) + Number(pedals.gas) + Math.max(0, -y)),
+      brake: Math.min(1, pressed(keys.of("back")) + Number(pedals.brake) + Math.max(0, y)),
       // Gentle around the center, full at the edge.
-      turn: clamp(pressed(RIGHT) - pressed(LEFT) + Math.sign(thumb.x) * Math.abs(thumb.x) ** 1.25, -1, 1),
+      turn: clamp(pressed(keys.of("right")) - pressed(keys.of("left")) + Math.sign(thumb.x) * Math.abs(thumb.x) ** 1.25, -1, 1),
       // A finger all the way to the edge of the stick: sprint, in any direction on foot.
-      fast: pressed(FAST) > 0 || (this.actions.mode() === "foot" ? Math.hypot(thumb.x, y) > 0.93 : y < -0.93),
-      wheelie: this.pressed.has("KeyX"),
-      handbrake: this.pressed.has("Space") || pedals.handbrake,
+      fast: pressed(keys.of("fast")) > 0 || (this.actions.mode() === "foot" ? Math.hypot(thumb.x, y) > 0.93 : y < -0.93),
+      wheelie: pressed(keys.of("wheelie")) > 0,
+      handbrake: pressed(keys.of("jump")) > 0 || pedals.handbrake,
       pivot: pressed(PIVOT_RIGHT) - pressed(PIVOT_LEFT),
       touch: this.thumb.id >= 0,
     };
   }
 
   private pressing(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || !USEFUL.test(e.code)) return;
+    this.lastSign = this.clock();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    keys.hear(e.code, e.key);
     const { actions } = this;
-    const unique = !e.repeat;
-    if (e.code === "KeyP" && unique) return actions.photo();
-    if (actions.inPhotoMode()) {
-      if (e.code === "Escape") actions.photo();
-      return;
-    }
+    const once = !e.repeat;
     if (e.code === "Escape") {
-      if (!actions.closePanel() && actions.interfaceHidden()) actions.toggleInterface();
+      if (actions.inPhotoMode()) actions.photo();
+      else if (!actions.closePanel() && actions.interfaceHidden()) actions.toggleInterface();
       return;
     }
-    if (e.code === "KeyM" && unique) return actions.map();
-    if (e.code === "KeyF" && unique) return actions.fillScreen();
-    if (e.code === "KeyU" && unique) return actions.toggleInterface();
-    if (e.code === "KeyN" && unique) return actions.nextTimeOfDay();
-    if (actions.mode() === "flyover") {
-      e.preventDefault();
-      this.pressed.add(e.code);
-      return;
-    }
-    if (e.code === "KeyH") return unique ? actions.ringBell(true) : undefined;
-    if (e.code === "KeyL") return unique ? actions.flash(true) : undefined;
-    if (e.code === "KeyE") return unique ? actions.getOnOrOff() : undefined;
-    if (e.code === "KeyC") return unique ? actions.switchView() : undefined;
-    if (e.code === "KeyG") return unique ? actions.switchCar() : undefined;
-    if (e.code === "KeyV") return unique ? actions.car() : undefined;
+    const flying = actions.mode() === "flyover";
+    const action = keys.read(e.code);
+    if (!action && !(flying && [...PIVOT_LEFT, ...PIVOT_RIGHT].includes(e.code))) return;
+    if (action === "photo") return once ? actions.photo() : undefined;
+    if (actions.inPhotoMode()) return;
+    const anywhere: Partial<Record<Action, () => void>> = {
+      map: actions.map,
+      interface: actions.toggleInterface,
+      time: actions.nextTimeOfDay,
+      settings: actions.settings,
+    };
+    const street: Partial<Record<Action, () => void>> = {
+      act: () => actions.act(true),
+      flash: () => actions.flash(true),
+      behind: () => actions.behind(true),
+      lights: actions.lights,
+      ride: actions.getOnOrOff,
+      view: actions.switchView,
+      switchCar: actions.switchCar,
+      swap: actions.car,
+    };
+    const asked = action && (anywhere[action] ?? (flying ? undefined : street[action]));
+    if (asked) return once ? asked() : undefined;
     e.preventDefault();
-    if (actions.mode() === "tour") actions.takeOver();
-    if (e.code === "Space" && unique) actions.hop();
+    if (!flying) {
+      if (actions.mode() === "tour") actions.takeOver();
+      if (action === "jump" && once) actions.hop();
+    }
     this.pressed.add(e.code);
   }
 
   private press(e: PointerEvent) {
+    this.lastSign = this.clock();
     Object.assign(this.click, { x: e.clientX, y: e.clientY, t: performance.now(), alone: e.isPrimary, consumed: false });
     const mode = this.actions.mode();
     // The stick comes under the thumb, wherever it lands on the left of the screen.

@@ -8,6 +8,8 @@ import type { Mobile } from "./state.ts";
 export interface Offer {
   text: string;
   act: () => void;
+  /** Words go with the key to act; everything else, with the one to get on and off. */
+  talks?: boolean;
 }
 interface Screen {
   /** What someone says, or nothing to close the bubble. */
@@ -45,13 +47,13 @@ export class Encounters {
       if (tramset.waiting <= 0 || !tramset.modules[car].visible) return null;
       return { text: "Descendre", act: () => this.getOff(leave) };
     }
-    if (this.talk) return { text: this.talk.said < this.talk.lines.length ? "Écouter la suite" : "Au revoir", act: () => this.say() };
+    if (this.talk) return { text: this.talk.said < this.talk.lines.length ? "Écouter la suite" : "Au revoir", act: () => this.say(), talks: true };
     const door = this.door([p.x, p.z]);
     if (door) return { text: "Monter dans le tram", act: () => this.getOn(door) };
     const boat = nearby();
     if (boat) return boat;
     const someone = this.crowd.within([p.x, p.z], TALK.start);
-    return someone && { text: "Parler", act: () => this.greet(someone) };
+    return someone && { text: "Parler", act: () => this.greet(someone), talks: true };
   }
 
   /** Keeps the passenger in the tram, and ends a conversation when the player walks away. */

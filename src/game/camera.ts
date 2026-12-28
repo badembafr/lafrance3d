@@ -52,6 +52,8 @@ export class GameCamera {
   shot: Partial<Framing> | null = null;
   /** Direction of the look on foot, independent of the body. */
   yaw = 0;
+  /** The player looks behind, as long as they ask for it. */
+  behind = false;
   /** Driver's eye when the player looks from inside the car. */
   seat: THREE.Object3D | null = null;
   /** Height of the car: the camera looks over it. */
@@ -222,7 +224,8 @@ export class GameCamera {
     const face = onFoot ? this.yaw : player.heading;
 
     // The view turns around the player at once, in both directions; the player only drags its center along.
-    const angle = (onFoot ? this.yaw : this.chase) + Math.PI + c.aside + (onFoot ? 0 : look.dx);
+    const turned = this.behind ? Math.PI : 0;
+    const angle = (onFoot ? this.yaw : this.chase) + Math.PI + c.aside + (onFoot ? 0 : look.dx) + turned;
     const arm = Math.hypot(c.standoff, c.height - c.aimH);
     const tilt = clamp(Math.atan2(c.height - c.aimH, c.standoff) + look.dy, -0.14, 1.35);
     const wanted = arm * Math.cos(tilt);
@@ -245,7 +248,7 @@ export class GameCamera {
     const y = center.y + c.aimH + arm * Math.sin(tilt) * (0.4 + 0.6 * this.room);
     camera.position.set(x, Math.max(terrain.ground(x, z) + 0.32, y), z);
     // Straight ahead, the view aims in front of the player; from the side, at the player.
-    const advance = c.advance * Math.max(0, Math.cos(onFoot ? 0 : look.dx + c.aside)) * Math.cos(tilt);
+    const advance = this.behind ? 0 : c.advance * Math.max(0, Math.cos(onFoot ? 0 : look.dx + c.aside)) * Math.cos(tilt);
     this.target.set(
       center.x + Math.cos(face) * advance + side[0] * this.shifted * 0.7,
       center.y + c.aimH + player.h * 0.5,
@@ -294,7 +297,7 @@ export class GameCamera {
     const { bodyRoll, pitch, impact, v } = player as Driver;
     camera.translateX(bodyRoll * 0.5);
     camera.translateY(Math.sin(time * 34) * Math.min(0.012, impact * 0.002));
-    camera.rotateY(-look.dx);
+    camera.rotateY(-look.dx + (this.behind ? Math.PI : 0));
     camera.rotateX(-look.dy * 0.8 - 0.05 + pitch * 0.35);
     camera.rotateZ(-bodyRoll * 0.45);
     camera.fov = this.fov = (camera.aspect < 1 ? 80 : 60) + 7 * clamp(Math.abs(v) / 45, 0, 1);

@@ -3,6 +3,8 @@ const HORNS = {
   small: { notes: [420, 512], tone: 2600 },
   big: { notes: [334, 421], tone: 2100 },
   truck: { notes: [208, 262, 311], tone: 1500 },
+  /** A barge announces itself before a bridge or a lock. */
+  ship: { notes: [104, 131, 156], tone: 620 },
 };
 export type HornKind = keyof typeof HORNS;
 /** Shortest press that still sounds like a horn, in seconds. */

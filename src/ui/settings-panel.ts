@@ -1,4 +1,5 @@
 import { recommended } from "../game/device.ts";
+import { ACTIONS, type Action, keys } from "../game/keys.ts";
 import {
   FINENESS,
   FPS_LIMITS,
@@ -147,7 +148,58 @@ export class SettingsPanel {
           (v) => `× ${v.toFixed(1).replace(".", ",")}`,
         ),
       ),
+      ...(this.mobile ? [] : [this.keyboard()]),
     ];
+  }
+
+  /** The keys, one per line: a click, then the new key. */
+  private keyboard() {
+    const lines = el("div", { class: "keys" });
+    const draw = () =>
+      lines.replaceChildren(
+        ...ACTIONS.map(([action, what]) => {
+          const b = el("button", { type: "button", "aria-label": `Changer la touche : ${what}` }, keys.name(action));
+          b.addEventListener("click", () => this.listen(b, action, draw));
+          return el("label", {}, el("span", {}, what), b);
+        }),
+      );
+    draw();
+    const usual = el("button", { type: "button" }, "Touches d'origine");
+    usual.addEventListener("click", () => {
+      keys.reset();
+      draw();
+    });
+    const box = el("details", { open: this.keyed }, el("summary", {}, "Touches du clavier"), el("div", {}, lines, usual));
+    box.addEventListener("toggle", () => {
+      this.keyed = box.open;
+    });
+    return box;
+  }
+  /** The player opened the list of keys. */
+  private keyed = false;
+
+  /** Waits for the next key and gives it to this action. */
+  private listen(button: HTMLButtonElement, action: Action, done: () => void) {
+    button.textContent = "Appuie…";
+    button.classList.add("waiting");
+    const end = new AbortController();
+    const finish = () => {
+      end.abort();
+      done();
+    };
+    button.addEventListener(
+      "keydown",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Escape") return finish();
+        keys.hear(e.code, e.key);
+        if (keys.bind(action, e.code)) finish();
+        else button.textContent = "Pas celle-là";
+      },
+      { signal: end.signal },
+    );
+    button.addEventListener("blur", finish, { signal: end.signal });
   }
 
   /** One line to know which preset to pick. */

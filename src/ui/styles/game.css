@@ -312,6 +312,12 @@
   align-items: center;
   gap: 7px;
 }
+/* One tip, on its own line under the keys. */
+.help .tip {
+  flex-basis: 100%;
+  justify-content: center;
+  opacity: 0.9;
+}
 .speech {
   position: absolute;
   left: 50%;
@@ -831,6 +837,29 @@
 }
 .settings-panel .check input:checked::after {
   transform: translateX(15px);
+}
+/* One key per line: what it does, and the key itself, which waits for another one after a click. */
+.settings-panel .keys {
+  display: grid;
+  gap: 5px;
+}
+.settings-panel .keys label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-panel .keys button {
+  min-width: 46px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.1);
+  font-weight: 600;
+}
+.settings-panel .keys button.waiting {
+  border-color: #3f9f79;
+  background: rgb(63 159 121 / 0.3);
 }
 .settings-panel .slider {
   display: grid;

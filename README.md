@@ -54,20 +54,22 @@ C'est tout : la première fois, la commande installe ce qu'il faut, puis le jeu 
 
 ## Commandes du jeu
 
+Les mêmes habitudes que dans les grands jeux de conduite. Tout se change dans Réglages, « Touches du clavier ».
+
 | Touche | Action |
 |---|---|
-| ZQSD ou flèches | conduire, rouler ou marcher |
+| ZQSD ou flèches | conduire, rouler, marcher, nager |
 | Souris | clic dans la rue : elle tourne la vue ; Échap pour la récupérer |
 | Maj | courir, ou pédaler à fond |
-| Espace | frein à main, ou saut à vélo et à pied |
-| C, G | vue cockpit ou extérieure, changer de voiture |
-| V | voiture ou vélo |
-| E | descendre, remonter, parler, prendre le tram ou la barque |
-| H | klaxon ou sonnette |
-| L | appel de phares |
+| Espace | frein à main en voiture ; saut à pied et à vélo ; plonger au bord de l'eau |
+| F | monter ou descendre : voiture, vélo, tram, barque, péniche |
+| E | klaxon en roulant ; à pied, parler et agir |
+| C (tenu) | regarder derrière |
+| V | vue cockpit ou extérieure |
+| H, L | pleins phares, appel de phares |
+| G, B | changer de voiture, passer de la voiture au vélo |
 | M, N, P | carte et GPS, moment de la journée, photo |
-| F | plein écran |
-| U | jouer sans boutons |
+| U, K | jouer sans boutons, réglages |
 
 Sur téléphone : le pouce gauche tourne, le pouce droit a les pédales.
 
