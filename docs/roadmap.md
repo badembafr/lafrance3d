@@ -11,6 +11,7 @@ Wander in true streets by car, bike, boat, tram and on foot.
 **Then what players ask for the most:**
 
 - **Going inside.** The underground car parks and the garage are the first ones: a door that opens, an invented room, light of its own (`street/rooms.ts`). Next: a small supermarket, with its shelves, its till and things to buy with the money of the game, then a bakery, a hall, a furnished flat. A shop keeps its invented name; it only takes the real one with the written agreement of the brand. A door of one's own opens with a key.
+- **Real bus lines.** Number, route and stops of each line, from the open data of Île-de-France Mobilités (`docs/access.md`), without the logo of the operator. A line is drawn as far as the map goes, and grows with it.
 - **Real trams and trains.** The T8, the T1 and the metro in their true shape and colors, without the logo of the operator; drive them, change lines, take the metro down to its platform.
 - **The street reacts.** Delivery vans that stop, roadworks, traffic jams, a crowd that marches; a tow truck or a patrol that comes after a while, without spoiling the fun; people who answer a horn.
 - **Your own character**: seen from outside and in the seat, other clothes, other bikes.
