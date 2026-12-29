@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyLighting } from "../rendering/atmosphere.ts";
 import { parts } from "../world/helpers3d.ts";
-import { Human, helmet } from "../world/life/human.ts";
+import { helmet } from "../world/life/helmet.ts";
+import { Human, PLAYER } from "../world/life/human.ts";
 
 const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 const Y = V(0, 1, 0);
@@ -98,7 +99,7 @@ export class Bike {
   private tilted = 0;
   private halt = 0;
   /** `who`: person on the saddle; `player`: carries the real headlight, one lamp per scene. */
-  constructor(who: string | null = "cyclist", color = 0x1f6f5c, player = true) {
+  constructor(who: string | null = PLAYER, color = 0x1f6f5c, player = true) {
     const std = (c: number, r = 0.5, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
     const frame = std(color, 0.32, 0.25);
     const black = std(0x17181a, 0.75);

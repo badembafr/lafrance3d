@@ -1,54 +1,7 @@
-import * as THREE from "three";
+import type * as THREE from "three";
 import type { Mobile } from "../../game/state.ts";
-import { applyLighting } from "../../rendering/atmosphere.ts";
 import { clamp, wrapAngle } from "../../shared/geometry.ts";
-import { Human } from "./human.ts";
-
-const cloth = (color: number, roughness: number) =>
-  applyLighting(new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide }), { mobile: true });
-
-/** Surface drawn point by point: `at(u, v)`, both from 0 to 1. */
-function surface(columns: number, rows: number, at: (u: number, v: number) => [number, number, number]) {
-  const g = new THREE.PlaneGeometry(1, 1, columns, rows);
-  const p = g.attributes.position;
-  for (let k = 0; k < p.count; k++) p.setXYZ(k, ...at(p.getX(k) + 0.5, p.getY(k) + 0.5));
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Cap with a curved visor. In the frame of the head joint. */
-export function cap() {
-  const group = new THREE.Group();
-  const black = cloth(0x16171a, 0.82);
-  const add = (g: THREE.BufferGeometry) => {
-    const mesh = new THREE.Mesh(g, black);
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-  };
-  // Crown: six panels, straighter in front, and wide enough for the hair under it.
-  add(
-    surface(48, 14, (u, v) => {
-      const a = u * Math.PI * 2;
-      const up = v * Math.PI * 0.5;
-      const seam = 1 - 0.012 * Math.max(0, Math.cos(a * 6)) ** 24 * Math.cos(up);
-      const front = Math.max(0, Math.cos(a)) * 0.12 * Math.sin(up);
-      const r = Math.cos(up) ** (0.72 - front) * seam;
-      return [0.004 + Math.cos(a) * r * 0.125, 0.06 + Math.sin(up) ** 1.05 * 0.153, Math.sin(a) * r * 0.102];
-    }),
-  );
-  add(new THREE.SphereGeometry(0.0065, 10, 8).translate(0.004, 0.213, 0));
-  // Visor: longer in the middle, bent down on the sides; two faces a few millimeters apart.
-  for (const under of [0, 1])
-    add(
-      surface(26, 8, (u, v) => {
-        const a = (u - 0.5) * 2.05;
-        const reach = v * 0.072 * Math.cos(a * 0.86) ** 0.7;
-        const z = Math.sin(a) * (0.1025 + reach * 0.25);
-        return [0.004 + Math.cos(a) * 0.124 + reach, 0.071 - reach * 0.16 - z * z * 3.1 - under * 0.0045, z];
-      }),
-    );
-  return group;
-}
+import { Human, PLAYER } from "./human.ts";
 
 /** What the body does when it does not walk. `on`: the boat that carries it. */
 export type Posture =
@@ -60,16 +13,15 @@ export type Posture =
 const SHOULDERS = 1.4;
 const LIES = { still: 0.3, going: 1.2 };
 
-/** The player on foot: street clothes, and a body that leans when it starts, stops or turns while running. */
+/** The player on foot: a cap, a tracksuit, and a body that leans when it starts, stops or turns while running. */
 export class PlayerOnFoot {
-  private readonly human = new Human("walker");
+  private readonly human = new Human(PLAYER);
   readonly group = this.human.group;
   private last = { v: 0, heading: 0 };
   private roll = 0;
   private pitch = 0;
 
   constructor() {
-    this.human.tagline(cap(), "head");
     this.group.rotation.order = "YXZ";
   }
 

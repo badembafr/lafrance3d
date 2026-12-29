@@ -9,7 +9,8 @@ import { type Check, type Defect, isText, type RepoFile, search } from "./common
 /** Allowed file types, folder by folder. Everything else is refused. */
 const ALLOWED: [RegExp, RegExp][] = [
   [/^src\//, /\.(ts|css)$/],
-  [/^public\/(materials|zones|surroundings)\//, /\.(webp|json)$/],
+  [/^public\/materials\//, /\.(webp|ktx2|json)$/],
+  [/^public\/(zones|surroundings)\//, /\.(webp|json)$/],
   [/^public\/models\//, /\.json$/],
   [/^public\/fonts\//, /\.(woff2|txt)$/],
   [/^public\/(images\/[\w-]+\.jpg|icon\.svg)$/, /./],
@@ -101,6 +102,14 @@ function binary({ filePath: path, bytes: o }: RepoFile): Defect[] {
   if (path.endsWith(".webp")) {
     const good = o.toString("latin1", 0, 4) === "RIFF" && o.toString("latin1", 8, 12) === "WEBP" && Math.abs(o.readUInt32LE(4) + 8 - o.length) <= 1;
     if (!good) return [{ filePath: path, message: "not a WebP image, or it holds something else" }];
+  }
+  if (path.endsWith(".ktx2")) {
+    // The list of its sizes says where each one ends: the last one must end the file, with nothing behind it.
+    const sizes = o.length > 104 && o.toString("latin1", 1, 7) === "KTX 20" ? Math.min(16, Math.max(1, o.readUInt32LE(40))) : 0;
+    const ends = Array.from({ length: sizes }, (_, k) =>
+      o.length >= 104 + k * 24 ? Number(o.readBigUInt64LE(80 + k * 24) + o.readBigUInt64LE(88 + k * 24)) : 0,
+    );
+    if (Math.max(0, ...ends) !== o.length) return [{ filePath: path, message: "not a KTX2 texture, or it holds something else" }];
   }
   if (path.endsWith(".woff2") && (o.toString("latin1", 0, 4) !== "wOF2" || o.readUInt32BE(8) !== o.length)) {
     return [{ filePath: path, message: "not a WOFF2 font, or it holds something else" }];

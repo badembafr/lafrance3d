@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { openCompressed } from "../data/compressed.ts";
 import { type Entry, frameOfEntry, linked, loadIndex, loadZone, type Zone } from "../data/zone.ts";
 import { PROJECT } from "../project.ts";
 import { Atmosphere, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
@@ -28,6 +29,7 @@ import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
 import { Smoke } from "../world/life/cars/smoke.ts";
 import { Crowd, type Walker } from "../world/life/crowd.ts";
+import { morePeople } from "../world/life/human.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
 import { findSidewalks } from "../world/life/sidewalks.ts";
 import { MODULES } from "../world/life/tramset.ts";
@@ -140,6 +142,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  openCompressed(renderer, mobile);
   const scene = new THREE.Scene();
   const lite = readSettings(mobile).textures === "lite";
   const atmosphere = new Atmosphere(scene, renderer, mobile, lite);
@@ -166,6 +169,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
     throw new Error("the graphics card gave up while the district was loading");
   }
   progress(1);
+  if (!mobile) void morePeople();
   const current = session;
   dashboard.canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();

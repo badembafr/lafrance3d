@@ -8,10 +8,12 @@ import { clamp, d2, wrapAngle } from "../../shared/geometry.ts";
 import { rand } from "../../shared/random.ts";
 import type { Why } from "../../ui/words.ts";
 import type { Line } from "../street/network.ts";
-import { type Attitude, Frozen, Human, PEDESTRIANS } from "./human.ts";
+import { Frozen } from "./frozen.ts";
+import { type Attitude, Human, present } from "./human.ts";
 import { type Exit, type Passage, passages, TRAM_GAP } from "./passages.ts";
 import { type Body, LOOK, SQUEEZED, sidestep } from "./sidestep.ts";
 import { type Place, sidewalks } from "./sidewalks.ts";
+import { lookOf, OUTFITS } from "./wardrobe.ts";
 
 export interface Walker {
   human: Human;
@@ -40,6 +42,8 @@ export interface Walker {
   hurry: number;
   /** The person being accompanied. */
   follow: Walker | null;
+  /** What their hands do while they walk: on the phone, reading a message. */
+  habit: string | null;
   tick: number;
 }
 /** Someone standing still. `seat`: height of the seat, or of the rail to lean on. */
@@ -80,7 +84,7 @@ type Seen = (x: number, z: number) => boolean;
 
 /** One couple among this many people. */
 const PAIRS = 5;
-const WALKERS = { computer: 28, phone: 9 };
+const WALKERS = { computer: 40, phone: 12 };
 const GROUPS = { computer: 6, phone: 2 };
 /** Pedestrians live around the player: beyond that, they reappear closer, out of sight. Going fast opens the circle, by this many meters per m/s. */
 const FAR = 64;
@@ -100,6 +104,15 @@ const LOOKS = 7;
 const POLITE = 0.35;
 /** How much faster someone in a hurry walks. */
 const HURRY = 1.7;
+/** One in so many talks on the phone while walking, and one in so many reads it. */
+const CALLS = 0.1;
+const READS = 0.08;
+/** What people do when they stop for a while. */
+const PASTIMES = ["idle", "look", "text", "wait", "leg", "face", "stretch"];
+/** People who wait or sit start living this close to the camera, in meters, and stop a little further; so many at once. */
+const LIVES = { from: 15, until: 19, most: 12 };
+/** Distances at which people lose details, in meters. */
+const DETAILS = [9, 30];
 /** Fastest sidestep, in m/s. */
 const SIDEWAYS = 1.1;
 /** Time needed to cross a street without hurrying, in seconds. */
@@ -170,7 +183,8 @@ export class Crowd {
     for (let i = this.frozen.length - 1; i >= 0; i--) {
       const { frozen, x, z } = this.frozen[i];
       if (!gone([x, z])) continue;
-      frozen.mesh.removeFromParent();
+      this.release(frozen);
+      frozen.dispose();
       this.frozen.splice(i, 1);
     }
     for (let i = this.expected.length - 1; i >= 0; i--) if (gone([this.expected[i].x, this.expected[i].z])) this.expected.splice(i, 1);
@@ -209,17 +223,49 @@ export class Crowd {
     }
     for (const { frozen, x, z } of this.frozen) {
       const d = Math.hypot(x - camera.x, z - camera.z);
+      if (!frozen.living && d < LIVES.from) this.wake(frozen);
+      else if (frozen.living && d > LIVES.until) this.release(frozen);
+      if (frozen.living) {
+        frozen.animate(dt);
+        continue;
+      }
       frozen.mesh.visible = d < this.gone;
-      frozen.far(d > 15);
+      frozen.far(d > DETAILS[1]);
     }
     this.first = false;
   }
 
+  /** Bodies lent to those who are close: the others are still, and cost almost nothing. */
+  private readonly lent = new Map<Frozen, Human>();
+  private readonly idle: Human[] = [];
+  private wake(frozen: Frozen) {
+    const most = this.place.mobile ? LIVES.most / 3 : LIVES.most;
+    if (this.lent.size >= most) return;
+    const body = this.idle.pop() ?? new Human(frozen.name);
+    this.lent.set(frozen, body);
+    frozen.live(body);
+  }
+  private release(frozen: Frozen) {
+    const body = this.lent.get(frozen);
+    if (!body) return;
+    this.lent.delete(frozen);
+    frozen.live(null);
+    this.idle.push(body);
+  }
+
+  /** Somebody of the cast, dressed at random. */
+  private someone(taken: readonly string[] = []) {
+    const cast = present();
+    const free = cast.filter((name) => !taken.includes(name));
+    const choice = free.length ? free : cast;
+    const name = choice[Math.floor(this.random() * choice.length)];
+    return { name, look: lookOf(name, Math.floor(this.random() * OUTFITS)) };
+  }
+
   private addWalker(i: number) {
     const { random, walkers } = this;
-    const names = this.place.mobile ? PEDESTRIANS.slice(0, 7) : PEDESTRIANS;
-    // Shifted at each round: the same two people would walk together everywhere.
-    const human = new Human(names[(i + Math.floor(i / PAIRS)) % names.length], 0.96 + random() * 0.08);
+    const { name, look } = this.someone(walkers.slice(-6).map((m) => m.human.name));
+    const human = new Human(name, 0.95 + random() * 0.08, look);
     const underFeet = shadow(0.8, 0.8, 0.45);
     const neighbor = walkers[i - 1];
     const inPair = i % PAIRS === 1 && neighbor && !neighbor.follow;
@@ -242,6 +288,7 @@ export class Crowd {
       listening: false,
       hurry: 0,
       follow: inPair ? neighbor : null,
+      habit: null,
       tick: i,
     });
     if (inPair) neighbor.shifted = -0.34;
@@ -250,10 +297,9 @@ export class Crowd {
   private spot(p: Spot) {
     const i = this.frozen.length;
     // Never twice the same person within sight of each other.
-    const taken = this.frozen.filter((f) => Math.hypot(f.x - p.x, f.z - p.z) < 9).map((f) => f.frozen.name);
-    const free = PEDESTRIANS.filter((name) => !taken.includes(name));
-    const choice = free.length ? free : PEDESTRIANS;
-    const frozen = new Frozen(p.name ?? choice[(i * 7 + 3) % choice.length], p.a, p.seat ?? 0.45, i);
+    const taken = this.frozen.filter((f) => Math.hypot(f.x - p.x, f.z - p.z) < 14).map((f) => f.frozen.name);
+    const { name, look } = p.name ? { name: p.name, look: {} } : this.someone(taken);
+    const frozen = new Frozen(name, p.a, p.seat ?? 0.45, i, look);
     frozen.mesh.position.set(p.x, p.y, p.z);
     frozen.mesh.rotation.y = -p.heading;
     frozen.mesh.scale.setScalar(0.97 + this.random() * 0.06);
@@ -338,6 +384,13 @@ export class Crowd {
     m.v = Math.abs(m.v) * (random() < 0.68 ? toFocus : -toFocus);
     m.heading = q.heading + (m.v < 0 ? Math.PI : 0);
     m.human.group.position.set(q.x, 0, q.z);
+    // Whoever left the street does not come back: somebody else does.
+    for (const one of this.walkers.filter((o) => o === m || o.follow === m)) {
+      const { name, look } = this.someone(this.walkers.filter((o) => d2(position(o), [q.x, q.z]) < 25).map((o) => o.human.name));
+      one.human.become(name, look);
+      const dice = random();
+      one.habit = dice < CALLS ? "call" : dice < CALLS + READS ? "text" : null;
+    }
   }
 
   /** A random sidewalk: long ones more often than short ones. */
@@ -488,6 +541,7 @@ export class Crowd {
     else if (!this.turnCorner(m)) {
       m.s = clamp(m.s, 0.5, m.line.L - 0.6);
       m.pause = 2.5 + this.random() * 5;
+      m.human.pastime = PASTIMES[Math.floor(this.random() * PASTIMES.length)];
     }
   }
 
@@ -655,8 +709,10 @@ export class Crowd {
     // The farther away, the fewer drawings per second: nobody sees the difference, and the processor rests.
     const every = distance < 30 ? 1 : distance < 55 ? 2 : 4;
     if (distance >= 90 || m.tick % every) return;
-    m.human.far(distance > 17);
+    m.human.detail(distance < DETAILS[0] ? 0 : distance < DETAILS[1] ? 1 : 2);
     m.human.gaze = distance < 30 ? this.gaze(m, player) : 0;
+    if (m.listening) m.human.pastime = "listen";
+    m.human.gesturing(m.pace > 0.3 && leap.t <= 0 && !m.listening ? m.habit : null);
     m.human.walk(leap.t > 0 ? leap.v : Math.abs(m.v) * m.pace, dt * every);
   }
 }
