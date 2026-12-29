@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { applyLighting } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { box, parts } from "../helpers3d.ts";
+import { d2, inRing, projected } from "../../shared/geometry.ts";
+import { Heap } from "../buildings/buildings.ts";
+import { WALL } from "../material-maps.ts";
+import { face, oct, ribbon } from "../structures.ts";
 import { headroom, inRamp, type Ramp, rampHeight } from "./relief.ts";
 
 type Height = (x: number, z: number) => number;
-const CONCRETE = 0x9d9a92;
 /** Side walls: half thickness, and height above the sidewalk. */
 const HALF = 0.11;
 const PARAPET = 0.75;
@@ -14,8 +15,11 @@ const corner = ({ q, out }: Ramp, s: number, w: number): V2 => [q[0] + out[0] * 
 /** Height of the street where the ramp starts. */
 export const streetAt = (r: Ramp, sidewalk: Height) => sidewalk(...corner(r, r.length, 0));
 
-/** What a player bumps into: the two side walls. The door is on the facade, which stops already. */
-export const rampWalls = (r: Ramp): [V2, V2][] => [-1, 1].map((k) => [corner(r, 0, (k * r.width) / 2), corner(r, r.length - 0.6, (k * r.width) / 2)]);
+/** What a player bumps into: the two side walls, and those of the slab. The door is on the facade, which stops already. */
+export const rampWalls = (r: Ramp): [V2, V2][] => [
+  ...[-1, 1].map((k): [V2, V2] => [corner(r, 0, (k * r.width) / 2), corner(r, r.length - 0.6, (k * r.width) / 2)]),
+  ...(r.lid ? sides(r, r.lid.poly) : []),
+];
 
 /** One-meter cells of the ground that a ramp cuts through. */
 export function cutCells(ramps: Ramp[], x0: number, z0: number) {
@@ -61,64 +65,150 @@ export function rampCollar(r: Ramp, x0: number, z0: number): { points: V2[]; tri
   return { points: [...outer, ...inner].map((p): V2 => [p.x, p.y]), triangles };
 }
 
-/** Floor, side walls with their parapet, and the frame of the door; `car-parks.ts` draws what is behind, `gates.ts` what closes it. */
-export function drawRamps(ramps: Ramp[], sidewalk: Height) {
-  const group = new THREE.Group();
-  if (!ramps.length) return group;
-  const material = applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }));
+/** Colors of a ramp: its floor, the grooves that keep tires from slipping, its walls, their coping. */
+const TINT = { floor: 0x8d8982, groove: 0x5b554d, wall: 0x9d9a92, coping: 0xc4bfb2, below: 0x77736c };
+/** Grooves across the slope: how far apart, and how wide, in meters. */
+const GROOVE = { step: 0.24, wide: 0.045 };
+/** Thickness of a slab above a ramp, and of the walls that carry it. */
+const SLAB = 0.3;
+const CARRIES = 0.2;
+const UP = [0, 1, 0];
+const DOWN = [0, -1, 0];
+
+/** Floor, side walls with their parapet, the frame of the door, and the slab above it; `car-parks.ts` draws what is behind, `gates.ts` what closes it. */
+export function drawRamps(ramps: Ramp[], sidewalk: Height): Heap {
+  const heap = new Heap(2, 4);
   for (const r of ramps) {
-    const door = headroom(r);
-    const parapet = r.parapet ?? PARAPET;
     const street = streetAt(r, sidewalk);
-    const quads: number[] = [];
-    const quad = (a: number[], b: number[], c: number[], d: number[]) => quads.push(...a, ...b, ...c, ...a, ...c, ...d);
-    const N = 10;
-    const at = (s: number, w: number, y: number) => {
+    const half = r.width / 2;
+    const spot = (s: number, w: number, y: number) => {
       const [x, z] = corner(r, s, w);
       return [x, y, z];
     };
-    const half = r.width / 2;
-    for (let i = 0; i < N; i++) {
-      const [s0, s1] = [(i / N) * r.length, ((i + 1) / N) * r.length];
-      const [y0, y1] = [rampHeight(r, s0, street), rampHeight(r, s1, street)];
-      quad(at(s0, -half, y0), at(s1, -half, y1), at(s1, half, y1), at(s0, half, y0));
-      for (const k of [-1, 1]) {
-        const rim = (s: number) => sidewalk(...corner(r, s, k * (half + 0.3))) + 0.02;
-        // A finger in front of the parapet, which goes down behind it.
-        const w = k * (half - 0.01);
-        quad(at(s0, w, y0), at(s1, w, y1), at(s1, w, rim(s1)), at(s0, w, rim(s0)));
-      }
+    const across = (s0: number, y0: number, s1: number, y1: number, tint: number, normal = UP) =>
+      face(
+        heap,
+        [spot(s0, -half, y0), spot(s0, half, y0), spot(s1, half, y1), spot(s1, -half, y1)],
+        normal,
+        [
+          [0, s0],
+          [r.width, s0],
+          [r.width, s1],
+          [0, s1],
+        ],
+        oct(tint, WALL.concrete),
+      );
+    const steps = Math.ceil(r.length / 0.7);
+    for (let i = 0; i < steps; i++) {
+      const [s0, s1] = [(i / steps) * r.length, ((i + 1) / steps) * r.length];
+      across(s0, rampHeight(r, s0, street), s1, rampHeight(r, s1, street), TINT.floor);
     }
-    const surface = new THREE.BufferGeometry();
-    surface.setAttribute("position", new THREE.Float32BufferAttribute(quads, 3));
-    surface.computeVertexNormals();
-    const heading = Math.atan2(r.out[1], r.out[0]);
-    const L = r.length - 0.6;
-    // The sheet of the floor would shade itself: only what stands casts a shadow.
-    const floor = new THREE.Mesh(parts([[surface, 0x6f6e6b]]), material);
-    floor.name = "ramp-floor";
-    floor.receiveShadow = true;
-    group.add(floor);
-    const pieces: [THREE.BufferGeometry, number][] = [];
-    const put = (g: THREE.BufferGeometry, s: number, w: number, y: number): THREE.BufferGeometry => {
-      const [x, z] = corner(r, s, w);
-      return g.rotateY(-heading).translate(x, y, z);
-    };
+    for (let s = 1.5; s < r.length - 0.5; s += GROOVE.step) {
+      const y = (at: number) => rampHeight(r, at, street) + 0.005;
+      across(s, y(s), s + GROOVE.wide, y(s + GROOVE.wide), TINT.groove);
+    }
+    const covered = (p: V2) => r.lid !== undefined && inRing(p, r.lid.poly);
+    const parapet = r.parapet ?? PARAPET;
     for (const k of [-1, 1]) {
-      const y = sidewalk(...corner(r, L / 2, k * (half + 0.4)));
-      pieces.push([put(box(L, parapet + 0.3, HALF * 2, 0, (parapet - 0.3) / 2, 0), L / 2, k * (half + HALF), y), CONCRETE]);
-      pieces.push([put(box(L + 0.06, 0.07, HALF * 2 + 0.08, 0, parapet + 0.03, 0), L / 2, k * (half + HALF), y), 0xb9b6ad]);
+      const at = Array.from({ length: steps + 1 }, (_, i) => (i / steps) * (r.length - 0.05));
+      const wall = at.map((s) => {
+        const p = corner(r, s, k * (half + HALF));
+        const beside = sidewalk(...corner(r, s, k * (half + 0.4)));
+        return [...p, rampHeight(r, s, street) - 0.3, covered(p) ? r.lid!.top - SLAB : beside + parapet];
+      });
+      ribbon(heap, wall, -HALF, HALF, oct(TINT.wall, WALL.concrete));
+      const open = wall.filter(([x, z]) => !covered([x, z])).map(([x, z, , top]) => [x, z, top - 0.01, top + 0.06]);
+      if (open.length > 1) ribbon(heap, open, -HALF - 0.04, HALF + 0.04, oct(TINT.coping, WALL.concrete));
     }
     // The concrete frame of the door.
-    for (const k of [-1, 1]) pieces.push([put(box(0.2, door + 0.25, 0.25, 0, (door + 0.25) / 2, 0), 0.1, k * (half - 0.125), r.floor), CONCRETE]);
-    const lintel = Math.max(0.3, r.top - r.floor - door + (r.parapet === undefined ? 0.35 : 0.06));
-    pieces.push([put(box(0.22, lintel, r.width, 0, lintel / 2, 0), 0.1, 0, r.floor + door), CONCRETE]);
-    const mesh = new THREE.Mesh(parts(pieces), material);
-    mesh.name = "ramp";
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
+    const door = r.floor + headroom(r);
+    const above = r.lid ? r.lid.top - SLAB : Math.max(door + 0.3, r.top + (r.parapet === undefined ? 0.35 : 0.06));
+    const frame = (w0: number, w1: number, low: number, high: number) =>
+      ribbon(
+        heap,
+        [
+          [...corner(r, 0.1, w0), low, high],
+          [...corner(r, 0.1, w1), low, high],
+        ],
+        -0.11,
+        0.11,
+        oct(TINT.wall, WALL.concrete),
+      );
+    for (const k of [-1, 1]) frame(k * (half - 0.25), k * half, r.floor, door);
+    frame(-half, half, door, above);
+    across(-0.01, door, 0.21, door, TINT.below, DOWN);
+    if (r.lid) cover(heap, r, r.lid, sidewalk);
   }
-  return group;
+  return heap;
+}
+
+/** Edge of a slab that the ramp goes under: the closest one to its axis, where it comes out. */
+function mouth(r: Ramp, poly: V2[]) {
+  let best = { k: 0, d: Number.POSITIVE_INFINITY };
+  poly.forEach((a, k) => {
+    const b = poly[(k + 1) % poly.length];
+    for (let s = 0; s < r.length; s += 0.1) {
+      const { d } = projected(corner(r, s, 0), a, b);
+      if (d < best.d) best = { k, d };
+    }
+  });
+  return best.k;
+}
+/** What stops a player around the slab: its walls, but for the way in. */
+function sides(r: Ramp, poly: V2[]): [V2, V2][] {
+  const way = mouth(r, poly);
+  return poly.flatMap((a, k): [V2, V2][] => {
+    const b = poly[(k + 1) % poly.length];
+    if (k !== way) return [[a, b]];
+    // On each side of the ramp, the wall goes on until the way in.
+    const [u, length] = [[b[0] - a[0], b[1] - a[1]], d2(a, b)];
+    const at = (t: number): V2 => [a[0] + u[0] * t, a[1] + u[1] * t];
+    const inside = Array.from({ length: Math.ceil(length / 0.05) + 1 }, (_, i, n = Math.ceil(length / 0.05)) => i / n).filter((t) =>
+      inRamp(r, ...at(t)),
+    );
+    return inside.length
+      ? [
+          [a, at(inside[0])],
+          [at(inside[inside.length - 1]), b],
+        ]
+      : [[a, b]];
+  });
+}
+function cover(heap: Heap, r: Ramp, { poly, top }: NonNullable<Ramp["lid"]>, sidewalk: Height) {
+  const flat = THREE.ShapeUtils.triangulateShape(
+    poly.map((p) => new THREE.Vector2(...p)),
+    [],
+  );
+  for (const [y, normal, tint] of [
+    [top, UP, TINT.floor],
+    [top - SLAB, DOWN, TINT.below],
+  ] as const)
+    for (const [i, j, k] of flat) {
+      const corners = [i, j, k, k].map((n) => poly[n]);
+      face(
+        heap,
+        corners.map(([x, z]) => [x, y, z]),
+        normal as unknown as number[],
+        corners,
+        oct(tint, WALL.concrete),
+      );
+    }
+  for (const [a, b] of sides(r, poly)) {
+    if (d2(a, b) < 0.05) continue;
+    const foot = Math.min(sidewalk(...a), sidewalk(...b)) - 0.5;
+    ribbon(
+      heap,
+      [
+        [...a, foot, top - 0.02],
+        [...b, foot, top - 0.02],
+      ],
+      -CARRIES / 2,
+      CARRIES / 2,
+      oct(TINT.wall, WALL.concrete),
+    );
+  }
+  const edge = [...poly, poly[0]].map(([x, z]) => [x, z, top - SLAB, top + 0.05]);
+  ribbon(heap, edge, -CARRIES / 2 - 0.03, CARRIES / 2 + 0.03, oct(TINT.coping, WALL.concrete));
 }
 
 /** Height of the ground, ramps included. */

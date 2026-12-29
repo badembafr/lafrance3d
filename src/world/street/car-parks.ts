@@ -3,7 +3,7 @@ import type { V2 } from "../../shared/coordinates.ts";
 import { cylinder } from "../helpers3d.ts";
 import { type Kind, type ParkedCar, TINTS } from "../life/cars/traffic-cars.ts";
 import type { Door } from "./gates.ts";
-import { headroom, type Ramp, rampHeight } from "./relief.ts";
+import { headroom, onRamp, type Ramp, rampHeight } from "./relief.ts";
 import { type Furnished, furnish, placeIn, type Room } from "./rooms.ts";
 
 /** A space for a car, the lane between two rows, the way in before the first space, in meters. */
@@ -45,23 +45,28 @@ export function roomBehind(r: Ramp, blocked: (p: V2) => boolean): Room | null {
   return best && { ...shape, ...best, floor: r.floor, ceiling: r.floor + headroom(r), depth: ENTRY + best.parking.row * SPACE.wide + 0.4, door };
 }
 
+/** How far before the ramp somebody is expected, in meters: the gate has time to open for a car that does not stop. */
+const COMES = 5;
 /** What closes a car park: its door, or the gate that stands on the ramp. Only those who come for it make it move. */
 export function closing(r: Ramp, room: Room, street: number): Door {
   const out = (s: number, w: number) => placeIn(room, -s, w);
   const half = r.width / 2;
-  const approach = [out(r.length + 1, -half), out(r.length + 1, half), out(-7, half), out(-7, -half)];
+  const approach = [out(r.length + COMES, -half - 1), out(r.length + COMES, half + 1), out(-7, half), out(-7, -half)];
   if (r.gate === undefined)
     return { a: out(-0.1, -room.door), b: out(-0.1, room.door), h: headroom(r), iron: 0, tint: 0x5d646a, move: "lift", y: r.floor, approach };
   const edge = half - 0.12;
+  const posts = typeof r.gate === "number" ? [out(r.gate, -edge), out(r.gate, edge)] : r.gate;
+  const [a, b] = [...posts].sort((p, q) => onRamp(r, ...q).w - onRamp(r, ...p).w);
+  const { s } = onRamp(r, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
   // Its leaves turn toward the bottom: on the other side, they would scrape the slope.
   return {
-    a: out(r.gate, -edge),
-    b: out(r.gate, edge),
+    a,
+    b,
     h: 0,
     iron: 1.9,
     tint: 0x39443f,
     move: "swing",
-    y: rampHeight(r, r.gate, street),
+    y: rampHeight(r, s, street),
     approach,
     turns: 1,
   };

@@ -14,6 +14,8 @@ export interface RetainingWall {
   bottom?: number[];
   /** Around the pit of an underpass or of a metro entrance: the laser saw its floor too wide, the ground behind the wall is at its top. */
   pit?: boolean;
+  /** Side of its foot, walking along `pts`, where the map of the ground left out what it holds. */
+  low?: "left" | "right";
 }
 /** One leaf that turns: its hinge, and where its other end is when it is closed, then open. */
 export interface LockGate {
@@ -201,7 +203,8 @@ export function supports(alt: (x: number, y: number) => number, structures: Stru
       };
       return [m(1), m(-1)];
     });
-    const side = lu.reduce((t, [g, d]) => t + (g - d || 0), 0) < 0 ? 1 : -1;
+    const measured = lu.reduce((t, [g, d]) => t + (g - d || 0), 0) < 0 ? 1 : -1;
+    const side = s.low ? (s.low === "left" ? 1 : -1) : measured;
     const smoothed = (k: number) => {
       const v = lu.map((l) => l[k]);
       for (let i = 0; i < v.length; i++) if (Number.isNaN(v[i])) v[i] = v[i - 1] ?? v.find((x) => !Number.isNaN(x)) ?? 33;

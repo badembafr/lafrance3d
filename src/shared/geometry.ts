@@ -95,3 +95,13 @@ export function hull(points: V2[]): V2[] {
   };
   return [...half(sorted), ...half(sorted.reverse())];
 }
+/** How far a point may go along `u`, a unit vector, before it meets the segment `a`-`b`. A segment that starts from the point itself does not stop it. */
+export function untilWall(p: V2, u: V2, a: V2, b: V2) {
+  const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+  const cross = u[0] * dz - u[1] * dx;
+  if (Math.abs(cross) < 1e-6) return Number.POSITIVE_INFINITY;
+  const [px, pz] = [a[0] - p[0], a[1] - p[1]];
+  const far = (px * dz - pz * dx) / cross;
+  const share = (px * u[1] - pz * u[0]) / cross;
+  return far > 0.02 && share >= 0 && share <= 1 ? far : Number.POSITIVE_INFINITY;
+}

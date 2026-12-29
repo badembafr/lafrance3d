@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Zone } from "../../data/zone.ts";
 import { applyLighting, shared } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { d2, inPolygon, inRing } from "../../shared/geometry.ts";
+import { d2, inPolygon, inRing, untilWall, wrapAngle } from "../../shared/geometry.ts";
 import type { Work } from "../../shared/pacing.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import type { Support } from "../structures.ts";
@@ -10,7 +10,7 @@ import { closing, roomBehind } from "./car-parks.ts";
 import { clearUnder, type Flight } from "./flights.ts";
 import { closest, streets as network, tramTracks } from "./network.ts";
 import { cutCells, drawRamps, rampCollar, streetAt, withRamps } from "./ramps.ts";
-import { headroom, holdGround, inRamp, layGround, type RampSurvey, rampFrom, readRelief } from "./relief.ts";
+import { besideWalls, headroom, holdGround, inRamp, layGround, levelBeside, type RampSurvey, rampFrom, readRelief } from "./relief.ts";
 import { type WorkshopSurvey, workshopDoor, workshopRoom } from "./workshops.ts";
 
 export interface Terrain {
@@ -25,6 +25,8 @@ export interface Terrain {
 /** Hand surveys that take precedence over deduction: surfaces and retaining walls. */
 export interface Surveys {
   surfaces: { s: string; poly: V2[] }[];
+  /** Car parks drawn by hand: what the map says of the same ones is left out. */
+  lots?: V2[][];
   supports: Support[];
   /** Staircases: those that rest on the ground replace it. */
   flights?: Flight[];
@@ -51,6 +53,18 @@ const TRAM_CROSSING = 4;
 const THRESHOLD = 0.7;
 /** Parking spaces paved with cobbles, at the level of the carriageway: a color that no surface of the sidewalks has. */
 const COBBLED_BAY = "rgb(255,120,0)";
+/** What each kind of surveyed surface writes in the second plan of the ground. Two grays: fresh tarmac, and the lighter one of an old car park. */
+const GROUNDS: Record<string, string> = {
+  asphalt: "#000",
+  cobbles: "rgb(255,0,0)",
+  slabs: "rgb(0,0,255)",
+  plates: "rgb(0,200,0)",
+  grass: "rgb(0,255,255)",
+  friche: "rgb(0,255,255)",
+  soil: "rgb(255,0,255)",
+  tarmac: "rgb(72,72,72)",
+  "worn-tarmac": "rgb(104,104,104)",
+};
 const BAND = 1.6;
 
 /** Meters of track judged at once: a tram line changes from lawn to paving at a street, not every two steps. */
@@ -165,9 +179,8 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
   yield;
   // Carriageways: four nested rings
   for (const o of osm)
-    if (o.t.amenity === "parking" && o.close) {
+    if (o.t.amenity === "parking" && o.close && !rel.lots?.some((lot) => lot.some((p) => inRing(p, o.p)) || o.p.some((p) => inRing(p, lot))))
       area(A.x, [o.p], "rgb(255,0,0)");
-    }
   // Hand-drawn carriageways: they replace the theoretical widths of the streets they cover.
   const inP = (p: V2, q: V2[]) => {
     let r = false;
@@ -224,7 +237,6 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
   A.x.globalCompositeOperation = "source-over";
   yield;
   // Islands, medians and tree pits: at sidewalk level, with curbs
-  const GROUNDS: Record<string, string> = { slabs: "rgb(0,0,255)", grass: "rgb(0,255,255)", soil: "rgb(255,0,255)", cobbles: "rgb(255,0,0)" };
   for (const s of [
     ...rel.islands.map((q) => ({ ...q, smooth: false })),
     ...rel.pits.map(([x, y, a, c]) => ({
@@ -284,19 +296,7 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
   // Hand-surveyed surfaces; on each side of a retaining wall, the terrain gives way to two clean strips.
   for (const s of rel.surfaces) {
     area(A.x, [s.poly], "#000");
-    area(
-      B.x,
-      [s.poly],
-      s.s === "plates"
-        ? "rgb(0,200,0)"
-        : s.s === "grass" || s.s === "friche"
-          ? "rgb(0,255,255)"
-          : s.s === "soil"
-            ? "rgb(255,0,255)"
-            : s.s === "tarmac"
-              ? "rgb(92,92,92)"
-              : "rgb(255,0,0)",
-    );
+    area(B.x, [s.poly], GROUNDS[s.s] ?? GROUNDS.cobbles);
   }
   A.x.lineCap = "butt";
   A.x.globalCompositeOperation = "lighter";
@@ -316,7 +316,7 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
   }
   for (const l of rel.feet ?? []) foot(l);
   A.x.globalCompositeOperation = "source-over";
-  // Two streets that part leave a sliver of sidewalk between them: under 12 m², it joins the carriageway.
+  // Two streets that part leave a sliver of sidewalk between them: under 12 m², it joins the carriageway. Between two walls, it is a garden.
   {
     const pc = Math.max(1, Math.round(px / 2));
     const w = Math.floor(A.c.width / pc);
@@ -329,7 +329,7 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
       const x = (k % w) * pc + (pc >> 1);
       const y = Math.floor(k / w) * pc + (pc >> 1);
       const o = (y * A.c.width + x) * 4;
-      seen[k] = d[o] > THRESHOLD * 255 || d[o + 2] > 128 ? 1 : 0;
+      seen[k] = d[o] > THRESHOLD * 255 ? ROAD : d[o + 2] > 128 ? 1 : 0;
     }
     for (const [x, y, , c] of rel.pits) {
       const r = Math.ceil(((c * 0.72 + 0.2) * px) / pc);
@@ -344,6 +344,7 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
       if (k0 % SLICE === 0) yield;
       if (seen[k0]) continue;
       const l: number[] = [];
+      let beside = false;
       seen[k0] = 1;
       pier.push(k0);
       while (pier.length) {
@@ -355,13 +356,16 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
           [k + 1, x < w - 1],
           [k - w, k >= w],
           [k + w, k < w * (h - 1)],
-        ] as [number, boolean][])
-          if (ok && !seen[q]) {
-            seen[q] = 1;
-            pier.push(q);
-          }
+        ] as [number, boolean][]) {
+          if (!ok) continue;
+          beside ||= seen[q] === ROAD;
+          if (seen[q]) continue;
+          seen[q] = 1;
+          pier.push(q);
+        }
       }
-      if (l.length < 12 * (px / pc) ** 2) for (const k of l) A.x.fillRect(((k % w) - 0.7) * pc, (Math.floor(k / w) - 0.7) * pc, pc * 2.4, pc * 2.4);
+      if (beside && l.length < 12 * (px / pc) ** 2)
+        for (const k of l) A.x.fillRect(((k % w) - 0.7) * pc, (Math.floor(k / w) - 0.7) * pc, pc * 2.4, pc * 2.4);
     }
     A.x.globalCompositeOperation = "source-over";
   }
@@ -383,6 +387,24 @@ interface Plans {
   tB: THREE.Texture;
   osm: { t: Record<string, string>; p: V2[]; close: boolean }[];
 }
+/** Turn of a wall, in radians, that needs one more point on its outer side: the strip follows the round edge of the ground around it. */
+const TURN = 0.3;
+/** Each point of a wall with the direction that leaves it on one side, `c`: 1 for its left. Around the outside of a corner, the same point comes back with several directions. */
+function aroundCorners(wall: number[][], c: number): { q: number[]; n: V2 }[] {
+  const heading = (i: number) => Math.atan2(wall[i][1] - wall[i - 1][1], wall[i][0] - wall[i - 1][0]);
+  return wall.flatMap((q, i) => {
+    const before = heading(Math.max(1, i));
+    const turn = i && i < wall.length - 1 ? wrapAngle(heading(i + 1) - before) : 0;
+    const outside = turn * c > 0;
+    const steps = outside ? Math.ceil(Math.abs(turn) / TURN) : 0;
+    return Array.from({ length: steps + 1 }, (_, k) => {
+      const a = before + (steps ? (turn * k) / steps : turn / 2);
+      return { q, n: [Math.sin(a) * c, -Math.cos(a) * c] as V2 };
+    });
+  });
+}
+/** Mark of a cell that belongs to the carriageway. */
+const ROAD = 2;
 /** Cells of a drawing read before the work may be interrupted. */
 const SLICE = 30_000;
 
@@ -391,7 +413,10 @@ export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: n
   const { X0, Z0, L, H, l, h, alt } = T;
   yield* holdGround(T, rel.supports);
   clearUnder(rel.flights ?? [], T);
-  layGround(T, rel.slopes ?? []);
+  if (rel.slopes?.length) {
+    layGround(T, rel.slopes);
+    levelBeside(T, rel.supports);
+  }
   // Whatever was drawn by hand, dug or flooded is not guessed.
   const dug = [
     ...rel.supports.flatMap((s) => s.p),
@@ -556,8 +581,9 @@ export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: n
       ? A[k] + (A[k + 1] - A[k]) * f + (A[k + l] - A[k]) * g
       : A[k + l + 1] + (A[k + l] - A[k + l + 1]) * (1 - f) + (A[k + 1] - A[k + l + 1]) * (1 - g);
   };
-  const sidewalk = (x: number, zz: number) => tri(altT, x, zz);
-  const ground = withRamps(ramps, (x, zz) => (road(x, zz) > THRESHOLD ? tri(altR, x, zz) : sidewalk(x, zz)), sidewalk);
+  const sidewalk = besideWalls(T, rel.supports, (x, zz) => tri(altT, x, zz));
+  const carriageway = besideWalls(T, rel.supports, (x, zz) => tri(altR, x, zz));
+  const ground = withRamps(ramps, (x, zz) => (road(x, zz) > THRESHOLD ? carriageway : sidewalk)(x, zz), sidewalk);
   const cut = cutCells(ramps, X0, Z0);
   // A car park needs a building or enough ground above it, and stays on its side of the street.
   const built = (p: V2) => zone.buildings.some(({ polys }) => polys.some((poly) => inPolygon(p, poly)));
@@ -648,7 +674,6 @@ export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: n
   yield;
   tiles(yield* sheet(altR, touches, 1), "ground-carriageway");
   yield;
-  group.add(drawRamps(ramps, sidewalk));
   for (const r of ramps) {
     const { points, triangles } = rampCollar(r, X0, Z0);
     const geometry = new THREE.BufferGeometry();
@@ -681,17 +706,16 @@ export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: n
     const uv: number[] = [];
     const c2: number[] = [];
     const id: number[] = [];
+    const walls = rel.supports.flatMap((s) => s.p.slice(1).map((q, i) => [s.p[i], q]));
     for (const s of rel.supports)
       for (const c of [1, -1]) {
         const b0 = p.length / 3;
-        s.p.forEach((q, i) => {
-          const a = s.p[Math.max(0, i - 1)];
-          const b = s.p[Math.min(s.p.length - 1, i + 1)];
-          const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-          const n: V2 = [((b[1] - a[1]) / d) * c, (-(b[0] - a[0]) / d) * c];
+        aroundCorners(s.p, c).forEach(({ q, n }, i) => {
           const y = c === s.side ? q[3] : q[2];
+          // In the corner between two walls, a strip stops at the other one.
+          const wide = Math.min(BAND + 0.12, ...walls.map(([v, w]) => untilWall([q[0], q[1]], n, [v[0], v[1]], [w[0], w[1]])));
           [0, 0.55, 1].forEach((f) => {
-            const e = f * (BAND + 0.12);
+            const e = f * wide;
             const x = q[0] + n[0] * e;
             const zz = q[1] + n[1] * e;
             p.push(x, f < 1 ? y : Math.abs(ground(x, zz) - y) < 1 ? ground(x, zz) : y, zz);
@@ -915,6 +939,7 @@ export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: n
     grass,
     sidewalk,
     ramps,
+    rampWork: drawRamps(ramps, sidewalk),
     lawns,
     rooms: [...rooms, ...workshops],
     closings: [
@@ -1170,7 +1195,7 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
           bool bitF = hard > .25 && hard < .46 && min(vB.r, min(vB.g, vB.b)) > .25;
           if (bitF) green = 0.;
           bool bay = vB.r > .6 && vB.g > .3 && vB.g < .6 && vB.b < .3;
-          float lay = rt > .5 ? (bay ? 3. : 0.) : bor > .5 ? 6. : soilF ? 5. : grassF ? 1. : vB.r > .45 ? 3. : vB.g > .45 ? 2. : vB.b > .45 ? 7. : 1.;
+          float lay = rt > .5 ? (bay ? 3. : 0.) : bor > .5 ? 6. : bitF ? 0. : soilF ? 5. : grassF ? 1. : vB.r > .45 ? 3. : vB.g > .45 ? 2. : vB.b > .45 ? 7. : 1.;
           if (can > .5) lay = 1.;
           vec3 cM, rM;
           materialMap(P, lay, step(lay, 1.5), g1.g * .5 + g2.g * .5, cM, rM);
@@ -1199,7 +1224,7 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
             tO.g = min(tO.g, max(tO.r, tO.b) * 1.01);
             cM *= mix(vec3(1.), tO, (lay < 1.5 ? .30 : .55) * (1. - rt));
           }
-          if (bitF && lay < 1.5) cM *= .052 / max(dot(cM, vec3(.3, .6, .1)), .03);
+          if (bitF && lay < .5) cM *= mix(.72, 1.35, smoothstep(.30, .39, hard));
           cM *= 1. + (g1.g - .5) * .34 + (g3.g - .5) * .3 + (g2.g - .5) * .16;
           if (abs(lay - 2.) < .5) cM = mix(vec3(dot(cM, vec3(.3, .6, .1))), cM, .42) * vec3(1.035, 1., .935); // quay slabs: beige grey
           // Mottling, stains and gravel: the surface is never uniform

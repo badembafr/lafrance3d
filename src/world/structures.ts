@@ -13,6 +13,7 @@ import type { LockSurvey } from "./nature/lock.ts";
 import { GIVES_WAY } from "./street/breakables.ts";
 import type { Deck } from "./street/flights.ts";
 import type { Door } from "./street/gates.ts";
+import type { LotSurvey } from "./street/lots.ts";
 import { erect, type Signal } from "./street/signs.ts";
 import type { ShopSurvey } from "./street/trades.ts";
 
@@ -47,6 +48,8 @@ export interface Structures {
   barge?: { stern: V2; bow: V2; l: number; water: number };
   footbridge?: { level: number; north: V2[]; south: V2[]; mat: { foot: number[]; head: number[] }; anchors: number; returns: V2[] };
   surfaces?: { s: string; poly: V2[] }[];
+  /** Car parks in yards. */
+  lots?: LotSurvey[];
   walls?: (Line2 & { h: number; ep: number; mat: string; tint: string; wireFence?: number; coping?: string })[];
   /** Low walls with ironwork: solid parts and gates in meters from the first point. */
   gates?: {

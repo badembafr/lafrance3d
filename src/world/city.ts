@@ -20,6 +20,7 @@ import type { Deck, Flight } from "./street/flights.ts";
 import type { LampSurvey } from "./street/furniture.ts";
 import type { Door } from "./street/gates.ts";
 import { buildGround } from "./street/ground.ts";
+import { groundOf, paintOf, parkInBays } from "./street/lots.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
@@ -225,7 +226,14 @@ function* assemble(
       if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) r = !r;
     return r;
   };
-  let O = v.structures;
+  const lots = v.structures?.lots ?? [];
+  let O = lots.length
+    ? {
+        ...v.structures,
+        surfaces: [...(v.structures?.surfaces ?? []), ...lots.map(groundOf)],
+        lines: [...(v.structures?.lines ?? []), ...lots.flatMap(paintOf)],
+      }
+    : v.structures;
   const traces = [...(O?.walls ?? []), ...(O?.hedges ?? []), ...(O?.grilles ?? [])]
     .map((q) => off(q.pts, 1.7))
     .concat(
@@ -257,7 +265,10 @@ function* assemble(
   );
   // What the laser saw at the door of a shop is its terrace or its stall, not a hedge. A shrub planted by hand has its own radius.
   if (planted) planted.bushes = planted.bushes.filter((b) => b.length > 4 || !shops.some((shop) => atItsDoor(shop, [b[0], b[2]])));
-  const parked = [...(v.cars ?? []), ...(O?.cars ?? [])];
+  // A car on a flower bed is a bush that the laser took for one.
+  const beds = (O?.surfaces ?? []).filter(({ s }) => /grass|soil|friche/.test(s));
+  const seen = (v.cars ?? []).filter(([x, z]) => !beds.some(({ poly }) => inRing([x, z], poly)));
+  const parked = parkInBays(lots, [...seen, ...(O?.cars ?? [])]);
   const outlines = zone.buildings.flatMap((b) => b.polys.map((rings) => rings[0]));
   const byHand = (p: V2) => (O?.carriageways ?? []).some((c) => inRing(p, c.poly));
   const strips = parkingStrips(O?.parking ?? [], streets(zone), parked, planted?.trees ?? [], outlines, byHand);
@@ -270,7 +281,8 @@ function* assemble(
       ...(v.structures?.doors ?? []).filter((d) => Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) > 2.2).map((d): [V2, V2] => [d.a, d.b]),
       ...(v.structures?.entries ?? []),
     ],
-    surfaces: v.structures?.surfaces ?? [],
+    surfaces: O?.surfaces ?? [],
+    lots: lots.map(({ poly }) => poly),
     supports: v.supports ?? [],
     flights: v.flights ?? [],
     drawn: (v.structures?.walls ?? []).map((m) => m.pts as V2[]),
@@ -626,6 +638,7 @@ function* assemble(
       group.add(mesh);
     }
   }
+  if (grounds.rampWork.nb) group.add(meshData(grounds.rampWork.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "ramps"));
   if (stairs.walls.nb) group.add(meshData(stairs.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "stairs"));
   if (stairs.grilles.nb) group.add(meshData(stairs.grilles.geo([["what", 4]], [["tint", 4]]), mGrille, true, "stairs-rails"));
   if (stairs.metal.length)
@@ -640,7 +653,8 @@ function* assemble(
   const separators = buildSeparators(O?.separators ?? [], grounds.ground);
   if (separators) group.add(separators);
   {
-    const p: Paint = { ...v.structures, marks: v.marks, crossings: v.crossings };
+    const inLot = ([ax, az, bx, bz]: number[]) => lots.some(({ poly }) => inRing([(ax + bx) / 2, (az + bz) / 2], poly));
+    const p: Paint = { ...O, marks: v.marks?.filter((mark) => !inLot(mark)), crossings: v.crossings };
     group.add(
       buildMarkings(
         strokes(

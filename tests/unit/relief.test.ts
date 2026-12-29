@@ -69,3 +69,39 @@ test("relief: the pit of an underpass does not spill over its retaining wall", (
   assert.equal(alt[15 * SIDE + 10], 30);
   assert.equal(alt[15 * SIDE + 16], 25);
 });
+
+test("relief: nobody climbs along a retaining wall, on either side and around its corner", () => {
+  const { terrain } = place(0);
+  const wall = [
+    [10, 20, 32, 30],
+    [15, 20, 32, 30],
+    [20, 20, 32, 30],
+    [20, 25, 32, 30],
+    [20, 30, 32, 30],
+  ];
+  // Walking east then south, the high ground is on the right: inside the corner.
+  const height = relief.besideWalls(terrain, [{ p: wall, side: 1 }], () => 31);
+  for (const [x, z, y] of [
+    [15, 19.9, 30],
+    [15, 20.1, 32],
+    [20.1, 25, 30],
+    [19.9, 25, 32],
+    [20.5, 19.4, 30],
+    [19.5, 20.6, 32],
+    [12, 24, 31],
+  ])
+    assert.equal(height(x, z), y, `${x},${z}`);
+});
+
+test("relief: a ramp bends gently at both ends, and never goes back up", () => {
+  const ramp = { q: [0, 0] as V2, out: [1, 0] as V2, width: 4, length: 9.6, top: 35, floor: 32.3 };
+  const heights = Array.from({ length: 97 }, (_, k) => rampHeight(ramp, k / 10, 33.65));
+  assert.equal(heights[0], 32.3);
+  assert.ok(Math.abs(heights[96] - 33.65) < 1e-9);
+  const slopes = heights.slice(1).map((y, k) => (y - heights[k]) / 0.1);
+  assert.ok(
+    slopes.every((s) => s >= -1e-9 && s < 0.24),
+    `${Math.max(...slopes)}`,
+  );
+  assert.ok(slopes.slice(1).every((s, k) => Math.abs(s - slopes[k]) < 0.02));
+});

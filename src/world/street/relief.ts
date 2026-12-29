@@ -13,13 +13,17 @@ export interface Ramp {
   /** Height of the street at the top, and of the floor in front of the door. */
   top: number;
   floor: number;
-  /** A gate in the open closes the way, this many meters from the door; without it, the door does. */
-  gate?: number;
+  /** A gate in the open closes the way: this many meters from the door, or its two posts; without it, the door does. */
+  gate?: number | [V2, V2];
   /** Height of the side walls above the sidewalk. */
   parapet?: number;
+  /** Highest vehicle that fits, in meters, when it is known. */
+  clear?: number;
+  /** Concrete slab that covers the door and the end of the ramp: its outline, and the height of its top. */
+  lid?: { poly: V2[]; top: number };
 }
 /** A way down seen on an aerial photo: the middle of the ramp, from the street to the door, then what `Ramp` says. `top`: what is above the door. */
-export interface RampSurvey extends Pick<Ramp, "width" | "top" | "floor" | "gate" | "parapet"> {
+export interface RampSurvey extends Omit<Ramp, "q" | "out" | "length"> {
   name: string;
   from: V2;
   to: V2;
@@ -46,6 +50,58 @@ export function layGround({ X0, Z0, l, h, alt }: Terrain, slopes: [number, numbe
           if (b > -1e-6 && c > -1e-6 && b + c < 1 + 1e-6) alt[j * l + i] = ay + (by - ay) * b + (cy - ay) * c;
         }
     }
+}
+
+/** The ground is flat this far on each side of a retaining wall, in meters. */
+const FLAT_BESIDE = 1.75;
+/** What was laid by hand stops at the foot and at the top of the retaining walls: each point takes the level of its own side of the closest one. Changes `alt`. */
+export function levelBeside({ X0, Z0, l, h, alt }: Terrain, supports: { p: number[][]; side: number }[]) {
+  const closest = new Map<number, number>();
+  for (const { p, side } of supports) {
+    const [xs, zs] = [p.map((q) => q[0]), p.map((q) => q[1])];
+    for (let j = Math.max(0, Math.ceil(Math.min(...zs) - FLAT_BESIDE - Z0)); j <= Math.min(h - 1, Math.max(...zs) + FLAT_BESIDE - Z0); j++)
+      for (let i = Math.max(0, Math.ceil(Math.min(...xs) - FLAT_BESIDE - X0)); i <= Math.min(l - 1, Math.max(...xs) + FLAT_BESIDE - X0); i++) {
+        const b = besideLine([X0 + i, Z0 + j], p);
+        const k = j * l + i;
+        if (b.d > FLAT_BESIDE || b.past > 0.02 || b.d >= (closest.get(k) ?? Number.POSITIVE_INFINITY)) continue;
+        closest.set(k, b.d);
+        const level = b.side === side ? 3 : 2;
+        alt[k] = p[b.i - 1][level] + (p[b.i][level] - p[b.i - 1][level]) * b.f;
+      }
+  }
+}
+
+/** Beside a wall, the ground keeps its level this far, then joins the terrain at the second distance, in meters. */
+const EVEN = [0.95, 1.72];
+/**
+ * Exact height of the ground on each side of the retaining walls. The grid of the terrain has a point every meter:
+ * between two of them, it would climb from the foot of a wall to its top. `terrain`: that grid, for everywhere else.
+ */
+export function besideWalls({ X0, Z0, l, h }: Terrain, supports: { p: number[][]; side: number }[], terrain: (x: number, z: number) => number) {
+  const near = new Map<number, { line: number[][]; side: number }[]>();
+  for (const { p, side } of supports)
+    for (let i = 1; i < p.length; i++) {
+      // With its neighbors: at a corner, one stretch alone does not know on which side a point is.
+      const stretch = { line: p.slice(Math.max(0, i - 2), i + 2), side };
+      const [[ax, az], [bx, bz]] = [p[i - 1], p[i]];
+      for (let j = Math.max(0, Math.floor(Math.min(az, bz) - EVEN[1] - Z0)); j <= Math.min(h - 1, Math.max(az, bz) + EVEN[1] - Z0); j++)
+        for (let k = Math.max(0, Math.floor(Math.min(ax, bx) - EVEN[1] - X0)); k <= Math.min(l - 1, Math.max(ax, bx) + EVEN[1] - X0); k++)
+          (near.get(j * l + k) ?? near.set(j * l + k, []).get(j * l + k)!).push(stretch);
+    }
+  return (x: number, z: number) => {
+    const around = near.get(Math.floor(z - Z0) * l + Math.floor(x - X0));
+    if (!around) return terrain(x, z);
+    let found = { d: EVEN[1], y: Number.NaN };
+    for (const { line, side } of around) {
+      const b = besideLine([x, z], line);
+      if (b.d >= found.d || b.past > 0.02) continue;
+      const level = b.side === side ? 3 : 2;
+      found = { d: b.d, y: line[b.i - 1][level] + (line[b.i][level] - line[b.i - 1][level]) * b.f };
+    }
+    if (Number.isNaN(found.y)) return terrain(x, z);
+    const share = clamp((found.d - EVEN[0]) / (EVEN[1] - EVEN[0]), 0, 1);
+    return share ? found.y + (terrain(x, z) - found.y) * share : found.y;
+  };
 }
 
 /** A hollow is looked for in a window of this many meters around each point. */
@@ -247,7 +303,7 @@ function rampIn(
 }
 
 /** Height of the door and of the car park behind it, in meters: a van does not fit, as in most of them. */
-export const headroom = ({ top, floor }: Ramp) => Math.max(2, Math.min(2.25, top - floor - 0.4));
+export const headroom = ({ top, floor, clear }: Ramp) => clear ?? Math.max(2, Math.min(2.25, top - floor - 0.4));
 /** Position on a ramp: `s` meters from the door and `w` from its middle. */
 export const onRamp = ({ q, out }: Ramp, x: number, z: number) => {
   const [a, b] = [x - q[0], z - q[1]];
@@ -255,9 +311,18 @@ export const onRamp = ({ q, out }: Ramp, x: number, z: number) => {
 };
 /** Meters of flat floor in front of the door. */
 const FLAT = 1.2;
+/** Share of a ramp that bends at each end: a car would scrape on a sharp edge. */
+const BEND = 0.2;
+/** From 0 to 1 and back to flat, as concrete is poured. */
+function bent(t: number) {
+  const slope = 1 / (1 - BEND);
+  if (t < BEND) return (slope * t * t) / (2 * BEND);
+  if (t > 1 - BEND) return 1 - (slope * (1 - t) ** 2) / (2 * BEND);
+  return slope * (t - BEND / 2);
+}
 /** Height of the ramp `s` meters from its door, once the street at its top is known. */
 export const rampHeight = ({ floor, length }: Ramp, s: number, street: number) =>
-  floor + (street - floor) * clamp((s - FLAT) / (length - FLAT), 0, 1);
+  floor + (street - floor) * bent(clamp((s - FLAT) / (length - FLAT), 0, 1));
 export const inRamp = (r: Ramp, x: number, z: number, margin = 0) => {
   const { s, w } = onRamp(r, x, z);
   return s > -margin && s < r.length + margin && Math.abs(w) < r.width / 2 + margin;
