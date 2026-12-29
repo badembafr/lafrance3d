@@ -86,6 +86,17 @@ try {
     walls.y = city.localFrame.y = 99;
     const wet = (x: number, z: number) =>
       [0, 1, 2, 3, 4].some((k) => city.waterway.levelAt([x + (k ? Math.cos(k * 1.57) * 2 : 0), z + (k ? Math.sin(k * 1.57) * 2 : 0)]) !== null);
+    // The ground jumps freely under a house: nobody goes there.
+    const houses = (g.zone.buildings as { polys: number[][][][] }[]).flatMap((b) => b.polys.map((rings) => rings[0]));
+    const indoors = (x: number, z: number) =>
+      houses.some((ring) => {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [[ax, az], [bx, bz]] = [ring[i], ring[j]];
+          if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+        }
+        return inside;
+      });
     for (let x = x0 + 4; x < x1 - 4; x += 1.5)
       for (let z = z0 + 4; z < z1 - 4; z += 1.5)
         for (const [dx, dz] of [
@@ -98,7 +109,8 @@ try {
             city.isFree(x + dx, z + dz) &&
             walls.isFree([x, z], [x + dx, z + dz]) &&
             !wet(x, z) &&
-            !wet(x + dx, z + dz)
+            !wet(x + dx, z + dz) &&
+            !indoors(x, z)
           )
             note("open drop", 6 * Math.round(x / 6), 6 * Math.round(z / 6));
 

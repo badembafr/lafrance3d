@@ -164,6 +164,51 @@ const basins: Reach[] = structures?.lock
       } else if (b) s = b.z - 1.5;
       A[j * l + i] = s;
     }
+  // Under a building the terrain model invents a slope from one side to the other, down to its cellars: smoothed, it tilted the sidewalk toward the wall.
+  // The ground of the street goes on under it instead.
+  const under = new Uint8Array(l * h);
+  const around = (q: number, r: number) => {
+    const [i, j] = [q % l, Math.floor(q / l)];
+    const list: number[] = [];
+    for (let v = Math.max(0, j - r); v <= Math.min(h - 1, j + r); v++)
+      for (let u = Math.max(0, i - r); u <= Math.min(l - 1, i + r); u++) list.push(v * l + u);
+    return list;
+  };
+  const prints = (z.buildings as { from?: number; polys: P[][][] }[]).flatMap((b) =>
+    (b.from ? [] : b.polys).map((poly) => {
+      const [xs, ys] = [0, 1].map((k) => poly[0].map((p) => p[k]));
+      const cells: number[] = [];
+      for (let j = Math.max(0, Math.floor(e.ymax - Math.max(...ys))); j <= Math.min(h - 1, Math.ceil(e.ymax - Math.min(...ys))); j++)
+        for (let i = Math.max(0, Math.floor(Math.min(...xs) - e.xmin)); i <= Math.min(l - 1, Math.ceil(Math.max(...xs) - e.xmin)); i++)
+          if (inPolygon([e.xmin + i, e.ymax - j], poly)) cells.push(j * l + i);
+      return cells;
+    }),
+  );
+  for (const cells of prints) for (const q of cells) under[q] = 1;
+  // The last two meters in front of a wall already lean toward what is behind it: they are kept only when they agree with the street.
+  const front = new Set(prints.flat().flatMap((q) => around(q, 2).filter((n) => !under[n])));
+  const wrong = [...front].filter((q) => {
+    const street = around(q, 4)
+      .filter((n) => !front.has(n) && !under[n])
+      .map((n) => A[n])
+      .sort((m, n) => m - n);
+    const at = (share: number) => street[Math.floor(street.length * share)];
+    // Between two levels, nothing tells which one is right.
+    return street.length > 5 && at(0.9) - at(0.1) < 0.5 && Math.abs(A[q] - at(0.5)) > 0.35;
+  });
+  for (const q of wrong) under[q] = 1;
+  let edge = [...under.keys()].filter((q) => !under[q]);
+  while (edge.length) {
+    const next = new Map<number, number[]>();
+    for (const q of edge)
+      for (const n of [q % l ? q - 1 : -1, q % l < l - 1 ? q + 1 : -1, q - l, q + l])
+        if (n >= 0 && n < l * h && under[n]) next.set(n, [...(next.get(n) ?? []), A[q]]);
+    for (const [q, heights] of next) {
+      A[q] = heights.reduce((s, v) => s + v, 0) / heights.length;
+      under[q] = 0;
+    }
+    edge = [...next.keys()];
+  }
   // The terrain model keeps bumps where it is interpolated near walls: smoothed over 5 m, away from the banks.
   for (let n = 0; n < 3; n++) {
     const B = A.slice();
