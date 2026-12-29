@@ -6,6 +6,8 @@ import { rand } from "../../../shared/random.ts";
 const SURFACE = { broken: 2, mirror: 6, headlight: 10, signal: 12 };
 /** Farthest a point of the bodywork can be pushed in, whatever the number of blows; in meters. */
 const DEEPEST = 0.2;
+/** The same for a trunk or a post, which digs a notch. */
+const NOTCH = 0.46;
 
 /** A blow in the frame of the car: where it lands seen from above, which way it pushes, and how hard, from 0 to 1. */
 export interface Blow {
@@ -14,6 +16,8 @@ export interface Blow {
   dx: number;
   dz: number;
   hard: number;
+  /** A trunk or a post: narrow and deep. */
+  narrow?: boolean;
 }
 interface Mirror {
   side: number;
@@ -56,26 +60,28 @@ export class Dents {
     return { side, x, points };
   }
 
-  hit({ x, z, dx, dz, hard }: Blow) {
+  hit({ x, z, dx, dz, hard, narrow = false }: Blow) {
     const { position, normal, piece } = this.geometry.attributes as Record<string, THREE.BufferAttribute>;
     const [p, n, s] = [position.array as Float32Array, normal.array as Int8Array, piece.array as Uint8Array];
     const { position: p0 } = this.intact;
     const random = rand(Math.round(Math.abs(x * 131 + z * 577) * 10) + 1);
-    const reach = 0.42 + 0.4 * hard;
-    const depth = 0.025 + 0.13 * hard;
+    const reach = narrow ? 0.4 + 0.3 * hard : 0.42 + 0.4 * hard;
+    const depth = narrow ? 0.07 + 0.42 * hard : 0.025 + 0.13 * hard;
+    const deepest = narrow ? NOTCH : DEEPEST;
     const breaks = hard > 0.16;
     for (let k = 0; k < p.length / 3; k++) {
       const i = k * 3;
       const [ax, ay, az] = [p0[i] - x, (p0[i + 1] - 0.55) * 0.75, p0[i + 2] - z];
       const far = (ax * ax + ay * ay + az * az) / (reach * reach);
       if (far >= 1) continue;
-      const w = (1 - far) ** 1.4;
+      const w = (1 - far) ** (narrow ? 1.1 : 1.4);
       // Creases rather than a smooth bowl.
       const crease = 0.65 + 0.5 * Math.sin(p0[i] * 31 + p0[i + 1] * 47) * Math.sin(p0[i + 1] * 38 - p0[i + 2] * 29);
       const push = depth * w * crease;
-      p[i] = clamp(p[i] + dx * push, p0[i] - DEEPEST, p0[i] + DEEPEST);
-      p[i + 2] = clamp(p[i + 2] + dz * push, p0[i + 2] - DEEPEST, p0[i + 2] + DEEPEST);
-      p[i + 1] -= push * 0.25 * random();
+      p[i] = clamp(p[i] + dx * push, p0[i] - deepest, p0[i] + deepest);
+      p[i + 2] = clamp(p[i + 2] + dz * push, p0[i + 2] - deepest, p0[i + 2] + deepest);
+      // The hood folds up over a trunk, and sinks against a wall.
+      p[i + 1] += push * (narrow && p0[i + 1] > 0.72 ? 0.45 : -0.25) * random();
       for (const c of [0, 1, 2]) n[i + c] = clamp(n[i + c] + (random() - 0.5) * 120 * w * (0.4 + hard), -127, 127);
       const surface = s[k * 2];
       if (breaks && w > 0.2 && surface >= SURFACE.headlight && surface <= SURFACE.signal) {

@@ -119,7 +119,7 @@ export class SettingsPanel {
         "Voiture",
         el("p", { class: "label" }, "Moteur"),
         choice("motor", MOTORS, r.motor, (motor) => this.actions.change({ ...r, motor })),
-        this.check("assist", "Freiner tout seul devant les passants", r.assist, (assist) => ({ assist })),
+        this.check("gentle", "Freiner tout seul devant les passants", r.gentle, (gentle) => ({ gentle })),
         this.check("damage", "La voiture s'abîme dans les chocs", r.damage, (damage) => ({ damage })),
         this.check("mends", "Elle se répare seule après une minute sans choc", r.mends, (mends) => ({ mends })),
       ),

@@ -1,4 +1,4 @@
-/** What people say to the player: stuck behind them, nearly run into, honked at, or let through. Most of them are kind or funny; a bus driver is always patient. */
+/** What people say to the player: stuck behind them, nearly run into, knocked down, honked at, or let through. Most of them are kind or funny; a bus driver is always patient. */
 export const WORDS = {
   blocked: [
     "Prends ton temps.",
@@ -54,6 +54,31 @@ export const WORDS = {
     "Merci chef !",
     "Bonne journée !",
     "Ça fait plaisir, merci.",
+  ],
+  hurt: [
+    "Aïe ! Ça va pas, non ?",
+    "Rien de cassé... je crois.",
+    "Mon dos !",
+    "Et mes courses, alors ?",
+    "Tu l'as eu où, ton permis ?",
+    "Ouille, ouille, ouille...",
+    "J'ai vu trois lampadaires d'un coup.",
+    "On regarde la route, d'habitude !",
+    "T'as de la chance que je sois souple.",
+    "Bon. Je finis à pied.",
+    "Je vais boiter jusqu'à dimanche.",
+    "La prochaine fois, klaxonne !",
+  ],
+  shocked: [
+    "Oh ! Vous avez vu ça ?",
+    "Ça va ? Rien de cassé ?",
+    "Eh, on s'arrête quand on renverse quelqu'un !",
+    "J'ai tout filmé.",
+    "Quelle cascade...",
+    "On lève le pied, un peu !",
+    "Il faut appeler quelqu'un ?",
+    "Mais ça va pas la tête ?",
+    "Ouf, ça bouge encore.",
   ],
   waits: ["Vas-y, passe.", "Passe, je t'en prie.", "Allez-y, j'attends.", "Après toi !", "Je suis pas pressé, vas-y.", "Passe, passe."],
 };

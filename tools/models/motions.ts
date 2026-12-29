@@ -83,6 +83,11 @@ const TAKES = Object.fromEntries<Take>([
   ["f.call", { from: "xyz", file: "f_cell_phone_talk_01", most: 8 }],
   ["m.door", { from: "static", file: "m_try_door_outwards", once: true, quick: true }],
   ...both("xyz", { sitdown: "sit_down_chair_01", standup: "sit_stand_up_chair_01" }, { once: true, quick: true }),
+  ["m.rise", { from: "xy", file: "m_crouch_out", once: true, quick: true }],
+  ["f.rise", { from: "static", file: "f_crouch_out", once: true, quick: true }],
+  ["m.duck", { from: "xy", file: "m_crouch_in", once: true, quick: true }],
+  ["f.duck", { from: "static", file: "f_crouch_in", once: true, quick: true }],
+  ...both("static", { crouch: "crouch_idle" }, { most: 6 }),
 ]);
 
 const body = await scene(MODEL);

@@ -29,7 +29,7 @@ export class Frozen {
     private readonly a: Attitude,
     private readonly seat = 0.45,
     private readonly seed = 0,
-    private readonly look: Look = {},
+    readonly look: Look = {},
   ) {
     this.plays = PLAYS[a] ?? [];
     this.turn = seed % Math.max(1, this.plays.length);
@@ -51,7 +51,8 @@ export class Frozen {
     const play = this.plays[this.turn];
     return play ? lasts(`${human.sex}.${play}`) : 1;
   }
-  private pose(human: Human) {
+  /** Puts another body in the same pose. */
+  pose(human: Human) {
     const play = this.plays[this.turn];
     if (play) human.still(play, this.clock, SITS.has(this.a) ? this.seat : undefined);
     else human.hold(this.a, this.seat, this.seed);

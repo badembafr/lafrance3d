@@ -40,7 +40,8 @@ export async function loadMotions() {
 }
 const channels = () => 3 + count * 3;
 export const lasts = (name: string) => clips[name].frames / clips[name].fps;
-export const known = (name: string) => name in clips;
+/** Speed at which somebody was recorded, in m/s, for the body of the recordings. */
+export const gaitSpeed = (name: string) => clips[name].speed;
 
 /** The pose of a body at one instant: shift of the pelvis, in shares of its height, then four numbers for the turn of each bone. */
 export type Pose = Float32Array;

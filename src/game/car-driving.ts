@@ -47,8 +47,8 @@ export interface Driver extends Mobile {
   damage: number;
   /** Tires, front left, front right, rear left, rear right: from 0, as new, to 1, flat. Each hard edge wears them. */
   worn: [number, number, number, number];
-  /** Blows of the last step, in the frame of the car, for whoever dents it: where, which way it pushes, and speed in m/s. */
-  blows: { x: number; z: number; dx: number; dz: number; speed: number }[];
+  /** Blows of the last step, in the frame of the car, for whoever dents it: where, which way it pushes, speed in m/s, and whether a trunk or a post digs in. */
+  blows: { x: number; z: number; dx: number; dz: number; speed: number; narrow?: boolean }[];
 }
 /** A tire is empty from here; an edge met harder than this, in meters times m/s, starts to wear it. */
 export const FLAT = 1;
@@ -149,6 +149,9 @@ function emergencyBraking(p: Driver, k: Command, people: Iterable<{ x: number; z
 
 /** Damage done by a blow, in m/s: nothing at walking pace, a scratch at 30 km/h, half a wreck at 100. */
 const hurt = (blow: number) => 0.6 * (Math.max(0, blow - 4) / 26) ** 1.5;
+
+/** A trunk or a post, where all the strength goes to one place, does more harm than a wall. */
+const DIGS = 1.8;
 
 /** What is left of the grip on a wet road. */
 const WET = 0.62;
@@ -304,11 +307,18 @@ function collide(p: Driver, terrain: Terrain, dt: number) {
     const toward = -(vx * nx + vz * nz);
     if (toward <= 0) continue;
     p.impact = Math.max(p.impact, toward);
-    p.damage = Math.min(1, p.damage + hurt(toward));
+    p.damage = Math.min(1, p.damage + hurt(toward) * (impact.narrow ? DIGS : 1));
     if (toward > 3) {
       // In the frame of the car: ahead, and to the right.
       const [ahead, right] = [nx * cx + nz * cz, nz * cx - nx * cz];
-      p.blows.push({ x: d - ahead * (Math.abs(d) > 1 ? 0.85 : 0.2), z: -right * HALF_WIDTH, dx: ahead, dz: right, speed: toward });
+      p.blows.push({
+        x: d - ahead * (Math.abs(d) > 1 ? 0.85 : 0.2),
+        z: -right * HALF_WIDTH,
+        dx: ahead,
+        dz: right,
+        speed: toward,
+        narrow: impact.narrow,
+      });
       if (toward > 9 && Math.abs(d) > 1) wear(p, (d > 0 ? 0 : 2) + (right < 0 ? 1 : 0), (toward - 9) * 0.06);
     }
     const lever = d * (cx * nz - cz * nx);

@@ -27,10 +27,11 @@ import { Country } from "../world/country.ts";
 import { finishOf } from "../world/life/cars/finishes.ts";
 import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
-import { Smoke } from "../world/life/cars/smoke.ts";
+import { Clouds } from "../world/life/clouds.ts";
 import { Crowd, type Walker } from "../world/life/crowd.ts";
 import { morePeople } from "../world/life/human.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
+import { Shards } from "../world/life/shards.ts";
 import { findSidewalks } from "../world/life/sidewalks.ts";
 import { MODULES } from "../world/life/tramset.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "../world/material-maps.ts";
@@ -218,6 +219,8 @@ const SHOTS = {
 /** How much a bush slows down who goes through, per second. */
 const HELD_BACK: Record<Mode, number> = { flyover: 0, tour: 0, car: 0.9, bike: 2, foot: 2.6 };
 
+const at3 = ([x, z]: V2, y: number): [number, number, number] => [x, y, z];
+
 /** The current game session: the player, everything that moves around them, and the display loop. */
 export class Session {
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.25, 2500);
@@ -265,7 +268,10 @@ export class Session {
   private readonly lamps = new Map<Scenery, Source[]>();
   private readonly torn = new LeafBurst();
   private readonly spray = new Spray();
-  private readonly smoke = new Smoke();
+  private readonly clouds = new Clouds();
+  private readonly shards: Shards;
+  /** Puffs of a hurt motor still to come. */
+  private fumes = 0;
   /** Turns of the wheels since the start, for the flap of an empty tire; time before the next splash of each front wheel. */
   private turned = 0;
   /** Seconds since the last blow. */
@@ -340,6 +346,10 @@ export class Session {
       vehicles: () => this.traffic.vehicles(),
       rush: () => this.rush(),
       says: (m, why) => this.answer(m, why),
+      struck: (m, speed) => {
+        const { d } = this.hear(m.human.group.position);
+        this.sounds.thud(clamp(speed / 12, 0.3, 1) * clamp(1.4 - d / 20, 0, 1));
+      },
     });
     const screen = {
       announce: (text: string) => dashboard.announce(text),
@@ -379,7 +389,11 @@ export class Session {
       limits: country.limits,
       most: (p) => this.journey.most(p),
       water: (p) => country.water(p) !== null,
-      knock: (at, radius, vx, vz) => (walls.cellar(at.x, at.z) ? 0 : (this.breakables.get(country.at(at.x, at.z)!)?.knock(at, radius, vx, vz) ?? 0)),
+      knock: (at, radius, vx, vz) => {
+        if (walls.cellar(at.x, at.z)) return 0;
+        const people = this.mode === "car" && !this.settings.gentle ? this.crowd.knock(at, radius, vx, vz) : 0;
+        return Math.hypot(people, this.breakables.get(country.at(at.x, at.z)!)?.knock(at, radius, vx, vz) ?? 0);
+      },
     };
 
     this.canal = this.openCanal();
@@ -464,8 +478,9 @@ export class Session {
       },
       mobile,
     );
-    this.marks = new TireMarks(() => car.dimensions, this.terrain.ground);
-    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group, this.smoke.points);
+    this.marks = new TireMarks(() => car.dimensions, this.terrain.ground, this.clouds, country.grass);
+    this.shards = new Shards(mobile, country.street);
+    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group, this.clouds.points, this.shards.mesh);
     this.studio = this.preparePhoto();
     this.outOfReflections = this.objectsOutOfReflections();
     this.image.sun = atmosphere.sun;
@@ -495,6 +510,11 @@ export class Session {
     const breakables = new Breakables(drawn, [...street.discs, ...(structures?.discs ?? [])], panels, walls, ground, (crash, x, z) => {
       const { d, side } = this.hear({ x, z });
       this.sounds.smash(crash.strength, crash.metal, d, side);
+      const y = ground(x, z);
+      const { v, heading } = this.driver;
+      const [vx, vz] = [Math.cos(heading) * v * 0.5, Math.sin(heading) * v * 0.5];
+      this.shards.burst(crash.metal ? "metal" : "wood", 6 + Math.round(crash.strength * 10), x, y + 0.4, z, vx, vz);
+      for (let k = 0; k < 4; k++) this.clouds.puff("dust", x, y + 0.15, z, 0.5 + crash.strength * 0.5, vx * 0.4, 0.4, vz * 0.4);
     });
     this.scene.add(breakables.group);
     this.breakables.set(district, breakables);
@@ -1133,6 +1153,8 @@ export class Session {
 
     this.crossLeaves(dt);
     this.spray.animate(dt);
+    this.clouds.animate(dt);
+    this.shards.animate(dt);
     const { x, z } = this.player;
     for (const b of this.breakables.values()) b.animate(dt, this.player);
     for (const { gates } of country.near(x, z, CLOSE)) {
@@ -1256,8 +1278,9 @@ export class Session {
     if (why === "waits" && this.mode !== "car") return;
     const who = this.crowd.walkers.indexOf(m);
     // In a real street most people say nothing, and nobody speaks to someone who comes from behind.
-    if ((why !== "honked" && who % QUIET.one) || !this.crowd.sees(m, this.player)) return;
-    this.speakUp(why === "honked" ? QUIET.honked : QUIET.usual, () => this.shouts.say(why, m.human.group, 1.95));
+    const loud = why === "hurt" || why === "shocked";
+    if (!loud && ((why !== "honked" && who % QUIET.one) || !this.crowd.sees(m, this.player))) return;
+    this.speakUp(why === "honked" || loud ? QUIET.honked : QUIET.usual, () => this.shouts.say(why, m.human.group, 1.95));
   }
 
   /** One voice at a time in the street, then a silence, in seconds. */
@@ -1290,10 +1313,11 @@ export class Session {
     yield* this.traffic.circles();
   }
 
-  /** Those for whom the car brakes by itself: everybody if the player wants help, otherwise only those who cannot get out of the way. */
+  /** Those for whom the car brakes by itself, if the player has asked for it. */
   private inTheWay() {
-    const { walkers, cornered, standing } = this.crowd;
-    const moving = this.settings.assist ? walkers.filter((m) => m.human.group.visible) : cornered;
+    if (!this.settings.gentle) return [];
+    const { walkers, standing } = this.crowd;
+    const moving = walkers.filter((m) => m.human.group.visible);
     const { x, z } = this.driver;
     // Someone behind a wall or a fence is in nobody's way: the car would stop for no reason that its driver can see.
     return [...moving.map((m) => m.human.group.position), ...standing].filter(
@@ -1320,7 +1344,11 @@ export class Session {
       this.heal();
       this.dashboard.announce("Ta voiture est comme neuve");
     }
-    for (const { speed, ...blow } of a.blows) if (this.settings.damage) car.dent({ ...blow, hard: clamp((speed - 3) / 20, 0, 1) });
+    for (const { speed, ...blow } of a.blows) {
+      const hard = clamp((speed - 3) / 20, 0, 1);
+      if (this.settings.damage) car.dent({ ...blow, hard });
+      this.scatter(blow, hard);
+    }
     if (a.impact > unhurt + 1.2) this.sounds.crash(Math.min(1, a.impact / 14));
     const under = underWheels(ground, a, car.dimensions);
     const flat = a.worn.map((w) => Number(w >= FLAT));
@@ -1368,7 +1396,9 @@ export class Session {
     this.turned = turns;
     const [c, s] = [Math.cos(a.heading), Math.sin(a.heading)];
     this.ahead.set(a.x + c * front * 0.9, a.y + 0.85, a.z + s * front * 0.9);
-    this.smoke.animate(dt, a.damage > LIMPS ? clamp((a.damage - LIMPS) * 1.6, 0.2, 1) : 0, this.ahead, c * a.v, s * a.v);
+    const fumes = a.damage > LIMPS ? clamp((a.damage - LIMPS) * 1.6, 0.2, 1) : 0;
+    for (this.fumes += fumes * 11 * dt; this.fumes >= 1; this.fumes--)
+      this.clouds.puff("motor", this.ahead.x, this.ahead.y, this.ahead.z, fumes, c * a.v * 0.25, 0.4, s * a.v * 0.25);
     if (wet < 0.3) return;
     for (const k of [0, 1]) {
       this.splashes[k] -= dt;
@@ -1383,6 +1413,31 @@ export class Session {
       this.sounds.splash(strength * 0.4);
       this.splashes[k] = 0.09;
     }
+  }
+
+  /** What a blow throws off: glass, plastic and dust; against a tree, bark, and leaves that keep falling. */
+  private scatter({ x, z, dx, dz, narrow }: { x: number; z: number; dx: number; dz: number; narrow?: boolean }, hard: number) {
+    const { driver: a, shards, clouds } = this;
+    const [c, s] = [Math.cos(a.heading), Math.sin(a.heading)];
+    const at: V2 = [a.x + c * x - s * z, a.z + s * x + c * z];
+    const y = a.y + 0.55;
+    // Bits fly back from what was hit, and along the car.
+    const [vx, vz] = [(c * dx - s * dz) * (1 + 5 * hard), (s * dx + c * dz) * (1 + 5 * hard)];
+    const many = (n: number) => Math.round(n * (0.25 + hard));
+    if (hard > 0.12) shards.burst("glass", many(16), ...at3(at, y + 0.1), vx, vz);
+    shards.burst("plastic", many(9), ...at3(at, y), vx, vz);
+    const tree = narrow ? this.treeAt([at[0] - (c * dx - s * dz) * 0.4, at[1] - (s * dx + c * dz) * 0.4]) : null;
+    if (tree) {
+      const [tx, ty, tz, tall, radius] = tree;
+      shards.burst("bark", many(16), ...at3(at, y + 0.1), vx, vz);
+      shards.leaves(many(70), tx, ty + tall * 0.45, tz, radius * 0.8, tall * 0.4);
+    } else shards.burst("plaster", many(10), ...at3(at, y), vx, vz);
+    for (let k = 0; k < 2 + Math.round(hard * 6); k++)
+      clouds.puff(tree ? "soil" : "plaster", at[0], y - 0.3 + Math.random() * 0.5, at[1], 0.4 + hard, vx * 0.5, 0.3, vz * 0.5);
+  }
+  /** The tree whose trunk stands there. */
+  private treeAt(p: V2) {
+    return this.country.at(...p)?.trees.find((t) => Math.hypot(t[0] - p[0], t[2] - p[1]) < 1.1) ?? null;
   }
 
   /** As new: bodywork, lamps, tires, motor. */
@@ -1703,7 +1758,8 @@ export class Session {
       this.marks.group,
       this.torn.mesh,
       this.spray.group,
-      this.smoke.points,
+      this.clouds.points,
+      this.shards.mesh,
       skyDome,
       rain,
       horizon,

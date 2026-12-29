@@ -5,7 +5,7 @@ import { bytes, readJSON } from "../../data/reading.ts";
 import { bend } from "../../game/bike.ts";
 import { applyLighting, shared } from "../../rendering/atmosphere.ts";
 import { clamp } from "../../shared/geometry.ts";
-import { Gait, lasts, loadMotions, mix, modelBind, newPose, type Pose, read, type Sex } from "./motions.ts";
+import { Gait, gaitSpeed, lasts, loadMotions, mix, modelBind, newPose, type Pose, read, type Sex } from "./motions.ts";
 
 /**
  * People: bodies and clothes of the Microsoft Rocketbox library (MIT), written by tools/models/characters.ts, moved by recordings of real people.
@@ -87,6 +87,8 @@ const JAW = 21;
 const FINGERS = [22, 23];
 const HANDS = [8, 12];
 const PARENT = [-1, 0, 1, 2, 3, 2, 5, 6, 7, 2, 9, 10, 11, 0, 13, 14, 15, 0, 17, 18, 19, 4, 8, 12];
+/** Bones that carry the joints of a falling body, in the order of `ragdoll.ts`. */
+const FALLS = [BASIN, TORSO, HEAD, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19];
 /** What the upper body does while the legs do something else: how much each bone follows. */
 const UPPER = PARENT.map((_, k) => (k === TORSO ? 0.6 : (k > TORSO && k < 13) || k >= JAW ? 1 : 0));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -281,6 +283,9 @@ export class Human {
   pastime = "idle";
   /** From 0 to 1: the mouth of someone who speaks. */
   voice = 0;
+  /** Hurt, this person limps. */
+  limps = false;
+  private stride = 0;
 
   constructor(
     public name: string,
@@ -450,7 +455,10 @@ export class Human {
     this.fade = Math.min(1, this.fade + dt / (jump ? 0.14 : FADE));
     const { now, sex } = this;
     const tall = (this.L[BASIN].y / TALL) * this.scale;
-    if (wanted === "gait") this.gait.read(v, dt, tall, now);
+    if (wanted === "gait" && this.limps) {
+      this.stride += (v * dt) / (gaitSpeed(`${sex}.limp`) * tall);
+      read(`${sex}.limp`, this.stride, now);
+    } else if (wanted === "gait") this.gait.read(v, dt, tall, now);
     else if (wanted === "leap") read(`${sex}.sprint`, lasts(`${sex}.sprint`) * FLIGHT, now);
     else read(`${sex}.${wanted}`, this.clock, now);
     this.arms(dt);
@@ -458,6 +466,81 @@ export class Human {
     this.wear(now);
     if (!jump && v < RUNNING) this.land();
     this.applied();
+  }
+
+  /** Joints of the body as it stands now, in the scene, for whoever makes it fall. */
+  joints(): number[] {
+    this.group.updateMatrixWorld();
+    return FALLS.flatMap((i) => {
+      const p = this.p[i].clone();
+      if (i === HEAD) p.add(V(0, 0.09).applyQuaternion(this.q[HEAD]));
+      return p.applyMatrix4(this.group.matrixWorld).toArray();
+    });
+  }
+  /** Takes the pose of a body that fell. `at`: its joints in the scene, three numbers each. */
+  collapse(at: ArrayLike<number>) {
+    this.group.updateMatrixWorld();
+    const into = this.group.matrixWorld.clone().invert();
+    const j = FALLS.map((_, k) => V(at[k * 3], at[k * 3 + 1], at[k * 3 + 2]).applyMatrix4(into));
+    const to = (a: number, b: number) => j[b].clone().sub(j[a]);
+    const facing = (across: THREE.Vector3) => {
+      const up = to(0, 1).normalize();
+      const front = up.clone().cross(across).normalize();
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(front, up, front.clone().cross(up)));
+    };
+    this.p[BASIN].copy(j[0]);
+    this.q[BASIN].copy(facing(to(9, 12)));
+    this.q[TORSO].copy(facing(to(3, 6)));
+    this.q[BACK].slerpQuaternions(this.q[BASIN], this.q[TORSO], 0.5);
+    this.aim(NECK, this.q[TORSO], to(1, 2));
+    this.q[HEAD].copy(this.q[NECK]);
+    for (const [k, i] of [
+      [3, 5],
+      [6, 9],
+    ]) {
+      this.q[i].copy(this.q[TORSO]);
+      this.aim(i + 1, this.q[TORSO], to(k, k + 1));
+      this.aim(i + 2, this.q[i + 1], to(k + 1, k + 2));
+      this.q[i + 3].copy(this.q[i + 2]);
+    }
+    for (const [k, i] of [
+      [9, 13],
+      [12, 17],
+    ]) {
+      this.aim(i, this.q[BASIN], to(k, k + 1));
+      this.aim(i + 1, this.q[i], to(k + 1, k + 2));
+      this.q[i + 2].copy(this.q[i + 1]);
+      this.q[i + 3].copy(this.q[i + 1]);
+    }
+    this.atRest();
+    this.applied();
+    // Kept as a recording would be, so that the next motion starts from there.
+    const tall = this.L[BASIN].y;
+    this.now.set([j[0].x / tall, j[0].y / tall - 1, j[0].z / tall]);
+    for (let b = 0; b < PARENT.length; b++)
+      TURN.copy(this.fit[b])
+        .invert()
+        .premultiply(this.q[b])
+        .toArray(this.now, 3 + b * 4);
+    this.doing = "fallen";
+  }
+  /** Gets up from where the body lies, on bent legs first. Returns true once it stands. */
+  getUp(dt: number) {
+    const { now, sex } = this;
+    if (this.doing !== "rises") {
+      this.before.set(now);
+      this.fade = this.clock = 0;
+      this.doing = "rises";
+    }
+    this.t += dt;
+    this.fade = Math.min(1, this.fade + dt / RISES);
+    if (this.fade === 1) this.clock += dt;
+    read(`${sex}.rise`, this.clock, now);
+    if (this.fade < 1) mix(this.before, now, this.fade * this.fade * (3 - 2 * this.fade), now);
+    this.wear(now);
+    if (this.fade === 1) this.land();
+    this.applied();
+    return this.clock >= lasts(`${sex}.rise`);
   }
   private arms(dt: number) {
     const { gesture } = this;
@@ -843,6 +926,8 @@ export class Human {
 const TALL = 0.895;
 const RUNNING = 2;
 const FLIGHT = 0.36;
+/** Seconds from lying to crouching. */
+const RISES = 0.9;
 const TURN = new THREE.Quaternion();
 const ACROSS = V(0, 0, 1);
 /** What someone who does not walk is doing. */

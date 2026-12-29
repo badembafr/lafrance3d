@@ -52,7 +52,7 @@ export function push({ walls, movers }: Terrain, p: { x: number; z: number }, ra
     z += (nz / l) * (r + radius - l);
     hit = true;
   }
-  return { x, z, hit };
+  return { x, z, hit, narrow: wall.narrow };
 }
 
 function keepInside(p: { x: number; z: number }, limits: Area) {

@@ -27,6 +27,16 @@ function meeting(x: number, z: number, dx: number, dz: number, [a, b, c, d]: Seg
   return t > 0 && u >= 0 && u <= 1 ? t : Infinity;
 }
 
+/** Up to this radius, in meters, a trunk or a post digs into bodywork instead of flattening it. */
+const NARROW = 0.6;
+/** How far something must move to leave the walls it touches. `narrow`: a trunk or a post is among them. */
+export interface Push {
+  x: number;
+  z: number;
+  hit: boolean;
+  narrow?: boolean;
+}
+
 /** A room under the street: whoever is down there, below the `bar`, only meets its own walls. */
 export interface Cellar {
   bar: number;
@@ -157,12 +167,13 @@ export class Obstacles {
           }
   }
   /** Pushes a disc out of walls. Returns the applied correction. `through`: leaves do not stop it. `over`: height of its foot, which clears low walls. */
-  pushOut(p: { x: number; z: number }, r: number, through = false, over = 0): { x: number; z: number; hit: boolean } {
+  pushOut(p: { x: number; z: number }, r: number, through = false, over = 0): Push {
     const cellar = this.cellar(p.x, p.z);
     if (cellar) return cellar.walls.pushOut(p, r, through, over);
     let dx = 0;
     let dz = 0;
     let hit = false;
+    let narrow = false;
     for (let t = 0; t < 3; t++)
       for (const [a, b, c, d, , top] of this.near(p.x + dx - r, p.z + dz - r, p.x + dx + r, p.z + dz + r)) {
         if (over > top) continue;
@@ -190,9 +201,10 @@ export class Obstacles {
         dx += (nx / l) * (c + r - l);
         dz += (ny / l) * (c + r - l);
         hit = true;
+        narrow ||= c < NARROW;
       }
     }
-    return { x: dx, z: dz, hit };
+    return { x: dx, z: dz, hit, narrow };
   }
   /** First wall on the way from a to b: the share of the way before it, 1 if there is none, and its height. */
   first(a: V2, b: V2): { share: number; height: number } {
@@ -286,15 +298,19 @@ export class JoinedObstacles extends Obstacles {
   override addDiscs(l: Disc[], soft = false) {
     for (const q of l) this.at(q[0], q[1])?.addDiscs([q], soft);
   }
+  override removeDisc(disc: Disc) {
+    for (const { walls } of this.parts) walls.removeDisc(disc);
+  }
   override pushOut(p: { x: number; z: number }, r: number, through = false, over = 0) {
     const met = this.concerned(p.x - r, p.z - r, p.x + r, p.z + r);
     if (met.length === 1) return met[0].pushOut(p, r, through, over);
-    const total = { x: 0, z: 0, hit: false };
+    const total = { x: 0, z: 0, hit: false, narrow: false };
     for (const walls of met) {
-      const { x, z, hit } = walls.pushOut({ x: p.x + total.x, z: p.z + total.z }, r, through, over);
+      const { x, z, hit, narrow } = walls.pushOut({ x: p.x + total.x, z: p.z + total.z }, r, through, over);
       total.x += x;
       total.z += z;
       total.hit ||= hit;
+      total.narrow ||= narrow === true;
     }
     return total;
   }
