@@ -108,3 +108,5 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Cars queued for ever at the last meter of the map | they left it only once nobody looked | they drive on and dissolve (`going`, `rendering/vanish.ts`), then come back elsewhere |
 | The player got off a bus and was thrown 95 m away | the bus drives further than people may walk | the line ends inside `limits`: `carry` in `traffic.ts` |
 | A tall wall stood alone on a sidewalk, two meters in front of the windows | the laser sees the front of a terrace, not its short sides | `besideHouse` in `closures.ts`: it comes back to the house at both ends |
+| A roof floated above its wall, and one saw the sky through its ridge | walls and steps were computed from the slopes, the roof was drawn from its triangles | `roofs.ts`: they are read on the roof as it is drawn, and slivers between two slopes are given to one of them |
+| Balconies seen on a photo were missing | they were only laid on a front made of one panel | `fronts` in `zone/style.ts` |

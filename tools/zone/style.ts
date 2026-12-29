@@ -166,6 +166,17 @@ export function sharedWall(panel: Panel, self: number, neighbors: { i: number; p
 export const near = (panel: Panel, points: P[], d: number) => points.some((q) => distSegment(q, panel.a, panel.b) < d);
 
 /** Balconies: [x, y (altitude), z, angle, width, depth, color index]. */
+/** Whole fronts: under a roof with several slopes, a wall is made of several panels, as high as the lowest of them. */
+export function fronts<T extends Panel>(panels: T[]): T[] {
+  const whole: T[] = [];
+  for (const p of panels) {
+    const last = whole[whole.length - 1];
+    if (last && p.s > 0.01 && p.L === last.L && dist(p.a, last.b) < 0.03) {
+      whole[whole.length - 1] = { ...last, b: p.b, hA: Math.min(last.hA, p.hA), hB: Math.min(last.hB, p.hB) };
+    } else whole.push(p);
+  }
+  return whole;
+}
 export function balconies(panel: Panel, style: Style, bat: Survey | undefined, origin: { x: number; y: number }, color: number): number[][] {
   if (style.style !== 3 && style.style !== 4) return [];
   const nb = Math.floor(panel.L / style.baySpan);

@@ -17,7 +17,7 @@ import { withRecipes } from "./recipes.ts";
 import { regionOf } from "./regions.ts";
 import type { Panel } from "./roofs.ts";
 import { type Annex, reaches } from "./structures.ts";
-import { balconies, type Style, type Survey, styleOf } from "./style.ts";
+import { balconies, fronts, type Style, type Survey, styleOf } from "./style.ts";
 import { shrubsOf } from "./trees.ts";
 import { waterOf } from "./water.ts";
 import { findZone } from "./zone-index.ts";
@@ -80,7 +80,7 @@ buildings.forEach((b, i) => {
     if (survey.compositions) city.compositions[i] = survey.compositions.map(({ assumed: _, ...c }) => c);
     else delete city.compositions[i];
   }
-  for (const p of panels as (Panel & { shared: number })[])
+  for (const p of fronts(panels as (Panel & { shared: number })[]))
     if (p.shared < 1)
       for (const q of balconies(p, { style, storey, baySpan, seed, wall, accent, shop: false }, survey, { x: 0, y: 0 }, i))
         balcony.push(q.map((v, k) => (k < 6 ? +v.toFixed(2) : v)));

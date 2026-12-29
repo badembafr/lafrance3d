@@ -154,6 +154,50 @@ test("gable roof: ridge at the right height, no hole", () => {
   assert.ok(Math.abs(area - 80) < 0.1, `ground area ${area}`);
 });
 
+test("walls and roof always meet, under a dormer flush with the front and beside a lower wing", () => {
+  const e = { xmin: 0, ymin: 0, xmax: 40, ymax: 30 };
+  const pts = { x: [] as number[], y: [] as number[], z: [] as number[], c: [] as number[] };
+  const height = (x: number, y: number) => (x > 20 ? 34 + (x - 20) * 0.1 : y < 12.5 && x > 13 && x < 16 ? 36.4 : 38 - Math.abs(y - 14));
+  for (let x = 10; x < 28; x += 0.22)
+    for (let y = 10; y < 18; y += 0.22) {
+      pts.x.push(x);
+      pts.y.push(y);
+      pts.z.push(height(x, y));
+      pts.c.push(6);
+    }
+  const ring: [number, number][] = [
+    [10, 10],
+    [28, 10],
+    [28, 18],
+    [10, 18],
+    [10, 10],
+  ];
+  const { roof, panels } = modelRoof([ring], new PointCloud(e, pts), () => 30, null, { x: 0, y: 0 });
+  /** Height of the highest triangle over a point; y is to the north, z to the south. */
+  const over = (x: number, y: number) => {
+    let found = Number.NaN;
+    for (let i = 0; i < roof.pos.length; i += 9) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = roof.pos.slice(i, i + 9);
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(d) < 1e-9) continue;
+      const p = ((bz - cz) * (x - cx) + (cx - bx) * (-y - cz)) / d;
+      const q = ((cz - az) * (x - cx) + (ax - cx) * (-y - cz)) / d;
+      if (p < -1e-6 || q < -1e-6 || p + q > 1 + 1e-6) continue;
+      const h = p * ay + q * by + (1 - p - q) * cy;
+      if (!(found >= h)) found = h;
+    }
+    return found;
+  };
+  for (let x = 10.1; x < 28; x += 0.23) for (let y = 10.1; y < 18; y += 0.23) assert.ok(!Number.isNaN(over(x, y)), `hole at ${x}, ${y}`);
+  for (const { a, b, ground, hA, hB } of panels)
+    for (const t of [0.15, 0.5, 0.85]) {
+      const [x, y] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const inner = over(x + (19 - x) * 0.004, y + (14 - y) * 0.01);
+      assert.ok(Math.abs(ground + hA + (hB - hA) * t - inner) < 0.2, `wall at ${x.toFixed(1)}, ${y.toFixed(1)}`);
+    }
+  assert.ok(Math.max(...panels.map((p) => p.hA)) > 6, "the wall rises under the dormer");
+});
+
 test("a wall above a lower roof is straight, even when the laser hesitates; a real offset stays", () => {
   const read = (rows: string[]) => Int32Array.from(rows.join(""), (c) => (c === "#" ? 1 : 0));
   const straight = (rows: string[]) => {

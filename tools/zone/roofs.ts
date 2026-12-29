@@ -37,6 +37,38 @@ export interface Building3D {
 
 const STRIDE = 0.5;
 type T3 = [number, number, number];
+/** One slope of the roof, in the building frame: its outline, and the triangles that are drawn. */
+interface Face {
+  id: number;
+  shapes: [number, number][][][];
+  triangles: T3[][];
+}
+/** Lower than this, a step between two slopes is covered like them, in meters. */
+const FOLD = 0.8;
+/** On either side of an edge, this far from it, in meters. */
+const BESIDE = 0.03;
+
+/** Height of a face at a point, as it is drawn; `null` beside it. */
+function heightOn({ triangles }: Face, [u, v]: P) {
+  for (const [a, b, c] of triangles) {
+    const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if (Math.abs(d) < 1e-9) continue;
+    const p = ((b[1] - c[1]) * (u - c[0]) + (c[0] - b[0]) * (v - c[1])) / d;
+    const q = ((c[1] - a[1]) * (u - c[0]) + (a[0] - c[0]) * (v - c[1])) / d;
+    if (p > -1e-6 && q > -1e-6 && p + q < 1 + 1e-6) return p * a[2] + q * b[2] + (1 - p - q) * c[2];
+  }
+  return null;
+}
+/** The highest face over a point. */
+function highest(faces: Face[], p: P, except?: Face) {
+  let found: { face: Face; h: number } | null = null;
+  for (const face of faces) {
+    if (face === except) continue;
+    const h = heightOn(face, p);
+    if (h !== null && !(found && found.h >= h)) found = { face, h };
+  }
+  return found;
+}
 
 function leastSquares(pts: T3[]): Plan {
   let su = 0;
@@ -360,6 +392,7 @@ export function modelRoof(
     ])
       (creases.get(p) ?? creases.set(p, new Map()).get(p)!).set(q, s1);
   }
+  /** The face that covers a point: the one of its cell, or the one it was cut against. */
   const headcount = (u: number, v: number) => {
     let id = lab[Math.max(0, Math.min(ny - 1, Math.floor((v - v0) / STRIDE))) * nx + Math.max(0, Math.min(nx - 1, Math.floor((u - u0) / STRIDE)))];
     for (const [q, s] of creases.get(id) ?? [])
@@ -397,6 +430,7 @@ export function modelRoof(
   // Roof faces: union of the cells of each face, cut by the exact footprint.
   const bounds = poly.map((a) => [...a, a[0]]) as [number, number][][];
   const presents = new Set(lab);
+  const faces: Face[] = [];
   for (const id of presents) {
     const bands: [number, number][][][] = [];
     const links = creases.get(id);
@@ -474,80 +508,75 @@ export function modelRoof(
     } catch {
       shapes = [bounds];
     }
+    faces.push({ id, shapes, triangles: [] });
+  }
+  // Between faces that were cut, slivers belong to nobody: the face of their place takes them, and no hole is left.
+  try {
+    const slivers = clip.difference([bounds], ...faces.map((f) => f.shapes)) as [number, number][][][];
+    for (const s of slivers) {
+      const around = s[0].slice(1).reduce((sum, p, i) => sum + dist(s[0][i], p), 0);
+      if (Math.abs(signedArea(s[0])) < 0.002 * around) continue; // thinner than 4 mm
+      const [u, v] = [0, 1].map((k) => s[0].slice(1).reduce((sum, p) => sum + p[k], 0) / (s[0].length - 1));
+      faces.push({ id: headcount(u, v), shapes: [s], triangles: [] });
+    }
+  } catch {
+    // Too thin to be cut: nobody will see them.
+  }
+  for (const { id, shapes, triangles } of faces)
     for (const f of shapes) {
       const an = f.map((r) => r.slice(0, -1).map((p) => new Vector2(p[0], p[1])));
       if (ShapeUtils.isClockWise(an[0])) an[0].reverse();
       for (const t of an.slice(1)) if (!ShapeUtils.isClockWise(t)) t.reverse();
       const all = an.flat();
-      for (const [a, b, c] of ShapeUtils.triangulateShape(an[0], an.slice(1)))
-        pose(
-          roof,
-          [a, b, c].map((k): T3 => [all[k].x, all[k].y, top(plans[id], all[k].x, all[k].y)]),
-        );
-    }
-  }
-
-  // Steps between two faces.
-  const jump = (k: number, q: number, a: P, b: P) => {
-    if (lab[k] === lab[q] || creases.get(lab[k])?.has(lab[q]) || !inPolygon([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], poly)) return;
-    const p = plans[lab[k]];
-    const r = plans[lab[q]];
-    const [p1, p2, r1, r2] = [top(p, ...a), top(p, ...b), top(r, ...a), top(r, ...b)];
-    if (Math.max(Math.abs(p1 - r1), Math.abs(p2 - r2)) < 0.02) return;
-    // The panel looks from the high face to the low one; a -> b leaves q on the right.
-    if (p1 + p2 > r1 + r2)
-      pose(
-        wall,
-        [
-          [...a, Math.min(p1, r1)],
-          [...b, Math.min(p2, r2)],
-          [...b, p2],
-          [...a, p1],
-        ],
-        [
-          [0, -9],
-          [0, -9],
-          [0, -9],
-          [0, -9],
-        ],
-      );
-    else
-      pose(
-        wall,
-        [
-          [...b, Math.min(p2, r2)],
-          [...a, Math.min(p1, r1)],
-          [...a, r1],
-          [...b, r2],
-        ],
-        [
-          [0, -9],
-          [0, -9],
-          [0, -9],
-          [0, -9],
-        ],
-      );
-  };
-  // One panel for as long as the same two faces stay side by side.
-  const alike = (k: number, q: number, m: number, n: number) => lab[k] === lab[m] && lab[q] === lab[n];
-  for (let i = 0; i + 1 < nx; i++)
-    for (let j = 0, end = 0; j < ny; j = end) {
-      const k = j * nx + i;
-      end = j + 1;
-      const inside = (n: number) => inPolygon([u0 + (i + 1) * STRIDE, v0 + (n + 0.5) * STRIDE], poly);
-      if (inside(j)) while (end < ny && alike(k, k + 1, end * nx + i, end * nx + i + 1) && inside(end)) end++;
-      jump(k, k + 1, [u0 + (i + 1) * STRIDE, v0 + j * STRIDE], [u0 + (i + 1) * STRIDE, v0 + end * STRIDE]);
-    }
-  for (let j = 0; j + 1 < ny; j++)
-    for (let i = 0, end = 0; i < nx; i = end) {
-      const k = j * nx + i;
-      end = i + 1;
-      const inside = (n: number) => inPolygon([u0 + (n + 0.5) * STRIDE, v0 + (j + 1) * STRIDE], poly);
-      if (inside(i)) while (end < nx && alike(k, k + nx, j * nx + end, j * nx + end + nx) && inside(end)) end++;
-      jump(k, k + nx, [u0 + end * STRIDE, v0 + (j + 1) * STRIDE], [u0 + i * STRIDE, v0 + (j + 1) * STRIDE]);
+      for (const corners of ShapeUtils.triangulateShape(an[0], an.slice(1))) {
+        const triangle = corners.map((k): T3 => [all[k].x, all[k].y, top(plans[id], all[k].x, all[k].y)]);
+        triangles.push(triangle);
+        pose(roof, triangle);
+      }
     }
 
-  // Outer walls: from the ground to the roof edge, with its height changes.
+  // Steps between two faces: from the edge of the higher one down to the other, as they are really drawn.
+  for (const high of faces)
+    for (const f of high.shapes)
+      for (const ring of f)
+        for (let i = 1; i < ring.length; i++) {
+          const [a, b] = [ring[i - 1], ring[i]];
+          const l = dist(a, b);
+          if (l < 0.02) continue;
+          const d: P = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+          const at = (s: number, aside: number): P => [a[0] + d[0] * s - d[1] * aside, a[1] + d[1] * s + d[0] * aside];
+          const side = heightOn(high, at(l / 2, BESIDE)) === null ? -1 : 1;
+          const n = Math.max(1, Math.round(l / 0.25));
+          const beside = (k: number) => {
+            const p = at(((k + 0.5) * l) / n, -side * BESIDE);
+            const own = heightOn(high, at(((k + 0.5) * l) / n, side * BESIDE));
+            const low = own === null || !inPolygon(p, poly) ? null : highest(faces, p, high);
+            return low && low.h < own! - 0.03 ? low.face : null;
+          };
+          for (let k = 0, end = 0; k < n; k = end) {
+            const low = beside(k);
+            end = k + 1;
+            if (!low) continue;
+            while (end < n && beside(end) === low) end++;
+            const [s, e] = [(k * l) / n, (end * l) / n];
+            const near = (t: number) => Math.max(0.01, Math.min(l - 0.01, t));
+            const [h0, h1] = [s, e].map((t) => heightOn(high, at(near(t), side * BESIDE)) ?? top(plans[high.id], ...at(t, 0)));
+            const [l0, l1] = [s, e].map((t) => heightOn(low, at(near(t), -side * BESIDE)) ?? top(plans[low.id], ...at(t, 0)));
+            const [A, B] = [at(s, 0), at(e, 0)];
+            const quad: T3[] = [
+              [...A, Math.min(h0, l0)],
+              [...B, Math.min(h1, l1)],
+              [...B, h1],
+              [...A, h0],
+            ];
+            // It looks away from the higher face. A small one is a fold of the roof, not a piece of wall.
+            const out = side > 0 ? quad : [quad[1], quad[0], quad[3], quad[2]];
+            if (Math.max(h0 - l0, h1 - l1) < FOLD) pose(roof, out);
+            else pose(wall, out, Array(4).fill([0, -9]));
+          }
+        }
+
+  // Outer walls: from the ground to the edge of the roof, as it is really drawn.
   let ridge = 0;
   for (const p of presents) ridge = Math.max(ridge, plans[p].max - minGround);
   for (const an of poly) {
@@ -558,23 +587,35 @@ export function modelRoof(
       if (L < 0.02) continue;
       const d: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
       const n = Math.max(1, Math.round(L / 0.2));
-      const facet = (t: number) => {
-        const u = a[0] + d[0] * t - d[1] * 0.06;
-        const v = a[1] + d[1] * t + d[0] * 0.06;
-        return headcount(u, v);
+      const above = (s: number) => {
+        const t = Math.max(0.01, Math.min(L - 0.01, s));
+        return highest(faces, [a[0] + d[0] * t - d[1] * BESIDE, a[1] + d[1] * t + d[0] * BESIDE]);
       };
-      for (let k = 0; k < n; ) {
-        const id = facet(((k + 0.5) * L) / n);
-        let f = k + 1;
-        while (f < n && facet(((f + 0.5) * L) / n) === id) f++;
-        const s = (k * L) / n;
-        const e = (f * L) / n;
-        const A: P = [a[0] + d[0] * s, a[1] + d[1] * s];
-        const B: P = [a[0] + d[0] * e, a[1] + d[1] * e];
-        const hA = top(plans[id], ...A);
-        const hB = top(plans[id], ...B);
-        panels.push({ a: world(A), b: world(B), ground: minGround, hA: hA - minGround, hB: hB - minGround, s, L });
-        k = f;
+      const samples = Array.from({ length: n }, (_, k) => above(((k + 0.5) * L) / n));
+      const raise = (k: number, f: number, id: number) => {
+        const [s, e] = [(k * L) / n, (f * L) / n];
+        const P = (t: number): P => [a[0] + d[0] * t, a[1] + d[1] * t];
+        const end = (t: number) => {
+          const q = above(t);
+          return q?.face.id === id ? q.h : top(plans[id], ...P(t));
+        };
+        const [hA, hB] = [end(s), end(e)];
+        // Bent at the edge of the roof, the wall bends with it.
+        let [worst, where] = [0.12, 0];
+        for (let m = k + 1; m < f - 1; m++) {
+          const off = Math.abs((samples[m]?.h ?? hA) - (hA + ((hB - hA) * (m + 0.5 - k)) / (f - k)));
+          if (off > worst) [worst, where] = [off, m];
+        }
+        if (where) {
+          raise(k, where, id);
+          raise(where, f, id);
+        } else panels.push({ a: world(P(s)), b: world(P(e)), ground: minGround, hA: hA - minGround, hB: hB - minGround, s, L });
+      };
+      const idAt = (k: number) => samples[k]?.face.id ?? lab[0];
+      for (let k = 0, f = 0; k < n; k = f) {
+        f = k + 1;
+        while (f < n && idAt(f) === idAt(k)) f++;
+        raise(k, f, idAt(k));
       }
     }
   }

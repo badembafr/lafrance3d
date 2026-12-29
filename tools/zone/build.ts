@@ -31,7 +31,7 @@ import { download, throughProxy } from "./sources/cache.ts";
 import { altitudes, read } from "./sources/ign.ts";
 import { staircases } from "./stairs.ts";
 import { erase, type Reach, type RetainingWall, reaches, type Structures, supports, toMap } from "./structures.ts";
-import { balconies, near, type Style, sharedWall, styleOf } from "./style.ts";
+import { balconies, fronts, near, type Style, sharedWall, styleOf } from "./style.ts";
 import { canopies, detectBushes, detectTrees, shrubsOf, type Tree } from "./trees.ts";
 import { centimeters, waterOf } from "./water.ts";
 import { findZone } from "./zone-index.ts";
@@ -357,8 +357,10 @@ z.buildings.forEach((b: any, i: number) => {
           .concat(shop && !b.from ? 1 : 0)
           .concat(b.from ? Math.round(b.from * 100) : []),
       );
-      if (sharedWall(panel, i, neighbors) < 1)
-        for (const q of balconies(panel, style, surveys[b.id], ORIGIN, i)) balcony.push(q.map((v, k) => (k < 6 ? +v.toFixed(2) : v)));
+    }
+    for (const front of fronts(r.panels as Panel[])) {
+      if (sharedWall(front, i, neighbors) < 1)
+        for (const q of balconies(front, style, surveys[b.id], ORIGIN, i)) balcony.push(q.map((v, k) => (k < 6 ? +v.toFixed(2) : v)));
     }
   }
   styles.push(style);
