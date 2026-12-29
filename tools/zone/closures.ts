@@ -9,7 +9,7 @@ interface Strip {
 interface Closing {
   // biome-ignore lint/suspicious/noExplicitAny: surveys, as `structures.json` gives them
   structures: Record<string, any>;
-  /** Walls read by the laser: x, z, x, z, height. */
+  /** Walls read by the laser: x, z, x, z, height, then how each end looks (see `finishEnds`) and the wall it goes on. They are changed in place. */
   lowWalls: number[][];
   /** Outlines of the buildings. */
   buildings: P[][];
@@ -59,7 +59,10 @@ export function closeSlits({ structures, lowWalls, buildings, ways }: Closing) {
       },
     })),
     ...(structures.doors ?? []).map((d: { a: P; b: P }) => ({ pts: [d.a, d.b] })),
-    ...lowWalls.map((w) => ({ pts: [[w[0], w[1]] as P, [w[2], w[3]] as P] })),
+    ...lowWalls.map((w, k) => ({
+      pts: [[w[0], w[1]] as P, [w[2], w[3]] as P],
+      go: (a: P, b: P) => void lowWalls.push([...round(a), ...round(b), w[4], 0, 0, w[7] ?? k]),
+    })),
   ];
   const pieces = strips.flatMap(({ pts }, owner) => pts.slice(1).map((b, i) => ({ owner, a: pts[i], b })));
   const facades = buildings.flatMap((ring) => ring.map((b, i) => ({ owner: -1, a: ring[(i || ring.length) - 1], b })));
@@ -88,5 +91,45 @@ export function closeSlits({ structures, lowWalls, buildings, ways }: Closing) {
     }
   });
   for (const k of ["walls", "grilles", "gates"] as const) if (added[k].length) structures[k] = [...(structures[k] ?? []), ...added[k]];
+  finishEnds({ structures, lowWalls, buildings, ways }, facades);
   return closed;
+}
+
+/** How a wall stops: held by something, on a pier, or fallen down. */
+export const END = { held: 0, pier: 1, fallen: 2 } as const;
+/** Lower than this, a wall that has fallen would only look like a mistake. */
+const TALL = 1.5;
+/** One loose end out of so many has fallen down: a street of ruins is not a street. */
+const RUIN = 4;
+/**
+ * What stays open after that is open on purpose, and shows it: the wall stops on a pier, as a mason builds it, or it fell down long ago,
+ * and the way through is a shortcut for whoever finds it. Never beside a building or in the middle of a path, where rubble would stop people.
+ */
+function finishEnds({ structures, lowWalls, ways }: Closing, facades: { a: P; b: P }[]) {
+  const others: { a: P; b: P }[] = [
+    ...facades,
+    ...["walls", "grilles", "retainingWalls"].flatMap((k) =>
+      ((structures[k] ?? []) as { pts: P[] }[]).flatMap(({ pts }) => pts.slice(1).map((b, i) => ({ a: pts[i], b }))),
+    ),
+    ...((structures.gates ?? []) as { de: P; a: P }[]).map((g) => ({ a: g.de, b: g.a })),
+    ...((structures.doors ?? []) as { a: P; b: P }[]),
+  ];
+  const own = lowWalls.map((w) => ({ a: [w[0], w[1]] as P, b: [w[2], w[3]] as P }));
+  lowWalls.forEach((w, k) => {
+    const ends = (
+      [
+        [w[0], w[1]],
+        [w[2], w[3]],
+      ] as P[]
+    ).map((end, side) => {
+      const held = [...others, ...own.filter((_, i) => i !== k)].some(({ a, b }) => distSegment(end, a, b) < HELD);
+      if (held) return END.held;
+      const long = Math.hypot(w[2] - w[0], w[3] - w[1]) > 3;
+      const clear =
+        !facades.some(({ a, b }) => distSegment(end, a, b) < 3) && !ways.some((l) => l.some((b, i) => i > 0 && distSegment(end, l[i - 1], b) < 1.6));
+      const luck = Math.abs(Math.round(end[0] * 7.3) * 31 + Math.round(end[1] * 5.9) * 17 + side) % RUIN;
+      return w[4] >= TALL && long && clear && !luck ? END.fallen : END.pier;
+    });
+    lowWalls[k] = [w[0], w[1], w[2], w[3], w[4], ends[0], ends[1], w[7] ?? k];
+  });
 }

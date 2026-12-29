@@ -29,19 +29,102 @@
   },
   "BATIMENT0000000243400870": {
     "recipe": "haussmann",
-    "wall": "#cbbd9f",
-    "note": "pierre et brique claire, balcons noirs : station de tram, photo libre du 17/07/2022"
+    "wall": "#b9ab92",
+    "accent": "#2b2d2f",
+    "note": "deux façades : à gauche un immeuble bas en enduit taupe, à droite un immeuble de brique rouge et de pierre en harpe, balcon filant au dernier étage, corniches sur consoles : photos libres du 26/05/2020 (commons-90674978, 90674989, 90674991, 90674995)",
+    "compositions": [
+      {
+        "heading": 226,
+        "length": 11.39,
+        "storeys": 3.1,
+        "wall": "#aba18e",
+        "materialMap": "plaster",
+        "ornaments": {
+          "trim": "#a0967f",
+          "blocks": false,
+          "windows": [1.3, 3.5, 5.7, 7.9, 10.1]
+        }
+      },
+      {
+        "heading": 226,
+        "length": 13.6,
+        "storeys": 3.1,
+        "wall": "#ad5a40",
+        "materialMap": "brick",
+        "ornaments": {
+          "trim": "#d3c6ad",
+          "teeth": 1.35,
+          "running": [5],
+          "cornices": [4],
+          "blocks": true,
+          "windows": [1.5, 4.15, 6.8, 9.45, 12.1]
+        }
+      }
+    ]
   },
   "BATIMENT0000000243400871": {
     "recipe": "haussmann",
-    "wall": "#cdbfa4",
-    "note": "brique claire et pierre, bas en brique peinte en blanc : impasse Thiers, photo libre du 17/07/2022"
+    "wall": "#c9beab",
+    "accent": "#2b2d2f",
+    "note": "immeuble d'angle : brique très claire, encadrements de pierre en harpe, balcons par paires, gros pilier rond à bagues, comble en zinc : photos libres du 26/05/2020 (commons-90674978, 90674989, 90674991, 90674995). Côté impasse en brique grise",
+    "compositions": [
+      {
+        "heading": 226,
+        "length": 13.3,
+        "storeys": 3.6,
+        "wall": "#c9c3b8",
+        "materialMap": "brick",
+        "ornaments": {
+          "trim": "#d2c7b2",
+          "teeth": 1,
+          "balconies": [[2, 0, 1], [2, 2, 3]],
+          "windows": [4.1, 6.6, 9.6, 11.9],
+          "blocks": true,
+          "dormers": true,
+          "pillar": {
+            "end": "left",
+            "radius": 1.15,
+            "from": 3.7,
+            "to": 18.4
+          }
+        }
+      },
+      {
+        "heading": 333.5,
+        "length": 23.34,
+        "storeys": 3.6,
+        "wall": "#b3a899",
+        "materialMap": "brick",
+        "ornaments": {
+          "trim": "#c9bda6",
+          "blocks": false
+        }
+      }
+    ]
   },
   "BATIMENT0000000243400964": {
-    "recipe": "smooth-plaster",
-    "wall": "#d5d0c4",
+    "recipe": "plaster-and-shutters",
+    "wall": "#cfc7b6",
     "accent": "#8a8f93",
-    "note": "enduit blanc cassé écaillé, soubassement gris : impasse Thiers, photo libre du 17/07/2022"
+    "note": "immeuble de brique orangée encadrée d'enduit beige, balcons sur grosses consoles : photos libres du 26/05/2020 (commons-90674978, 90674989, 90674991, 90674995). Les autres côtés, en enduit clair écaillé, sont vus sur la photo du 17/07/2022 (commons-120678328)",
+    "compositions": [
+      {
+        "heading": 226,
+        "length": 13.37,
+        "storeys": 3.35,
+        "wall": "#cf7a60",
+        "materialMap": "brick",
+        "ornaments": {
+          "trim": "#c4b8a2",
+          "teeth": 0,
+          "panels": [1],
+          "arches": "#5d8a72",
+          "balconies": [[2, 1, 2], [4, 2, 3]],
+          "windows": [2.4, 5.2, 8.3, 11.1],
+          "iron": "#1c1d1f"
+        }
+      }
+    ]
   },
   "BATIMENT0000000243401255": {
     "recipe": "recent-white",
@@ -50,10 +133,12 @@
     "note": "immeuble de 2006 blanc, retraits en terre cuite, commerces au pied : boulevard, photo libre du 17/07/2022"
   },
   "BATIMENT0000000243401019": {
-    "recipe": "concrete-slab",
-    "wall": "#cfc8b9",
-    "accent": "#b9b3a6",
-    "note": "barre de 1964, panneaux de béton beige, fenêtres serrées : boulevard, photo libre du 17/07/2022"
+    "recipe": "slab-with-balconies",
+    "wall": "#ebe9e4",
+    "accent": "#2c7a62",
+    "materialMap": "sharp",
+    "balconies": "..B..",
+    "note": "barre peinte en blanc, garde-corps vert foncé : photos libres du 26/05/2020 (commons-90674984, 90674991) ; répartition des balcons supposée sur le long côté"
   },
   "BATIMENT0000000243401943": {
     "recipe": "plaster-and-shutters",
@@ -84,5 +169,95 @@
     "recipe": "haussmann",
     "wall": "#e0d3c8",
     "note": "blanc rosé, comble à la Mansart en zinc : station de tram, photo libre du 17/07/2022"
+  },
+  "BATIMENT0000000243400903": {
+    "recipe": "bands-of-windows",
+    "wall": "#e7e2d7",
+    "accent": "#78a199",
+    "note": "collège des années 1960-1970 : longueur, hauteur et façade blanche vues sur la photo aérienne de l'IGN et mesurées par le LiDAR HD ; fenêtres en bandes et panneaux de couleur supposés, comme il est d'usage à cette époque"
+  },
+  "BATIMENT0000000243400904": {
+    "recipe": "bands-of-windows",
+    "wall": "#e7e2d7",
+    "accent": "#78a199",
+    "note": "collège des années 1960-1970 : longueur, hauteur et façade blanche vues sur la photo aérienne de l'IGN et mesurées par le LiDAR HD ; fenêtres en bandes et panneaux de couleur supposés, comme il est d'usage à cette époque"
+  },
+  "BATIMENT0000000243400905": {
+    "recipe": "bands-of-windows",
+    "wall": "#e7e2d7",
+    "accent": "#78a199",
+    "note": "collège des années 1960-1970 : longueur, hauteur et façade blanche vues sur la photo aérienne de l'IGN et mesurées par le LiDAR HD ; fenêtres en bandes et panneaux de couleur supposés, comme il est d'usage à cette époque"
+  },
+  "BATIMENT0000000243400906": {
+    "recipe": "bands-of-windows",
+    "wall": "#e7e2d7",
+    "accent": "#78a199",
+    "note": "collège des années 1960-1970 : longueur, hauteur et façade blanche vues sur la photo aérienne de l'IGN et mesurées par le LiDAR HD ; fenêtres en bandes et panneaux de couleur supposés, comme il est d'usage à cette époque"
+  },
+  "BATIMENT0000000243400907": {
+    "recipe": "bands-of-windows",
+    "wall": "#e7e2d7",
+    "accent": "#78a199",
+    "note": "collège des années 1960-1970 : longueur, hauteur et façade blanche vues sur la photo aérienne de l'IGN et mesurées par le LiDAR HD ; fenêtres en bandes et panneaux de couleur supposés, comme il est d'usage à cette époque"
+  },
+  "BATIMENT0000000243400908": {
+    "recipe": "bands-of-windows",
+    "wall": "#e7e2d7",
+    "accent": "#78a199",
+    "note": "collège des années 1960-1970 : longueur, hauteur et façade blanche vues sur la photo aérienne de l'IGN et mesurées par le LiDAR HD ; fenêtres en bandes et panneaux de couleur supposés, comme il est d'usage à cette époque"
+  },
+  "BATIMENT0000000243400965": {
+    "recipe": "smooth-plaster",
+    "wall": "#ece5d5",
+    "accent": "#e9e6de",
+    "note": "pavillon crème à toit plat, encadrements blancs, fenêtres à deux vantaux : photo libre du 26/05/2020 (commons-90674495)"
+  },
+  "BATIMENT0000000243400874": {
+    "recipe": "smooth-plaster",
+    "wall": "#ece5d5",
+    "accent": "#e9e6de",
+    "note": "pavillon crème à toit plat, encadrements blancs, fenêtres à deux vantaux : photo libre du 26/05/2020 (commons-90674495) ; supposé jumeau de l'autre bout de la cour"
+  },
+  "BATIMENT0000000243401197": {
+    "recipe": "haussmann",
+    "wall": "#dccfb0",
+    "accent": "#2b2d2f",
+    "note": "pierre de taille claire, balcons filants au deuxième et au dernier étage, comble en ardoise à lucarnes : photos libres du 26/05/2020 (commons-90674978, 90674989, 90674991, 90674995)",
+    "compositions": [
+      {
+        "heading": 226,
+        "length": 10.4,
+        "storeys": 3.2,
+        "wall": "#d5cbb6",
+        "materialMap": "stone",
+        "ornaments": {
+          "trim": "#d9d0bd",
+          "running": [2, 5],
+          "blocks": true,
+          "dormers": true,
+          "windows": [1.4, 3.9, 6.5, 9.0]
+        }
+      }
+    ]
+  },
+  "BATIMENT0000000243401194": {
+    "recipe": "plaster-and-shutters",
+    "wall": "#e3dcc9",
+    "accent": "#9aa6ad",
+    "note": "enduit blanc cassé, garde-corps clairs : photos libres du 26/05/2020 (commons-90674978, 90674989, 90674991, 90674995), à gauche de l'échafaudage",
+    "compositions": [
+      {
+        "heading": 226,
+        "length": 9.83,
+        "storeys": 3.05,
+        "wall": "#e3dcc9",
+        "materialMap": "plaster",
+        "ornaments": {
+          "trim": "#ece6d6",
+          "iron": "#c9ced1",
+          "blocks": false
+        }
+      }
+    ]
   }
 }

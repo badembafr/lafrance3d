@@ -38,7 +38,7 @@ const underway = new Map<TimeOfDay, Promise<void>>();
 function loadSky(timeOfDay: TimeOfDay, lite: boolean) {
   const already = underway.get(timeOfDay);
   if (already) return already;
-  const load = readTexture(`materials/sky-${timeOfDay}.webp`, lite ? 3072 : 0, 768).then((texture) => {
+  const load = readTexture(`materials/sky-${timeOfDay}.webp`, lite ? 3072 : 0).then((texture) => {
     texture.colorSpace = THREE.NoColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -61,6 +61,30 @@ class CascadedShadows extends SunLightShadow {
   private range = 0;
   private here = new THREE.Vector3(1e9, 0, 0);
   private toward = new THREE.Vector3();
+  /** Depths on 16 bits instead of 32, two millimeters apart: enough for a phone. */
+  coarse = false;
+  constructor() {
+    super();
+    // The renderer makes this image when it first needs it. Nobody reads its colors, which took as much room as the depths.
+    let map = this.map;
+    Object.defineProperty(this, "map", {
+      get: () => map,
+      set: (target: THREE.WebGLRenderTarget | null) => {
+        map = target;
+        if (!target) return;
+        target.texture.format = THREE.RedFormat;
+        const depth = Object.getOwnPropertyDescriptor(THREE.RenderTarget.prototype, "depthTexture");
+        if (!this.coarse || !depth?.set) return;
+        Object.defineProperty(target, "depthTexture", {
+          get: () => depth.get!.call(target),
+          set: (image: THREE.DepthTexture | null) => {
+            if (image) image.type = THREE.UnsignedShortType;
+            depth.set!.call(target, image);
+          },
+        });
+      },
+    });
+  }
   /** Call it right before each frame. */
   prepare(cam: THREE.Camera) {
     const d = new THREE.Vector3();
@@ -181,6 +205,7 @@ export class Atmosphere {
     this.skyDome = dome(false);
     const s = this.sun;
     s.shadow = this.shadows as unknown as typeof s.shadow;
+    this.shadows.coarse = mobile;
     s.castShadow = true;
     s.layers.enable(BACKSTAGE);
     s.shadow.camera.layers.enable(1);

@@ -113,6 +113,11 @@ const plain = (r: number, g: number, b: number, a: number) => {
 };
 const sheets = new Map<string, Pictures>();
 const materials = new Map<string, THREE.MeshStandardMaterial>();
+/** A new graphics card context starts empty: people read their pictures again. */
+export function forgetPictures() {
+  sheets.clear();
+  materials.clear();
+}
 /** The two sheets of a person: gray until they arrive. */
 function pictures(name: string): Pictures {
   const already = sheets.get(name);

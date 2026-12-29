@@ -29,7 +29,7 @@ import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
 import { Clouds } from "../world/life/clouds.ts";
 import { Crowd, type Walker } from "../world/life/crowd.ts";
-import { morePeople } from "../world/life/human.ts";
+import { forgetPictures, morePeople } from "../world/life/human.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
 import { Shards } from "../world/life/shards.ts";
 import { findSidewalks } from "../world/life/sidewalks.ts";
@@ -144,6 +144,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   openCompressed(renderer, mobile);
+  forgetPictures();
   const scene = new THREE.Scene();
   const lite = readSettings(mobile).textures === "lite";
   const atmosphere = new Atmosphere(scene, renderer, mobile, lite);

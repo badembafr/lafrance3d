@@ -38,7 +38,9 @@ export function wallMaterial() {
           vec2 pM = vUvM + vec2(ha(vT.rg * 91.), 0.) * 3.;
           vec3 gM = texture2D(wear, vUvM / vec2(11., 14.)).rgb, gP = texture2D(wear, vUvM.yx / 3.1 + .3).rgb, cM, rM;
           materialMap(pM, lay, step(lay, 2.5), gM.g * .6 + gP.g * .4, cM, rM);
-          vec3 teM = tintS(vT.rgb);
+          // Tints are read on photos taken in full sun: a wall sends back a fifth less than it seems, and its color is a little quieter.
+          vec3 teM = tintS(vT.rgb) * (abs(lay - 4.) < .5 ? 1. : .81);
+          teM = mix(vec3(dot(teM, vec3(.3, .6, .1))), teM, .88);
           if (abs(lay - 4.) < .5) {
             float l0 = dot(cM, vec3(.3, .6, .1)), lt = dot(teM, vec3(.3, .6, .1)), pe = smoothstep(.34, .46, lt);
             vec3 nue = mix(cM, l0 * teM / max(lt, .02), .45);
@@ -452,14 +454,23 @@ export function grilleMaterial() {
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec4 vQ; flat varying vec4 vT;\n float stroke(float d, float e, float w){ return clamp((e - abs(d)) / w + .5, 0., 1.) * min(1., 2. * e / w); }",
+        `#include <common>
+        varying vec4 vQ; flat varying vec4 vT;
+        // Without accumulation (the light setting of phones), a bar thinner than a pixel would vanish and leave a hole in the fence:
+        // there, "calm" is 1, bars keep two thirds of a pixel, and patterns grow with the distance instead of filling up.
+        float calm;
+        float stroke(float d, float e, float w){ e = max(e, calm * .33 * w); return clamp((e - abs(d)) / w + .5, 0., 1.) * min(1., 2. * e / w); }
+        float coarser(float size, float w, float pixels){ return exp2(calm * ceil(log2(max(1., pixels * w / size)))); }`,
       )
       .replace(
         "#include <map_fragment>",
         `
           vec2 q = vQ.xy, D = vQ.zw, w = max(vec2(fwidth(q.x), fwidth(q.y)), 1e-4);
-          float mo = floor(vT.a * 10.2 + .5), vT2 = 1., thresholdG = .35, n = max(2., floor(D.x / .115 + .5)), p = D.x / n,
-                x = (fract(q.x / p) - .5) * p, a = max(stroke(q.y - D.y + .022, .022, w.y), stroke(q.y - .035, .012, w.y));
+          float mo = floor(vT.a * 10.2 + .5), vT2 = 1., thresholdG = .35, n = max(2., floor(D.x / .115 + .5));
+          calm = noiseT > .001 ? 0. : 1.;
+          float p = D.x / n;
+          p *= coarser(p, w.x, 3.5);
+          float x = (fract(q.x / p) - .5) * p, a = max(stroke(q.y - D.y + .022, .022, w.y), stroke(q.y - .035, .012, w.y));
           if (mo < .5) {
             a = max(a, stroke(x, .007, w.x));
             vec2 c = vec2((fract(q.x / (p * 2.)) - .5) * p * 2., q.y - D.y * .5);
@@ -477,11 +488,12 @@ export function grilleMaterial() {
               a = max(a, max(stroke(q.y - .24, .018, hq), stroke(q.y - D.y + .52, .018, hq)));
               vT2 *= mix(1., 1.12, pl);
             } else if (mo < 4.5) {
-              vec2 g = vec2(q.x + q.y, q.x - q.y) * .7071 / .055, f = abs(fract(g) - .5) * .055, e = fwidth(g) * .055 + 1e-4;
-              a = max(clamp((.0016 - f.x) / e.x + .5, 0., 1.) * min(1., .0032 / e.x),
-                      clamp((.0016 - f.y) / e.y + .5, 0., 1.) * min(1., .0032 / e.y));
+              vec2 d = vec2(q.x + q.y, q.x - q.y) * .7071, e = fwidth(d) + 1e-4;
+              float c = .055 * coarser(.055, max(e.x, e.y), 5.);
+              vec2 f = abs(fract(d / c) - .5) * c;
+              a = max(stroke(f.x, .0016, e.x), stroke(f.y, .0016, e.y));
               a = max(a, max(stroke(q.y - D.y + .01, .003, hq), stroke(q.y - D.y * .5, .002, hq)));
-              thresholdG = .16;
+              thresholdG = mix(.16, .34, calm);
             } else if (mo < 5.5) {
               float c = floor(q.x / .072), r1 = fract(sin(c * 91.7) * 43758.5), r2 = fract(sin(c * 37.3) * 24634.6),
                     u = (fract(q.x / .072) - .5) * .072 + (r1 - .5) * .02 + (q.y - .3) * (r2 - .5) * .06, so = D.y * (.84 + .16 * r2);
@@ -517,16 +529,14 @@ export function grilleMaterial() {
           diffuseColor.a = clamp(a * .35 / thresholdG, 0., 1.);
         `,
       )
-      // Barreaux plus fins qu'un pixel : tirage aléatoire que l'accumulation fond en transparence juste, au lieu de disparaître au loin
+      // Bars thinner than a pixel: a random draw, which the accumulation blends into the right transparency, instead of bars that vanish in the distance.
       .replace(
         "#include <alphatest_fragment>",
         `
           if (noiseT > .001) {
             if (diffuseColor.a <= .02 + .96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + noiseT, vec2(.06711056, .00583715))))) discard;
             diffuseColor.a = 1.;
-          } else {
-          #include <alphatest_fragment>
-          }
+          } else if (diffuseColor.a < .1) discard;
         `,
       );
   };

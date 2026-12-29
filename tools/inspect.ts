@@ -131,7 +131,8 @@ try {
       for (const { stuck, object } of g.traffic.cars) if (stuck > 10.5) note("car stuck for good", object.position.x, object.position.z);
       for (const w of g.crowd.walkers) {
         const { x, z } = w.human.group.position;
-        if (onTrack(x, z, 1.4)) note("person on the tram track", x, z);
+        // On a crossing, people look both ways and pass over the rails, as in the real street.
+        if (!w.passage?.road && onTrack(x, z, 1.4)) note("person on the tram track", x, z);
         if (!w.passage?.road && city.road(x, z) > 0.9) note("person on the road", x, z);
       }
     }

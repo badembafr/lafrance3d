@@ -606,7 +606,7 @@ const END = `
     c = agx(c);
     c = mix(1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, c * 12.92, vec3(lessThan(c, vec3(.0031308))));
     float lu = dot(c, vec3(.3, .59, .11));
-    c += vec3(-.006, .0, .008) * (1. - lu) * (1. - lu) + vec3(.014, .004, -.013) * lu;
+    c += vec3(-.006, .0, .008) * (1. - lu) * (1. - lu) + vec3(.007, .002, -.006) * lu;
     float gr =
         h(gl_FragCoord.xy + fract(tps * 7.31) * vec2(311., 173.)) + h(gl_FragCoord.xy + fract(tps * 3.77) * vec2(97., 251.)) - 1.;
     c += gr * mix(.014, .026, night) * (1. - lu * .6);

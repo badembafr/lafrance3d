@@ -187,12 +187,13 @@
       ]
     },
     {
-      "s": "cobbles",
+      "s": "pavers",
       "name": "tram du boulevard, bout pavé : mesuré sur la photo aérienne de l'IGN à 5 cm par pixel, vérifié sur celle du 27/08/2024",
-      "poly": [[-469.73, 444.18], [-472.7, 441.1], [-473.51, 438.49], [-471.7, 435.37], [-468.65, 433.78], [-465.94, 434.57], [-462.96, 437.66]]
+      "poly": [[-469.73, 444.18], [-472.7, 441.1], [-473.51, 438.49], [-471.7, 435.37], [-468.65, 433.78], [-465.94, 434.57], [-462.96, 437.66]],
+      "heading": 136
     },
     {
-      "s": "cobbles",
+      "s": "pavers",
       "name": "tram du boulevard, station pavée : mesuré sur la photo aérienne de l'IGN à 5 cm par pixel, vérifié sur celle du 27/08/2024",
       "poly": [
         [-486.11, 428.87],
@@ -223,7 +224,8 @@
         [-477.17, 423.56],
         [-479.47, 427.16],
         [-483.31, 429.54]
-      ]
+      ],
+      "heading": 136
     },
     {
       "s": "grass",
@@ -242,9 +244,10 @@
       ]
     },
     {
-      "s": "cobbles",
+      "s": "pavers",
       "name": "tram du boulevard, îlot pavé : mesuré sur la photo aérienne de l'IGN à 5 cm par pixel, vérifié sur celle du 27/08/2024",
-      "poly": [[-585.95, 321.35], [-589.21, 317.83], [-583.23, 312.07], [-579.83, 315.46], [-579.05, 318.12], [-580.5, 320.89], [-583.46, 322.37]]
+      "poly": [[-585.95, 321.35], [-589.21, 317.83], [-583.23, 312.07], [-579.83, 315.46], [-579.05, 318.12], [-580.5, 320.89], [-583.46, 322.37]],
+      "heading": 136
     },
     {
       "s": "grass",
@@ -1290,6 +1293,129 @@
         [-629.82, 511.5],
         [-631.26, 508.89],
         [-632.7, 506.27]
+      ]
+    },
+    {
+      "s": "worn-tarmac",
+      "name": "cour du collège Pierre de Geyter, vue du boulevard : photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [
+        [-608.7, 258.3],
+        [-620.3, 246.9],
+        [-612, 237.6],
+        [-605.2, 239.7],
+        [-589.6, 255.9],
+        [-578.1, 267.7],
+        [-560.2, 286],
+        [-549, 297.5],
+        [-534.5, 312.4],
+        [-530, 317.5],
+        [-541.4, 328.6],
+        [-546.6, 323],
+        [-551.6, 317.4],
+        [-557.6, 323],
+        [-576.9, 303.3],
+        [-573.6, 298.8],
+        [-591.3, 280.6],
+        [-595.8, 284.7],
+        [-615, 264.4]
+      ]
+    },
+    {
+      "s": "pavers",
+      "heading": 45,
+      "name": "parvis du collège Pierre de Geyter, pavés clairs : photo aérienne de l'IGN à 5 cm par pixel, toujours là sur la photo du 27/08/2024",
+      "poly": [[-591.3, 280.6], [-573.6, 298.8], [-578.1, 303.6], [-596.2, 285.1]]
+    },
+    {
+      "s": "soil",
+      "name": "massif au pied de la façade du collège Pierre de Geyter, photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [[-590.6, 256.2], [-589.2, 255], [-583.4, 261.1], [-584.9, 262.9]]
+    },
+    {
+      "s": "soil",
+      "name": "massif au pied de la façade du collège Pierre de Geyter, photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [[-561.5, 287.2], [-560, 285.9], [-549.3, 297], [-550.9, 298.4]]
+    },
+    {
+      "s": "pavers",
+      "heading": 46,
+      "name": "trottoir du collège, bande de pavés clairs entre la bordure et l'enrobé : photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [
+        [-604.85, 285.57],
+        [-598.73, 291.46],
+        [-592.6, 297.36],
+        [-586.47, 303.26],
+        [-580.28, 309.23],
+        [-573.32, 316.31],
+        [-566.14, 323.7],
+        [-560.71, 329.43],
+        [-555.12, 335.38],
+        [-549.8, 341.15],
+        [-547.85, 339.36],
+        [-553.18, 333.58],
+        [-558.78, 327.61],
+        [-564.23, 321.86],
+        [-571.42, 314.46],
+        [-578.41, 307.35],
+        [-584.63, 301.35],
+        [-590.76, 295.45],
+        [-596.89, 289.55],
+        [-603.01, 283.66]
+      ]
+    },
+    {
+      "s": "tarmac",
+      "name": "trottoir du collège, enrobé : photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [
+        [-603.01, 283.66],
+        [-596.89, 289.55],
+        [-590.76, 295.45],
+        [-584.63, 301.35],
+        [-578.41, 307.35],
+        [-571.42, 314.46],
+        [-564.23, 321.86],
+        [-558.78, 327.61],
+        [-553.18, 333.58],
+        [-547.85, 339.36],
+        [-545.75, 337.42],
+        [-551.09, 331.63],
+        [-556.71, 325.66],
+        [-562.17, 319.89],
+        [-569.38, 312.47],
+        [-576.41, 305.33],
+        [-582.65, 299.3],
+        [-588.79, 293.4],
+        [-594.92, 287.5],
+        [-601.04, 281.61]
+      ]
+    },
+    {
+      "s": "pavers",
+      "heading": 46,
+      "name": "trottoir de l'arrêt, côté immeubles, pavés clairs : photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [
+        [-539.22, 351.59],
+        [-533.04, 358.16],
+        [-526.51, 364.91],
+        [-519.82, 371.77],
+        [-513.15, 378.62],
+        [-506.56, 385.42],
+        [-499.97, 392.21],
+        [-493.17, 399.24],
+        [-486.37, 406.31],
+        [-479.62, 413.32],
+        [-472.97, 420.15],
+        [-471.07, 418.3],
+        [-477.71, 411.48],
+        [-484.46, 404.47],
+        [-491.26, 397.4],
+        [-498.06, 390.37],
+        [-504.66, 383.58],
+        [-511.25, 376.77],
+        [-517.92, 369.92],
+        [-524.61, 363.06],
+        [-531.12, 356.33],
+        [-537.29, 349.78]
       ]
     }
   ],
@@ -2447,6 +2573,22 @@
       "h": 6.6,
       "bottom": 2.4,
       "type": "boxwood"
+    },
+    {
+      "name": "haie du collège Pierre de Geyter, le long du trottoir : photo aérienne de l'IGN à 5 cm par pixel, photo libre du 26/05/2020",
+      "pts": [[-613.78, 265.39], [-596.68, 282.79]],
+      "l": 1.6,
+      "h": 2,
+      "bottom": 0,
+      "type": "boxwood"
+    },
+    {
+      "name": "haie du collège Pierre de Geyter, le long du trottoir : photo aérienne de l'IGN à 5 cm par pixel, photo libre du 26/05/2020",
+      "pts": [[-575.68, 304.29], [-559.68, 320.49]],
+      "l": 1.6,
+      "h": 2,
+      "bottom": 0,
+      "type": "boxwood"
     }
   ],
   "missing": [
@@ -2979,7 +3121,8 @@
     [-422.38, 553.6, -418.27, 551.23],
     [-389.65, 466.03, -387.71, 464.09],
     [-632.69, 345.67, -627.05, 343.61],
-    [-426.76, 564.71, -422.89, 563.67]
+    [-426.76, 564.71, -422.89, 563.67],
+    [-534.07, 293.94, -545.21, 282.8]
   ],
   "flights": [
     {
@@ -3125,6 +3268,229 @@
       "pts": [[-647.2, 510.95], [-644.4, 516.45]],
       "mat": "concrete",
       "tint": "#b1aca1"
+    }
+  ],
+  "lines": [
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-589.2, 281.3], [-578.3, 271.2], [-564.4, 285.7], [-575.1, 295.8], [-589.2, 281.3]],
+      "w": 0.06,
+      "c": 0
+    },
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-582, 289], [-571.3, 278.4]],
+      "w": 0.06,
+      "c": 0
+    },
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-585.2, 277.6], [-583.9, 279.1], [-580.9, 276.4], [-582.3, 275]],
+      "w": 0.06,
+      "c": 0
+    },
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-572.7, 293.4], [-571.3, 292.1], [-568.4, 289.4], [-569.8, 287.9]],
+      "w": 0.06,
+      "c": 0
+    },
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-563.5, 287.1], [-573.6, 297], [-558.3, 312.7], [-548.2, 302.9], [-563.5, 287.1]],
+      "w": 0.06,
+      "c": 1
+    },
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-565.9, 304.8], [-555.8, 295]],
+      "w": 0.06,
+      "c": 1
+    },
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-547.5, 304.2], [-554.1, 310.7], [-541, 324.2], [-534.4, 317.6], [-547.5, 304.2]],
+      "w": 0.06,
+      "c": 0
+    },
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-541, 310.9], [-547.6, 317.4]],
+      "w": 0.06,
+      "c": 0
+    }
+  ],
+  "grilles": [
+    {
+      "name": "clôture verte du collège Pierre de Geyter, vue sur la photo libre du 26/05/2020 ; tracé : photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-615.6, 265.1], [-596.2, 285.1], [-592.6, 288.8]],
+      "h": 2,
+      "type": "wireFence",
+      "tint": "#2f5d46"
+    },
+    {
+      "name": "clôture verte du collège Pierre de Geyter, vue sur la photo libre du 26/05/2020 ; tracé : photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-583.4, 298.2], [-578.1, 303.6], [-558.6, 323.4]],
+      "h": 2,
+      "type": "wireFence",
+      "tint": "#2f5d46"
+    },
+    {
+      "name": "clôture verte du collège Pierre de Geyter, vue sur la photo libre du 26/05/2020 ; tracé : photo aérienne de l'IGN à 5 cm par pixel",
+      "pts": [[-591.3, 280.6], [-583.35, 288.77]],
+      "h": 2.6,
+      "type": "wireFence",
+      "tint": "#2f5d46"
+    },
+    {
+      "name": "grande clôture du parvis du collège : photo aérienne de l'IGN à 5 cm par pixel ; hauteur estimée à son ombre",
+      "pts": [[-581.4, 290.78], [-573.6, 298.8]],
+      "h": 2.6,
+      "type": "wireFence",
+      "tint": "#2f5d46"
+    },
+    {
+      "name": "grande clôture du parvis du collège : photo aérienne de l'IGN à 5 cm par pixel ; hauteur estimée à son ombre, retour vers la rue",
+      "pts": [[-596.2, 285.1], [-591.3, 280.6]],
+      "h": 2.6,
+      "type": "wireFence",
+      "tint": "#2f5d46"
+    },
+    {
+      "name": "grande clôture du parvis du collège : photo aérienne de l'IGN à 5 cm par pixel ; hauteur estimée à son ombre, retour vers la rue",
+      "pts": [[-573.6, 298.8], [-578.1, 303.6]],
+      "h": 2.6,
+      "type": "wireFence",
+      "tint": "#2f5d46"
+    },
+    {
+      "name": "grille d'entrée du collège Pierre de Geyter ; barreaux supposés",
+      "pts": [[-592.6, 288.8], [-589.2, 292.27]],
+      "h": 2.1,
+      "type": "barreaux",
+      "tint": "#2f5d46"
+    },
+    {
+      "name": "grille d'entrée du collège Pierre de Geyter ; barreaux supposés",
+      "pts": [[-586.6, 294.93], [-583.4, 298.2]],
+      "h": 2.1,
+      "type": "barreaux",
+      "tint": "#2f5d46"
+    }
+  ],
+  "playgrounds": [
+    {
+      "name": "terrain de sport peint, photo aérienne de l'IGN à 5 cm par pixel",
+      "hoops": [[-584.1, 273.8, 0.79]],
+      "goals": [[-568.2, 290.9, -2.36], [-552.4, 307.2, -2.36]]
+    }
+  ],
+  "tramStops": [
+    {
+      "name": "abri long du quai nord-est : photo aérienne de l'IGN à 5 cm par pixel, photos libres du 26/05/2020 et du 17/07/2022",
+      "at": [-514.0, 383.7],
+      "long": true
+    },
+    {
+      "name": "abri court du quai nord-est : photo aérienne de l'IGN à 5 cm par pixel",
+      "at": [-503.4, 395.9]
+    },
+    {
+      "name": "abri court du quai sud-ouest : photo aérienne de l'IGN à 5 cm par pixel",
+      "at": [-522.5, 390.1]
+    },
+    {
+      "name": "abri long du quai sud-ouest : photo aérienne de l'IGN à 5 cm par pixel, photo libre du 17/07/2022 (commons-120681844)",
+      "at": [-510.8, 401.9],
+      "long": true
+    }
+  ],
+  "shops": [
+    {
+      "at": [-514.6, 369.0],
+      "name": "LE MARCHÉ DU SQUARE",
+      "board": "#eadfc6",
+      "ink": "#b0272d",
+      "kind": "supermarket",
+      "note": "supérette d'angle, façade crème, vue sur la photo libre du 26/05/2020 (commons-90674989) ; nom inventé"
+    }
+  ],
+  "checkers": [
+    {
+      "name": "damier de pavés clairs de la traversée des voies, neuf sur le vol de 2018, encore visible sur les photos du 26/05/2020, presque effacé sur celui du 27/08/2024",
+      "de": [-547.3, 357.9],
+      "a": [-541.9, 363.4],
+      "l": 11.4,
+      "cell": 0.6,
+      "worn": 0.55,
+      "within": [
+        [-486.11, 428.87],
+        [-492.34, 422.45],
+        [-498.66, 415.9],
+        [-504.96, 409.35],
+        [-511.24, 402.86],
+        [-517.51, 396.39],
+        [-523.79, 389.91],
+        [-530.1, 383.42],
+        [-536.48, 376.89],
+        [-542.84, 370.34],
+        [-548.98, 363.86],
+        [-549.53, 361],
+        [-546.93, 357.3],
+        [-543.2, 355.23],
+        [-540.27, 355.75],
+        [-534.25, 362.1],
+        [-527.96, 368.58],
+        [-521.59, 375.11],
+        [-515.25, 381.63],
+        [-508.97, 388.1],
+        [-502.69, 394.58],
+        [-496.39, 401.09],
+        [-490.08, 407.65],
+        [-483.78, 414.19],
+        [-477.59, 420.56],
+        [-477.17, 423.56],
+        [-479.47, 427.16],
+        [-483.31, 429.54]
+      ]
+    }
+  ],
+  "tram": {
+    "_note": "mâts lus un par un sur la photo aérienne de l'IGN à 5 cm par pixel : au milieu des voies, ou d'un seul côté avec un long bras",
+    "masts": [
+      [-657.8, 240.2],
+      [-640.1, 258.3],
+      [-623.4, 276.3],
+      [-605.9, 294.2],
+      [-560.1, 342.7],
+      [-534.5, 364.5],
+      [-512.9, 392.8],
+      [-491.6, 419.6],
+      [-458.2, 443.8],
+      [-434.4, 468.2],
+      [-408.1, 494.0],
+      [-388.1, 519.1]
+    ],
+    "destSigns": ["T8  VILLETANEUSE", "T8  PORTE DE PARIS"]
+  },
+  "doors": [
+    {
+      "_note": "portail d'entrée du collège, place supposée ; il s'ouvre quand le joueur arrive",
+      "a": [-589.2, 292.27],
+      "b": [-586.6, 294.93],
+      "h": 0,
+      "iron": 2.1,
+      "tint": 3104070,
+      "move": "swing"
+    },
+    {
+      "_note": "passage dans la grande clôture, au bout de l'allée claire de la photo du 27/08/2024",
+      "a": [-583.35, 288.77],
+      "b": [-581.4, 290.78],
+      "h": 0,
+      "iron": 2.3,
+      "tint": 3104070,
+      "move": "swing"
     }
   ]
 }

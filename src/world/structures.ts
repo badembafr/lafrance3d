@@ -14,6 +14,7 @@ import { GIVES_WAY } from "./street/breakables.ts";
 import type { Deck } from "./street/flights.ts";
 import type { Door } from "./street/gates.ts";
 import type { LotSurvey } from "./street/lots.ts";
+import { buildPlaygrounds, type PlaygroundSurvey } from "./street/playgrounds.ts";
 import { erect, type Signal } from "./street/signs.ts";
 import type { ShopSurvey } from "./street/trades.ts";
 
@@ -47,9 +48,10 @@ export interface Structures {
   };
   barge?: { stern: V2; bow: V2; l: number; water: number };
   footbridge?: { level: number; north: V2[]; south: V2[]; mat: { foot: number[]; head: number[] }; anchors: number; returns: V2[] };
-  surfaces?: { s: string; poly: V2[] }[];
+  surfaces?: { s: string; poly: V2[]; heading?: number }[];
   /** Car parks in yards. */
   lots?: LotSurvey[];
+  playgrounds?: PlaygroundSurvey[];
   walls?: (Line2 & { h: number; ep: number; mat: string; tint: string; wireFence?: number; coping?: string })[];
   /** Low walls with ironwork: solid parts and gates in meters from the first point. */
   gates?: {
@@ -696,6 +698,10 @@ export function buildStructures(structures: Structures, supports: Support[], raw
       }
     }
   }
+  const sports = buildPlaygrounds(structures.playgrounds ?? [], rawGround);
+  group.add(sports.group);
+  discs.push(...sports.discs);
+  obstacles.push(...sports.walls);
   for (const f of structures.fountains ?? []) {
     const y = rawGround(...f.p);
     mat.push(
@@ -761,6 +767,8 @@ export function buildStructures(structures: Structures, supports: Support[], raw
       g.type === "slatFence" ? 5 : g.type === "wireFence" ? 4 : g.type === "barreaux" ? 1 : 6,
       g.tint ? hexa(g.tint) : 0x6b5236,
     );
+    if (g.type === "wireFence")
+      for (const [x, z] of end(g.pts, 2.5)) metal.push([cylinder(0.024, 0.024, g.h + 0.05, x, rawGround(x, z), z, 6), hexa(g.tint ?? "#4f7a63")]);
     if (g.type === "barreaux")
       for (const [x, z] of end(g.pts, 1.9)) metal.push([box(0.05, g.h + 0.04, 0.05, x, rawGround(x, z) + g.h / 2, z), hexa(g.tint ?? "#9a9f9e")]);
     follow(g.pts);

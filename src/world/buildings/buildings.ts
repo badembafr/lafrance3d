@@ -3,6 +3,17 @@ import type { Work } from "../../shared/pacing.ts";
 import { SHARP, WALL } from "../material-maps.ts";
 import { type Front, type Opening, plainBoard, type Shop, shareOpenings, surveyedBoard } from "../street/shopfronts.ts";
 import { HIGHEST, LOWEST, raiseGroundFloor, risesAlong } from "./climb.ts";
+import {
+  alongTheFront,
+  archedLintel,
+  balcony,
+  bracketedCornice,
+  corniceBlocks,
+  type Kit,
+  type Ornaments,
+  pillar,
+  toothedFrame,
+} from "./ornaments.ts";
 
 /** Facades in real geometry: recessed bays, sills, string courses, cornices, shutters, balconies. A facade is a relief laid on a grid (u along the wall, v up). */
 type Style = [number, number, number, number, string, string, string?];
@@ -51,7 +62,7 @@ const hexa = (s: string) => parseInt(s.slice(1), 16);
 const blend = (a: number, b: number, k: number) =>
   [16, 8, 0].reduce((r, s) => r | (Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s), 0);
 
-/** Triangle accumulator. `g`: floats per vertex after the position (3); `o`: bytes per vertex. */
+/** Triangle accumulator. `g`: floats per vertex after the position (3); `o`: bytes per vertex. It empties itself into a geometry, only once. */
 export class Heap {
   p: number[] = [];
   n: number[] = [];
@@ -93,6 +104,11 @@ export class Heap {
     };
     cut(this.g, this.ng, gn, Float32Array, false);
     cut(this.o, this.no, on, Uint8Array, true);
+    this.p = [];
+    this.n = [];
+    this.g = [];
+    this.o = [];
+    this.i = [];
     return geometry;
   }
 }
@@ -125,6 +141,8 @@ export interface Composition {
   ground?: number /** Height of the wall, parapet included. */;
   h?: number /** Set-back terraces of the top floor: [u0, u1, depth]. */;
   insets?: number[][];
+  /** Frames, balconies and cornices of an old front: it keeps the rhythm of its style. */
+  ornaments?: Ornaments;
 }
 export interface Entry {
   compositions?: Record<string, Composition[]>;
@@ -177,6 +195,8 @@ export function* buildBuildings(E: Entry): Work<Built> {
       batches.set(k, { walls: new Heap(2, 4), bays: new Heap(4, 8), grilles: new Heap(4, 4), dirt: new Heap(3, 4), shadow: new Heap(0, 0) }).get(k)!
     );
   };
+  /** Two fronts of different heights, side by side in one building, when a survey describes each of them. */
+  const twoFronts = (b: number) => (E.compositions?.[b] ?? []).filter((c) => c.ornaments && c.length).length > 1;
   // Successive panels of the same facade
   const groups: { b: number; s: Seg[]; L: number }[] = [];
   let av: number[] | null = null;
@@ -200,7 +220,11 @@ export function* buildBuildings(E: Entry): Work<Built> {
       k,
     };
     const g = groups[groups.length - 1];
-    if (g && av && g.b === b && av[9] === p[9] && Math.abs(g.s[g.s.length - 1].u1 - u0) < 0.05 && u0 > 0.001) {
+    const next = g && av && g.b === b && av[9] === p[9] && Math.abs(av[8] / 100 + g.s[g.s.length - 1].L - u0) < 0.05 && u0 > 0.001;
+    if (next && twoFronts(b) && Math.abs(g.s[g.s.length - 1].hB - s.hA) > 2) {
+      g.L = g.s[g.s.length - 1].u1;
+      groups.push({ b, s: [{ ...s, u0: 0, u1: L }], L: p[9] / 100 - u0 });
+    } else if (next) {
       s.u0 = g.s[g.s.length - 1].u1;
       s.u1 = s.u0 + L;
       g.s.push(s);
@@ -217,15 +241,18 @@ export function* buildBuildings(E: Entry): Work<Built> {
   const raise = (G: (typeof groups)[number], ig: number) => {
     const style2 = E.styles[G.b];
     if (!style2) return;
-    const [style, fh, tr, gr0, wallT0, accT, force0] = style2;
+    const [style, storey, tr, gr0, wallT0, accT, force0] = style2;
     const S = G.s;
     const sm = S[Math.floor(S.length / 2)];
     const az = Math.atan2(-sm.dz, -sm.dx);
-    const composition = E.compositions?.[G.b]?.find(
+    const survey = E.compositions?.[G.b]?.find(
       (c) => Math.cos(az - (c.heading * Math.PI) / 180) > 0.94 && G.L > 2.5 && (!c.length || Math.abs(c.length - G.L) < 1),
     );
-    const wallT = composition?.wall ?? wallT0;
-    const force = composition?.materialMap ?? (composition?.wall ? undefined : force0);
+    const ornaments = survey?.ornaments;
+    const composition = ornaments ? undefined : survey;
+    const fh = (ornaments && survey?.storeys) ?? storey;
+    const wallT = survey?.wall ?? wallT0;
+    const force = survey?.materialMap ?? (survey?.wall ? undefined : force0);
     const L = S[S.length - 1].u1;
     const m0 = point(S[Math.floor(S.length / 2)], (S[0].u0 + L) / 2, 0, 0);
     const T = batch(m0[0], m0[2]);
@@ -269,10 +296,12 @@ export function* buildBuildings(E: Entry): Work<Built> {
                             ? random < 0.4
                               ? WALL.cladding
                               : WALL.roughcast
-                            : WALL.roughcast;
-    const bright = blend(wall, 0xffffff, 0.22);
+                            : style === 7
+                              ? WALL.plaster
+                              : WALL.roughcast;
+    const bright = ornaments?.trim ? hexa(ornaments.trim) : blend(wall, 0xffffff, 0.22);
     const dark = blend(wall, 0x4a4640, 0.45);
-    const concrete = 0xb9b3a7;
+    const concrete = ornaments?.trim ? bright : 0xb9b3a7;
     const freeR = composition?.rects;
     if (composition?.empty) return;
     const shops = (E.shops ?? []).flatMap((shop, k) =>
@@ -308,7 +337,7 @@ export function* buildBuildings(E: Entry): Work<Built> {
     const add = (u0: number, u1: number, v0: number, v1: number, d: number, mat: number, t: number, bay?: Bay) => {
       if (u1 - u0 > 0.004 && v1 - v0 > 0.004) R.push({ u0, u1, v0, v1, d, mat, t, bay });
     };
-    const nb = Math.max(1, Math.floor(G.L / tr + 0.2));
+    const nb = ornaments?.windows?.length ?? Math.max(1, Math.floor(G.L / tr + 0.2));
     const cw = G.L / nb;
     const shop = S.some((s) => s.shop > 0.5);
     const h0 = shop ? Math.max(fh, 3.5) : style === 1 ? Math.max(fh, 3) : fh;
@@ -370,6 +399,22 @@ export function* buildBuildings(E: Entry): Work<Built> {
         [(t >> 16) & 255, (t >> 8) & 255, t & 255, pattern * 25],
       );
     };
+    /** The same ironwork across the wall, from `d0` to `d1`. */
+    const across = (u: number, v0: number, v1: number, d0: number, d1: number, pattern: number, t: number) => {
+      const s = segA(u);
+      const [w, h] = [d1 - d0, v1 - v0];
+      T.grilles.quad(
+        [point(s, u, v0, d0), point(s, u, v0, d1), point(s, u, v1, d1), point(s, u, v1, d0)],
+        [s.dx, 0, s.dz],
+        [
+          [0, 0, w, h],
+          [w, 0, w, h],
+          [w, h, w, h],
+          [0, h, w, h],
+        ],
+        [(t >> 16) & 255, (t >> 8) & 255, t & 255, pattern * 25],
+      );
+    };
     const streak = (u0: number, u1: number, v1: number, h: number, f: number, d = 0) => {
       const s = segA((u0 + u1) / 2);
       const P = [point(s, u0, v1 - h, d + 0.006), point(s, u1, v1 - h, d + 0.006), point(s, u1, v1, d + 0.006), point(s, u0, v1, d + 0.006)];
@@ -410,6 +455,33 @@ export function* buildBuildings(E: Entry): Work<Built> {
       f([X(u0, v1, d1), X(u1, v1, d1), X(u1, v1, d0), X(u0, v1, d0)], [0, 1, 0], u1 - u0, d1 - d0);
       f([X(u0, v0, d0), X(u1, v0, d0), X(u1, v0, d1), X(u0, v0, d1)], [0, -1, 0], u1 - u0, d1 - d0);
     };
+    const iron = hexa(ornaments?.iron ?? "#191a1c");
+    const kit: Kit = {
+      trim: bright,
+      lay: add,
+      block: (...r) => cuboid(segA((r[0] + r[1]) / 2), ...r),
+      rail: (u0, u1, v0, v1, d) => grille(u0, u1, v0, v1, d, 0, iron),
+      end: (u, v0, v1, d) => across(u, v0, v1, 0.02, d, 0, iron),
+      face: (corners, [along, out], w, h, material, t) => {
+        const s = segA(corners[0][0]);
+        T.walls.quad(
+          corners.map(([u, v, d]) => point(s, u, v, d)),
+          along || out ? [s.dx * along - s.dz * out, 0, s.dz * along + s.dx * out] : [0, -1, 0],
+          [
+            [0, corners[0][1]],
+            [w, corners[0][1]],
+            [w, corners[0][1] + h],
+            [0, corners[0][1] + h],
+          ],
+          [(t >> 16) & 255, (t >> 8) & 255, t & 255, material * 16 + 8],
+        );
+      },
+    };
+    /** Middle of a window, along the front. */
+    const axis = (i: number, floor: number) => (floor && ornaments?.windows?.[i]) || (i + 0.5) * cw;
+    /** Does this window open on a balcony? */
+    const opens = (i: number, floor: number) =>
+      ornaments?.running?.includes(floor) || ornaments?.balconies?.some(([j, from, to]) => j === floor && i >= from && i <= to) || false;
     const bays: Rect[] = [];
     const bay = (u0: number, u1: number, v0: number, v1: number, d: number, b: Bay) => {
       add(u0, u1, v0, v1, d, base, wall, b);
@@ -478,11 +550,11 @@ export function* buildBuildings(E: Entry): Work<Built> {
     };
     // Where the street has climbed too high for a door, it opens a little lower.
     const doorI = climb.more.length ? (climb.more.map((_, k) => (wanted + k) % nb).find(fits) ?? wanted) : wanted;
-    const doorOk = pane && style < 5.5 && fits(doorI);
+    const doorOk = pane && style !== 6 && fits(doorI);
     // Base, floor string courses and cornice
     if (pane || (style > 0.5 && L > 3 && !freeR)) {
       const threshold = doorOk ? [(doorI + 0.5) * cw - 1, (doorI + 0.5) * cw + 1] : null;
-      const bottom = style === 4 ? 0.25 : style === 6 ? 0.35 : 0.55;
+      const bottom = style === 4 ? 0.25 : style > 5.5 ? 0.35 : 0.55;
       if (!shop && S.every((s) => s.partyWall < 1)) {
         // On a slope, the base climbs in steps, one per bay.
         const stretches = climb.more.length ? climb.more.map((_, i) => [i * cw, Math.min(L, (i + 1) * cw), step(i)]) : [[0, L, foot]];
@@ -517,8 +589,11 @@ export function* buildBuildings(E: Entry): Work<Built> {
               [0.14, 0, 0.3],
             ])
               add(s.u0, s.u1, h - a, h - b, d, WALL.plaster, bright);
+          // Usual under the roof of a tall old building: small blocks in a row.
+          if (ornaments?.blocks ?? (style === 1 && !timber && h > 11 && random > 0.5))
+            if (Math.abs(s.hA - s.hB) < 0.25 && h > 5 && s.partyWall < h - 1.5) corniceBlocks(kit, s.u0, s.u1, h - 0.3);
         });
-      else if (style === 3 || style === 4 || style === 2)
+      else if (style === 3 || style === 4 || style === 2 || style === 7)
         S.forEach((s, i) => {
           if (Math.abs(s.hA - s.hB) < 0.25 && flats[i] > 4 && s.partyWall < flats[i] - 1)
             add(s.u0, s.u1, flats[i] - (style === 3 ? 0.34 : 0.1), flats[i], 0.045, WALL.plaster, style === 4 ? 0x8d9194 : 0xd3d0c6);
@@ -530,7 +605,7 @@ export function* buildBuildings(E: Entry): Work<Built> {
       }
     }
     // Parapets of roof terraces: the wall rises above the roof, with a light coping
-    if ((style === 3 || style === 4) && !freeR)
+    if ((style === 3 || style === 4 || style === 7) && !freeR)
       S.forEach((s, i) => {
         const h = flats[i];
         const ha = 0.42;
@@ -594,6 +669,10 @@ export function* buildBuildings(E: Entry): Work<Built> {
           ta,
         );
       });
+    // Edges of the floors of a school or of offices
+    if (style === 7 && pane) for (const e of storeys) if (e.j && e.v < Hmax - 0.6) add(0, L, e.v - 0.13, e.v + 0.03, 0.1, WALL.concrete, bright);
+    /** The end of a long building: one line of windows, those of its corridors. */
+    const gable = style === 7 && G.L < 15 && G.L > 4 * cw;
     // Colored projecting volumes of recent buildings
     const protrusion = new Map<string, number>();
     const ochre = 0xc07f24;
@@ -676,11 +755,26 @@ export function* buildBuildings(E: Entry): Work<Built> {
       }
     }
 
+    // Floors of plaster or stone, where the wall only shows in panels
+    if (pane && ornaments?.panels)
+      for (const e of storeys.filter(({ j }) => ornaments.panels!.includes(j))) {
+        add(0, L, e.v, Math.min(Hmax, e.v + e.h), 0.008, WALL.plaster, bright);
+        for (let i = 0; i <= nb; i++) {
+          const from = i ? axis(i - 1, e.j) + 0.95 : 0.35;
+          const to = i < nb ? axis(i, e.j) - 0.95 : L - 0.35;
+          for (const [low, high] of [
+            [0.42, 0.46],
+            [0.56, 0.86],
+          ].map(([a, b]) => [e.v + a * e.h - 0.75, e.v + b * e.h]))
+            if (to - from > 0.35 && high > low) add(from, to, low, high, 0, base, wall);
+        }
+      }
     if (pane)
       for (const e of storeys)
         for (let i = 0; i < nb; i++) {
-          if (!e.j && kept.has(i)) continue;
-          const c = (i + 0.5) * cw;
+          if ((!e.j && kept.has(i)) || (gable && i !== nb >> 1)) continue;
+          const c = axis(i, e.j);
+          const open = opens(i, e.j);
           const random2 = rand(i, e.j, gr);
           const random3 = rand(e.j + 7, i, gr + 3);
           const h = rand(i * 3, e.j + 11, gr + 9);
@@ -694,7 +788,7 @@ export function* buildBuildings(E: Entry): Work<Built> {
           let depth = 0.2;
           if (style === 1) {
             w = Math.min(1.12, cw - 0.5);
-            y0 = e.j && e.j < last ? 0.42 : e.j ? 0.75 : 1;
+            y0 = open ? 0.05 : e.j && (e.j < last || ornaments) ? 0.42 : e.j ? 0.75 : 1;
             y1 = Math.min(2.45, e.h - 0.42);
             type = random > 0.3 ? BAY.wood : BAY.pvc;
             depth = 0.24;
@@ -714,6 +808,12 @@ export function* buildBuildings(E: Entry): Work<Built> {
             if (random2 > 0.84) continue;
             type = random > 0.55 ? BAY.wood : BAY.pvc;
             depth = 0.2;
+          } else if (style === 7) {
+            w = gable ? 1.4 : cw - 0.34;
+            y0 = 0.92;
+            y1 = 2.95;
+            type = BAY.alu;
+            depth = 0.16;
           } else {
             w = cw * 0.72;
             y0 = e.h * 0.58;
@@ -782,7 +882,9 @@ export function* buildBuildings(E: Entry): Work<Built> {
                   : random3 < 0.9
                     ? 0.5 + 0.2 * random2
                     : 1
-              : 0;
+              : style === 7 && random3 > 0.68
+                ? 0.15 + 0.4 * random2
+                : 0;
           if (loggia) {
             const l0 = i * cw + 0.22;
             const l1 = (i + 1) * cw - 0.22;
@@ -806,23 +908,29 @@ export function* buildBuildings(E: Entry): Work<Built> {
           }
           bay(u0, u1, v0, v1, D - depth, { type, shutter, part: style === 6 ? 4 : e.j ? 0 : 1 });
           const ap = style < 2.5 || style === 5;
-          add(
-            u0 - (ap ? 0.08 : 0.03),
-            u1 + (ap ? 0.08 : 0.03),
-            v0 - (ap ? 0.075 : 0.04),
-            v0,
-            D + (ap ? 0.075 : 0.05),
-            ap ? WALL.concrete : WALL.plaster,
-            ap ? bright : style === 4 ? 0x8f9396 : 0xc4c0b6,
-          );
+          if (!open)
+            add(
+              u0 - (ap ? 0.08 : 0.03),
+              u1 + (ap ? 0.08 : 0.03),
+              v0 - (ap ? 0.075 : 0.04),
+              v0,
+              D + (ap ? 0.075 : 0.05),
+              ap ? WALL.concrete : WALL.plaster,
+              ap ? bright : style === 4 ? 0x8f9396 : 0xc4c0b6,
+            );
           streak(u0 - 0.1, u1 + 0.1, v0 - 0.07, Math.min(1.5, y0 + 0.7), 0.14 + 0.42 * rand(i, e.j, gr + 21) ** 2, D);
           if (style === 1) {
-            add(u0 - 0.15, u0, v0, v1, 0.028, WALL.plaster, bright);
-            add(u1, u1 + 0.15, v0, v1, 0.028, WALL.plaster, bright);
-            add(u0 - 0.15, u1 + 0.15, v1, v1 + 0.17, 0.034, WALL.plaster, bright);
-            if (e.j === 1 || random > 0.7) add(u0 - 0.2, u1 + 0.2, v1 + 0.17, v1 + 0.24, 0.11, WALL.plaster, bright);
-            if (y0 < 0.8) grille(u0, u1, v0 + 0.02, e.v + 1.06, 0.03, 0, 0x17181a);
+            if (ornaments?.teeth) toothedFrame(kit, u0, u1, v0, v1, ornaments.teeth);
+            else {
+              add(u0 - 0.15, u0, v0, v1, 0.028, WALL.plaster, bright);
+              add(u1, u1 + 0.15, v0, v1, 0.028, WALL.plaster, bright);
+              if (!ornaments?.arches) add(u0 - 0.15, u1 + 0.15, v1, v1 + 0.17, 0.034, WALL.plaster, bright);
+              if (!ornaments && (e.j === 1 || random > 0.7)) add(u0 - 0.2, u1 + 0.2, v1 + 0.17, v1 + 0.24, 0.11, WALL.plaster, bright);
+            }
+            if (ornaments?.arches) archedLintel(kit, u0, u1, v1, hexa(ornaments.arches));
+            if (y0 < 0.8 && !open) grille(u0, u1, v0 + 0.02, e.v + 1.06, ornaments ? 0.16 : 0.03, 0, iron);
           }
+          if (style === 7 && e.j) add(u0, u1, e.v + 0.1, v0 - 0.05, -0.05, WALL.plaster, acc);
           if (style === 2 || (style === 5 && brick)) add(u0 - 0.14, u1 + 0.14, v1, v1 + 0.2, 0.012, WALL.concrete, concrete);
           if (style === 3 && observed && u1 + 0.5 < (i + 1) * cw) add(u1 + 0.03, u1 + 0.5, v0, v1, 0.012, WALL.plaster, 0xa77a3c);
           if (timber && (e.j || storeys.length === 1)) {
@@ -839,6 +947,7 @@ export function* buildBuildings(E: Entry): Work<Built> {
             (style === 1 || style === 5) &&
             !stone &&
             !timber &&
+            !ornaments &&
             random > (style === 1 ? 0.45 : 0.25) &&
             cw > w + 1.35 &&
             !(style === 1 && !e.j && h > 0.5)
@@ -852,6 +961,25 @@ export function* buildBuildings(E: Entry): Work<Built> {
           if (style === 3 && rand(i, e.j, gr + 31) > 0.955)
             dishes.push([...point(segA(u1), u1 + 0.3, v0 + 0.5, 0.35), Math.atan2(segA(c).dx, -segA(c).dz)]);
         }
+    if (ornaments && pane) {
+      for (const j of ornaments.running ?? []) if (storeys[j]) balcony(kit, 0.1, L - 0.1, storeys[j].v, alongTheFront(0.1, L - 0.1));
+      for (const [j, from, to] of ornaments.balconies ?? []) {
+        if (!storeys[j]) continue;
+        const [a, b] = [axis(from, j) - 0.98, axis(to, j) + 0.98];
+        const between = Array.from({ length: to - from }, (_, k) => (axis(from + k, j) + axis(from + k + 1, j)) / 2);
+        balcony(kit, a, b, storeys[j].v, [a + 0.2, ...between, b - 0.2]);
+      }
+      for (const j of ornaments.cornices ?? []) if (storeys[j]) bracketedCornice(kit, 0, L, storeys[j].v);
+      if (ornaments.pillar) pillar(kit, ornaments.pillar.end === "left" ? 0 : L, ornaments.pillar);
+      if (ornaments.dormers)
+        for (let i = 0; i < nb; i++) {
+          const c = axis(i, 1);
+          const [low, high] = [Hmax + 0.35, Hmax + 1.85];
+          kit.block(c - 0.62, c + 0.62, low - 0.3, high + 0.12, -1.7, -0.3, WALL.plaster + SHARP, 0x5f6a70);
+          kit.block(c - 0.72, c + 0.72, high + 0.12, high + 0.2, -1.7, -0.14, WALL.plaster + SHARP, 0x6d787e);
+          bays.push({ u0: c - 0.5, u1: c + 0.5, v0: low, v1: high, d: -0.29, mat: base, t: wall, bay: { type: BAY.wood, part: 0 } });
+        }
+    }
     const recesses: { s: Seg; u: number; v: number; l: number; side: number; n: number }[] = [];
     const surveyedRects = raiseGroundFloor(freeR ?? [], (u) => rise(u) - (composition?.ground ?? 0), Hmax - (composition?.ground ?? 0));
     if (composition) compose(composition);

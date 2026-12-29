@@ -17,7 +17,7 @@ import { type BadSign, buildRoadSigns, judge } from "./road-signs.ts";
 import { placeShelters, type Shelter } from "./shelter.ts";
 import type { Storefront } from "./shopfronts.ts";
 import { erect, type Mat } from "./signs.ts";
-import { drawTramShelters, platforms, tramShelters } from "./tram-stop.ts";
+import { drawTramShelters, platforms, type ShelterSurvey, tramShelters } from "./tram-stop.ts";
 
 /** Two plans of the district are never closer than this, in meters. */
 const ONE_PLAN = 25;
@@ -83,6 +83,8 @@ export function buildStreet(
   bins: [number, number, number, string][] = [],
   /** Doors and shop windows: x, height, z. */
   sills: number[][] = [],
+  tramStops: ShelterSurvey[] = [],
+  zebras: { p: V2; half: number }[] = [],
 ): Scenery {
   /** Nearest retaining wall: foot, direction, and normal toward the upper ground. */
   const wall = (p: V2) => {
@@ -364,10 +366,10 @@ export function buildStreet(
       );
     group.add(repeat(post, metal, [pose(q)]));
   }
-  for (const { p, heading, y } of tramShelters(zone, trams, ground)) {
+  for (const { p, heading, y, long } of tramShelters(zone, trams, ground, tramStops)) {
     const name = nodeList.filter((o) => o.t.railway === "tram_stop").sort((a, b) => d2(a.p, p) - d2(b.p, p))[0]?.t.name ?? "Tram";
-    if (!isFree(p, 0.6)) continue;
-    shelters.push({ x: p[0], y, z: p[1], heading, name, tram: true });
+    if (!long && !isFree(p, 0.6)) continue;
+    shelters.push({ x: p[0], y, z: p[1], heading, name, tram: true, long });
     takeShelter(p, heading);
     lightSpots(...p, 7, 0xdfeaff, 0.9);
   }
@@ -723,10 +725,22 @@ export function buildStreet(
       });
     };
   }
-  const crossings = nodeList.filter((o) => o.t.highway === "crossing").map((o) => o.p);
+  /** The map only says that people cross about here: what counts is the paint. */
+  const zebraAt = (p: V2) => zebras.filter((zebra) => d2(zebra.p, p) < 9).sort((a, b) => d2(a.p, p) - d2(b.p, p))[0] ?? { p, half: 1.5 };
+  const crossings = nodeList.filter((o) => o.t.highway === "crossing").map((o) => zebraAt(o.p));
+  /** In the way of those who cross: in line with the paint, from one sidewalk to the other. */
+  const inTheWay = (p: V2) =>
+    crossings.some((zebra) => {
+      if (d2(zebra.p, p) > 14) return false;
+      const k = closest(zebra.p, RC);
+      const [dx, dz] = [p[0] - zebra.p[0], p[1] - zebra.p[1]];
+      const along = Math.abs(dx * Math.cos(k.heading) + dz * Math.sin(k.heading));
+      const aside = Math.abs(-dx * Math.sin(k.heading) + dz * Math.cos(k.heading));
+      return along < zebra.half + 0.3 && aside < k.r.l / 2 + 2.5;
+    });
   // Never in the way of those who cross, nor on a street that starts there.
   for (const o of nodeList)
-    if (o.t.barrier === "bollard" && placing.fits(o.p, 0.08) && !crossings.some((p) => d2(p, o.p) < 2.4 + closest(p, RC).r.l / 2 - 1)) {
+    if (o.t.barrier === "bollard" && placing.fits(o.p, 0.08) && !inTheWay(o.p)) {
       M.bollards.push(pose(o.p));
       placing.take(o.p, 0.07, GIVES_WAY.bollard);
     }
@@ -737,16 +751,20 @@ export function buildStreet(
       k.q[1] + Math.sin(k.heading) * u + Math.cos(k.heading) * s * (k.r.l / 2 + m),
     ]);
   const paths = footpaths(zone);
+  const guarded = new Set<object>();
   const alongBuildings = (p: V2) => F.some((f) => projected(p, f.a, f.b).d < SIDEWALK);
   for (const o of nodeList)
     if (o.t.highway === "crossing" && o.t["crossing:markings"] !== "no") {
-      const k = crossed(o.p, RC, paths);
+      const zebra = zebraAt(o.p);
+      if (guarded.has(zebra)) continue;
+      guarded.add(zebra);
+      const k = crossed(zebra.p, RC, paths);
       if (k.d > 5) continue;
       const signals = o.t.crossing === "traffic_signals";
       for (const s of [1, -1])
         for (const e of [1, -1])
           for (let i = 0; i < (signals ? 3 : 2); i++) {
-            const u = e * (signals ? 3.2 + i * 1.62 : 2.5 + i * 1.5);
+            const u = e * (zebra.half + (signals ? 1.05 + i * 1.62 : 0.4 + i * 1.5));
             const p = side(k, s, u, 0.42);
             const k2 = closest(p, RC);
             if (

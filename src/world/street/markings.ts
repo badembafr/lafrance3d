@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Zone } from "../../data/zone.ts";
 import { applyLighting, shared } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { d2 } from "../../shared/geometry.ts";
+import { d2, inRing } from "../../shared/geometry.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import { closest, crossed, footpaths, type Street } from "./network.ts";
 
@@ -15,6 +15,8 @@ export interface Stroke {
   b: V2;
   w: number;
   c: number;
+  /** How much of the paint is gone: 0 for usual wear, 1 for what is hardly visible. */
+  worn?: number;
 }
 export interface Paint {
   /** Read on the aerial photo by tools/zone/markings.ts: [ax, az, bx, bz, width, kind]. */ marks?: number[][];
@@ -23,7 +25,8 @@ export interface Paint {
   crossings?: { at: V2; bands: [number, number, number, number][] }[];
   hatching?: { poly: V2[]; stride: number; heading: number }[];
   lines?: { pts: V2[]; w: number; dashes?: number[]; c?: number }[];
-  checkers?: { de: V2; a: V2; l: number }[];
+  /** Checkerboards. `cell`: side of a square, half a meter when nothing says it; `within`: outline that they never leave. */
+  checkers?: { de: V2; a: V2; l: number; cell?: number; worn?: number; within?: V2[] }[];
   texts?: { t: string; p: V2; heading: number; l: number; h: number }[];
   joints?: {
     pts: V2[];
@@ -35,6 +38,19 @@ export interface Paint {
   aplats?: { poly: V2[]; c: number }[];
   /** Circles `[x, z, radius]` where the paint read by the computer on the photo is wrong, or replaced by a survey. */
   unpainted?: [number, number, number][];
+}
+/** Middle of each painted crossing, and half its width along the street: what stands beside it is measured from there. */
+export function zebrasOf(read: NonNullable<Paint["crossings"]>, drawn: NonNullable<Paint["passages"]>): { p: V2; half: number }[] {
+  const mean = (l: number[]) => l.reduce((s, v) => s + v, 0) / l.length;
+  return [
+    ...read
+      .filter(({ bands }) => bands.length)
+      .map(({ bands }) => ({
+        p: [mean(bands.map((b) => (b[0] + b[2]) / 2)), mean(bands.map((b) => (b[1] + b[3]) / 2))] as V2,
+        half: mean(bands.map((b) => Math.hypot(b[2] - b[0], b[3] - b[1]))) / 2,
+      })),
+    ...drawn.map(({ de, a, l }) => ({ p: [(de[0] + a[0]) / 2, (de[1] + a[1]) / 2] as V2, half: l / 2 })),
+  ];
 }
 const midpoint = (t: Stroke): V2 => [(t.a[0] + t.b[0]) / 2, (t.a[1] + t.b[1]) / 2];
 const lg = (t: Stroke) => d2(t.a, t.b);
@@ -221,15 +237,17 @@ export function strokes(zone: Zone, P: Paint, RC: Street[], road: (x: number, z:
   for (const q of P.checkers ?? []) {
     const L = d2(q.de, q.a);
     const d: V2 = [(q.a[0] - q.de[0]) / L, (q.a[1] - q.de[1]) / L];
-    const n = Math.round(L / 0.5);
-    const m = Math.round(q.l / 0.5);
+    const cell = q.cell ?? 0.5;
+    const n = Math.round(L / cell);
+    const m = Math.round(q.l / cell);
     for (let i = 0; i < n; i++)
       for (let j = 0; j < m; j++)
         if ((i + j) % 2) {
-          const u = i * 0.5;
-          const v = (j + 0.5) * 0.5 - q.l / 2;
+          const u = i * cell;
+          const v = (j + 0.5) * cell - q.l / 2;
           const p: V2 = [q.de[0] + d[0] * u - d[1] * v, q.de[1] + d[1] * u + d[0] * v];
-          r.push({ a: p, b: [p[0] + d[0] * 0.5, p[1] + d[1] * 0.5], w: 0.5, c: 0 });
+          const end: V2 = [p[0] + d[0] * cell, p[1] + d[1] * cell];
+          if (!q.within || (inRing(p, q.within) && inRing(end, q.within))) r.push({ a: p, b: end, w: cell, c: 0, worn: q.worn });
         }
   }
   for (const j0 of P.joints ?? []) {
@@ -387,7 +405,7 @@ const material = (map: THREE.Texture | null, under = false) => {
             if (us + .26 * smoothstep(.55, .85, texture2D(wear, P / 6.7 + .3).g) > .97) discard;
           }
           if (vTq.z < 1.5) {
-            if (us > .74 + .14 * (1. - end)) discard;
+            if (us > .74 + .14 * (1. - end) - .3 * vTq.w) discard;
           ${map ? "if (texture2D(map, vMapUv).a < .5) discard;" : ""}
           }
           diffuseColor.rgb = vTq.z > 2.5   ? colS
@@ -441,7 +459,7 @@ export function buildMarkings(l: Stroke[], P: Paint, ground: (x: number, z: numb
           const x = t.a[0] + d[0] * s - d[1] * e * t.w * 0.5;
           const z = t.a[1] + d[1] * s + d[0] * e * t.w * 0.5;
           pos.push(x, ground(x, z) + 0.004, z);
-          tq.push(Math.min(s, L - s), t.c === 3 ? e : 0, t.c, 0);
+          tq.push(Math.min(s, L - s), t.c === 3 ? e : 0, t.c, t.worn ?? 0);
         }
       for (let i = 0; i < n; i++) {
         const a = b0 + i * 2;

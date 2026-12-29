@@ -29,6 +29,8 @@
   z-index: 2;
   height: 100dvh;
   overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: var(--night);
   color: var(--text);
   font:

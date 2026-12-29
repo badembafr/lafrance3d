@@ -63,13 +63,20 @@ function leaf() {
   return geometry;
 }
 
+/** Heads of white clover on a lawn: how far from the player, in meters, how far apart at most, and how high. */
+const CLOVER = { reach: 8, step: 0.16, high: 0.075, most: 520 };
+
 export interface Carpet {
   group: THREE.Group;
   follow: (x: number, z: number, groundTop: number) => void;
 }
-/** Volumetric grass and fallen leaves around the player: beyond that, the ground material takes over. The terrain is cut into 4 m tiles, sown once and for all when approached. */
+/**
+ * Volumetric grass, clover and fallen leaves around the player: beyond that, the ground material takes over. The terrain is cut into 4 m tiles, sown once and for all when approached.
+ * `wild`: wasteland, taller and yellower than a lawn.
+ */
 export function buildGrass(
   grass: (x: number, z: number) => number,
+  wild: (x: number, z: number) => boolean,
   ground: (x: number, z: number) => number,
   trees: number[][],
   lite: boolean,
@@ -94,7 +101,7 @@ export function buildGrass(
     s.vertexShader = s.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute vec4 a1, a2; uniform float tWind; uniform vec2 cH; varying vec2 vBr; varying vec3 vTe;",
+        "#include <common>\nattribute vec4 a1, a2; uniform float tWind; uniform vec2 cH; varying vec2 vBr; varying vec4 vTe;",
       )
       .replace(
         "#include <beginnormal_vertex>",
@@ -107,7 +114,7 @@ export function buildGrass(
         "#include <begin_vertex>",
         `
           vBr = vec2(uv.x, uv.y);
-          vTe = vec3(.080 + .080 * a2.z, .122 + .060 * a2.z, .030 + .018 * a2.z);
+          vTe = vec4(mix(vec3(.046, .104, .017) + vec3(.046, .070, .014) * a2.z, vec3(.080, .122, .030) + vec3(.080, .060, .018) * a2.z, a2.w), a2.w);
           float dI = distance(a1.xz, cH);
           vec3 transformed = vec3((position.x * cB + position.z * sB) * a2.y, position.y* a2.x * (1. - smoothstep(${(R * 0.7).toFixed(2)}, ${R.toFixed(2)}, dI)),
                                   (position.z * cB - position.x * sB) * a2.y);
@@ -117,12 +124,12 @@ export function buildGrass(
         `,
       );
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vBr; varying vec3 vTe;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vBr; varying vec4 vTe;")
       .replace(
         "#include <color_fragment>",
         `
-          diffuseColor.rgb = vTe * mix(.34, 1.28, smoothstep(0., .9, vBr.y)) * (.74 + .50 * vBr.x) *
-                             mix(vec3(1.), vec3(1.42, 1.14, .74), step(.84, vBr.x));
+          diffuseColor.rgb = vTe.rgb * mix(.34, 1.28, smoothstep(0., .9, vBr.y)) * (.74 + .50 * vBr.x) *
+                             mix(vec3(1.), vec3(1.42, 1.14, .74), step(mix(.95, .84, vTe.a), vBr.x));
         `,
       )
       .replace(
@@ -151,7 +158,7 @@ export function buildGrass(
       const pz = t.a[1] + uz * i * pj - ux * o;
       const h = 0.035 + 0.055 * c * c + (c > 0.97 ? 0.12 : 0);
       const n = key(Math.floor(px / K) + 32768, Math.floor(pz / K) + 32768);
-      (ends.get(n) ?? ends.set(n, []).get(n)!).push(px, 0, pz, c * 40, h, 0.45 + 0.35 * c, 0.3 + 0.6 * d, 0);
+      (ends.get(n) ?? ends.set(n, []).get(n)!).push(px, 0, pz, c * 40, h, 0.45 + 0.35 * c, 0.3 + 0.6 * d, 1);
     }
   });
   interface Tile {
@@ -179,16 +186,17 @@ export function buildGrass(
         if (w < 0.25 + 0.5 * hatched(u, v, 3)) continue;
         const c = hatched(u, v, 4);
         const heap = hatched(Math.floor(px / 1.7), Math.floor(pz / 1.7), 5);
-        const freewheel = c > 0.99;
+        const rough = wild(px, pz);
+        const freewheel = c > (rough ? 0.985 : 0.997);
         l.push(
           px,
           0,
           pz,
           hatched(u, v, 6) * 6.283,
-          freewheel ? 0.13 + 0.12 * hatched(u, v, 7) : (0.04 + 0.045 * c + 0.03 * heap) * (0.6 + 0.4 * w),
+          freewheel ? 0.13 + 0.12 * hatched(u, v, 7) : (0.04 + 0.045 * c + (rough ? 0.05 : 0.02) * heap) * (0.6 + 0.4 * w),
           1,
           heap * 0.5 + c * 0.5,
-          0,
+          rough ? 1 : 0,
         );
       }
     const jo = ends.get(key(i + 32768, j + 32768));
@@ -237,6 +245,36 @@ export function buildGrass(
   instances.count = 0;
   instances.name = "fallen-leaves";
   group.add(instances);
+  const clover = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(0.0105, 0).scale(1, 0.8, 1),
+    applyLighting(new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.85 }), { height: 4 }),
+    lite ? 1 : CLOVER.most,
+  );
+  clover.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  clover.frustumCulled = false;
+  clover.receiveShadow = true;
+  clover.count = 0;
+  clover.name = "clover";
+  group.add(clover);
+  /** Grows in patches, always at the same places. */
+  const flower = (x: number, z: number) => {
+    const { reach, step, high, most } = CLOVER;
+    const [i0, j0] = [Math.floor((x - reach) / step), Math.floor((z - reach) / step)];
+    const side = Math.ceil((2 * reach) / step);
+    let n = 0;
+    for (let j = j0; j < j0 + side && n < most; j++)
+      for (let i = i0; i < i0 + side && n < most; i++) {
+        const patch = hatched(Math.floor(i / 11), Math.floor(j / 11), 41) * 0.6 + hatched(Math.floor(i / 4), Math.floor(j / 4), 42) * 0.4;
+        if (hatched(i, j, 43) > (patch - 0.5) * 0.9) continue;
+        const [px, pz] = [(i + hatched(i, j, 44)) * step, (j + hatched(i, j, 45)) * step];
+        if (Math.hypot(px - x, pz - z) > reach || grass(px, pz) < 0.7 || wild(px, pz)) continue;
+        const e = 0.7 + 0.6 * hatched(i, j, 46);
+        matrix.makeScale(e, e, e).setPosition(px, ground(px, pz) + high * (0.7 + 0.5 * hatched(i, j, 47)), pz);
+        clover.setMatrixAt(n++, matrix);
+      }
+    clover.count = n;
+    clover.instanceMatrix.needsUpdate = true;
+  };
   const TINTS = [0x6b4d2a, 0x8a6a34, 0x9c7a3c, 0x5b4426, 0x6f7440, 0x7d5a30].map((c) => new THREE.Color(c));
   let ox = 1e9;
   let oz = 1e9;
@@ -283,6 +321,7 @@ export function buildGrass(
     if (far < 1.4) return;
     ox = x;
     oz = z;
+    if (!lite) flower(x, z);
     let f = 0;
     const mf = instances.instanceMatrix.count;
     for (const [k, t] of trees.entries()) {

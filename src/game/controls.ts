@@ -93,7 +93,9 @@ export class Controls {
     addEventListener("pointerup", (e) => this.release(e), o);
     addEventListener("pointercancel", (e) => this.release(e), o);
     // Two quick taps, or two fingers, never zoom the page: there would be no way back.
-    for (const kind of ["dblclick", "gesturestart"]) document.addEventListener(kind, (e) => e.preventDefault(), o);
+    // Only on the game: anywhere else, a phone waits for this answer before it scrolls, and the home page stayed stuck while the city was being built.
+    const scene = canvas.closest(".scene") ?? canvas;
+    for (const kind of ["dblclick", "gesturestart"]) scene.addEventListener(kind, (e) => e.preventDefault(), o);
     stick.addEventListener(
       "pointerdown",
       (e) => {

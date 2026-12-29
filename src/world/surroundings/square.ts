@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { readTexture } from "../../data/mesh.ts";
 import { readJSON } from "../../data/reading.ts";
 import { type Disc, Obstacles } from "../../game/obstacles.ts";
+import { giveBack } from "../../rendering/give-back.ts";
 import { type Frame, inFrame, type Origin, type V2 } from "../../shared/coordinates.ts";
 import { hull, inRing } from "../../shared/geometry.ts";
 import { between, type Pace, type Work } from "../../shared/pacing.ts";
@@ -109,10 +111,12 @@ export class Square {
   static async load(name: string, origin: Origin, leaves: Promise<THREE.Texture>, lite: boolean, pace: Pace): Promise<Square> {
     const base = `surroundings/${/^\d{4}-\d{4}$/.test(name) ? name : "unknown"}/`;
     const image = async (file: string, color: boolean) => {
-      const texture = await new THREE.TextureLoader().loadAsync(`${base}${file}.webp`);
+      const texture = await readTexture(`${base}${file}.webp`, lite ? 1000 : 0, false);
       texture.flipY = false;
       texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       texture.anisotropy = lite ? 2 : 8;
+      // Streets may be painted on the ground later.
+      if (color) texture.onUpdate = null;
       return texture;
     };
     const [shapes, photo, lightmap, leaf] = await Promise.all([
@@ -125,6 +129,7 @@ export class Square {
     lightmap.minFilter = THREE.LinearFilter;
     const square = new Square(name, cornerOf(name, origin), shapes, photo, lightmap);
     await between(square.build(leaf, lite), pace);
+    giveBack(square.group);
     return square;
   }
 

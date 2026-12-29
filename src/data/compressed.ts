@@ -44,5 +44,9 @@ export async function compressed(url: string, { color = true, repeat = false, an
     sizes.splice(0, skip);
     Object.assign(texture.image, { width: sizes[0].width, height: sizes[0].height });
   }
+  // The graphics card has its copy: ours would only fill the memory of the page.
+  texture.onUpdate = () => {
+    texture.mipmaps = [];
+  };
   return texture;
 }

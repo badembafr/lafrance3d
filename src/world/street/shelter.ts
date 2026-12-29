@@ -122,7 +122,8 @@ const POSTERS: ((context: CanvasRenderingContext2D, L: number, H: number) => voi
     text(context, "ce soir à la tombée du jour", L / 2, H * 0.52, H * 0.03, L * 0.6);
   },
 ];
-const show = (k: number) => {
+/** One of the made-up posters, behind its glass. */
+export const poster = (k: number) => {
   const texture = drawing(1.18, 1.72, 300, POSTERS[k % POSTERS.length]);
   const material = new THREE.MeshStandardMaterial({
     map: texture,
@@ -138,6 +139,8 @@ export interface Shelter extends Pose {
   name: string;
   /** On a tram platform rather than at a bus stop. */
   tram: boolean;
+  /** Ten meters instead of five, with plans and a ticket machine. */
+  long?: boolean;
 }
 /** Bus shelters: anthracite frame, glass walls, slatted bench, poster case, real name of the stop. */
 export function placeShelters(l: Shelter[], plan: THREE.Material | null) {
@@ -206,7 +209,7 @@ export function placeShelters(l: Shelter[], plan: THREE.Material | null) {
   );
   const lighting = applyLighting(new THREE.MeshStandardMaterial({ color: 0xf2f2ea, emissive: 0xf4f8ff, emissiveIntensity: 0.05, roughness: 0.4 }));
   group.add(repeat(box(0.07, 0.02, 3.6, 0.42, 2.468, 0), lighting, l, false));
-  const pubs = POSTERS.map((_, k) => show(k));
+  const pubs = POSTERS.map((_, k) => poster(k));
   pubs.forEach((material, k) => {
     const face = l.filter((_, i) => i % 3 === k);
     const back = l.filter((_, i) => (i + 1) % 3 === k);

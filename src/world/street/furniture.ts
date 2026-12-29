@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
-import { decode, type MeshData } from "../../data/mesh.ts";
+import { decode, type MeshData, readTexture } from "../../data/mesh.ts";
 import { readJSON } from "../../data/reading.ts";
 import type { Zone } from "../../data/zone.ts";
 import { applyLighting } from "../../rendering/atmosphere.ts";
@@ -11,10 +11,10 @@ type Item = "glass" | "kiosk" | "cabinet" | "fence" | "bench" | "backrestBench" 
 const geo = {} as Record<Item, THREE.BufferGeometry>;
 let mat: THREE.MeshStandardMaterial;
 /** Free objects converted by tools/materials/furniture.py. */
-export async function loadFurniture() {
-  const T = new THREE.TextureLoader();
+export async function loadFurniture(lite: boolean) {
   const t = async (n: string, srvb = false) => {
-    const texture = await T.loadAsync(`materials/furniture-${n}.webp`);
+    const texture = await readTexture(`materials/furniture-${n}.webp`, lite ? 1024 : 0);
+    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
     if (srvb) texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
     return texture;

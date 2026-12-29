@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { readTexture } from "../../data/mesh.ts";
 import { readOptionalJSON } from "../../data/reading.ts";
 import type { TimeOfDay } from "../../rendering/times-of-day.ts";
 import { type Frame, inFrame, type Origin, type V2 } from "../../shared/coordinates.ts";
@@ -66,7 +67,7 @@ export class Surroundings {
   ) {
     this.group.name = "surroundings";
     this.reach = options.lite ? REACH.phone : REACH.computer;
-    this.leaves = new THREE.TextureLoader().loadAsync("materials/leaves.webp").then((t) => {
+    this.leaves = readTexture("materials/leaves.webp", options.lite ? 1024 : 0).then((t) => {
       t.colorSpace = THREE.SRGBColorSpace;
       return t;
     });

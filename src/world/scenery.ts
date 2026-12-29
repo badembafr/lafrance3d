@@ -1,10 +1,12 @@
 import * as THREE from "three";
+import { readTexture } from "../data/mesh.ts";
 import { readJSON } from "../data/reading.ts";
 import { type Zone, zoneFolder } from "../data/zone.ts";
 import { dots } from "../game/bike.ts";
 import { streetsOutside } from "../game/itinerary.ts";
 import { type Disc, JoinedObstacles, Obstacles } from "../game/obstacles.ts";
 import { type Atmosphere, applyLighting, type TimeOfDay } from "../rendering/atmosphere.ts";
+import { giveBack } from "../rendering/give-back.ts";
 import { LampMap } from "../rendering/lamps.ts";
 import type { PlaceLight } from "../rendering/lighting.ts";
 import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
@@ -15,7 +17,7 @@ import type { Pose } from "./helpers3d.ts";
 import type { Spot } from "./life/crowd.ts";
 import { type Attitude, loadPeople } from "./life/human.ts";
 import { buildRailway, type Railway, RailwayLand } from "./life/railway.ts";
-import { layTracks, RAILING, type Tracks } from "./life/tracks.ts";
+import { layTracks, type Tracks } from "./life/tracks.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "./material-maps.ts";
 import { buildGrass, type Carpet } from "./nature/grass.ts";
 import { drawLadders, type Ladder, placeLadders } from "./nature/ladders.ts";
@@ -28,6 +30,7 @@ import { buildFences, type Panel } from "./street/fences.ts";
 import { loadFurniture } from "./street/furniture.ts";
 import { Gates } from "./street/gates.ts";
 import { segments } from "./street/low-walls.ts";
+import { RAILING } from "./street/platform.ts";
 import { inRamp } from "./street/relief.ts";
 import { placeIn, Rooms } from "./street/rooms.ts";
 import { buildStreet, type Scenery as StreetScenery } from "./street/street.ts";
@@ -123,14 +126,15 @@ export async function buildScenery(
   zone.roads = zone.roads.filter((r) => r.level !== 0 || land.share(r.pts) < 0.3);
   const rect = rectangle(zone.frame);
   const pendingPlants = readJSON<Plants>(`${base}trees.json`);
-  const photo = groundPhoto(new THREE.TextureLoader().load(`${base}ortho.webp`));
+  // Seen from above, it only dresses roofs and what is far away: a phone reads it at two points and a half per meter.
+  const photo = groundPhoto(await readTexture(`${base}ortho.webp`, lite ? Math.round((zone.frame.x1 - zone.frame.x0) * 2.5) : 0, false));
   photo.colorSpace = THREE.SRGBColorSpace;
   const bareGround = await step(texture(`${base}ground.webp`).then(groundPhoto, () => photo));
   const [city, plants] = await Promise.all([
     step(loadCity(`${base}city.json`, photo, bareGround, zone, mobile, light, pace, pendingPlants)),
     step(pendingPlants),
     joins ? undefined : loadMaterialMaps(lite, () => step(undefined)),
-    step(loadFurniture()),
+    step(loadFurniture(lite)),
     step(loadPeople()),
     step(atmosphere.prepare(timeOfDay)),
   ]);
@@ -193,6 +197,8 @@ export async function buildScenery(
       city.streetLamps,
       city.bins,
       city.thresholds,
+      city.tramStops,
+      city.zebras,
     ),
   );
   street.group.add(fences.group);
@@ -211,7 +217,7 @@ export async function buildScenery(
   );
   const wood = await step(plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.nearby(zone.frame) ?? []) }, mobile));
   const grass = (x: number, z: number) => (outside(x, z) || city.stairs.some((deck) => !Number.isNaN(deck.height(x, z))) ? 0 : city.grass(x, z));
-  const carpet = await step(buildGrass(grass, groundEverywhere, plants.trees, mobile, city.grassed));
+  const carpet = await step(buildGrass(grass, city.wild, groundEverywhere, plants.trees, mobile, city.grassed));
   stage.add(wood.group, carpet.group);
   lamps.finalize(city.ground);
   illuminate(stage);
@@ -219,6 +225,7 @@ export async function buildScenery(
   light.show(timeOfDay);
 
   const leafy = leafyMask(plants.bushes);
+  giveBack(stage);
   return {
     zone,
     stage,

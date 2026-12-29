@@ -95,14 +95,14 @@ export interface Plantation {
 /** Trees: x, ground, z, height, radius, canopy base, species (-1: assumed from the silhouette). Bushes: x, ground, z, height. Positions, sizes and canopy shapes come from the LiDAR. */
 export async function plantTrees(d: { trees: number[][]; bushes: number[][]; canopies?: Canopies }, lite: boolean): Promise<Plantation> {
   const image = async (u: string, l = 0) => {
-    const texture = await readTexture(u, lite ? l : 0, l / 2);
+    const texture = await readTexture(u, lite ? l : 0);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = lite ? 2 : 8;
     texture.generateMipmaps = true;
     return texture;
   };
   const [map, crown, orient] = await Promise.all([
-    image("materials/leaves.webp"),
+    image("materials/leaves.webp", 1024),
     image("materials/twigs.webp", 2048),
     lite ? null : image("materials/twigs-relief.webp"),
   ]);

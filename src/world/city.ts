@@ -22,7 +22,7 @@ import type { Door } from "./street/gates.ts";
 import { buildGround } from "./street/ground.ts";
 import { groundOf, paintOf, parkInBays } from "./street/lots.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
-import { buildMarkings, grassed, type Paint, type Stroke, strokes } from "./street/markings.ts";
+import { buildMarkings, grassed, type Paint, type Stroke, strokes, zebrasOf } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
 import { inStrip, islandOutline, offTheCurb, outline, type ParkingSurvey, parkIn, parkingStrips, type Strip } from "./street/parking.ts";
 import { type PostRow, postsOf } from "./street/posts.ts";
@@ -33,6 +33,7 @@ import { buildSeparators, type SeparatorSurvey } from "./street/separators.ts";
 import { atItsDoor, type Storefront, shopsOf } from "./street/shopfronts.ts";
 import { buildStairs } from "./street/stairs.ts";
 import { steps } from "./street/steps.ts";
+import type { ShelterSurvey } from "./street/tram-stop.ts";
 import type { WorkshopSurvey } from "./street/workshops.ts";
 import { type Built, buildStructures, type Structures, type Support } from "./structures.ts";
 
@@ -89,6 +90,7 @@ interface Data {
       /** Width of the carriageway of a street, between its two curbs, in meters. */
       widths?: Record<string, number>;
       streetLamps?: LampSurvey[];
+      tramStops?: ShelterSurvey[];
     };
   pedestrianAreas?: number[];
   marks?: number[][];
@@ -114,6 +116,8 @@ export interface City {
   pots: number[][];
   road: (x: number, z: number) => number;
   grass: (x: number, z: number) => number;
+  /** Wasteland: taller and yellower than a lawn, with soil between its tufts. */
+  wild: (x: number, z: number) => boolean;
   quays: number[][] | null;
   structures: Built | null;
   /** Altitude of the player: they walk on a bridge, or under it. */
@@ -134,6 +138,9 @@ export interface City {
   fences: FenceSurvey[];
   masts: V2[];
   streetLamps: LampSurvey[];
+  tramStops: ShelterSurvey[];
+  /** Pedestrian crossings as they are painted: their middle, and half their width along the street. */
+  zebras: { p: V2; half: number }[];
   bins: [number, number, number, string][];
   /** Sill of each door and shop window: x, height, z, and the direction it looks to. */
   thresholds: number[][];
@@ -677,6 +684,8 @@ function* assemble(
     fences: v.structures?.fences ?? [],
     masts: v.structures?.tram?.masts ?? [],
     streetLamps: v.structures?.streetLamps ?? [],
+    tramStops: v.structures?.tramStops ?? [],
+    zebras: zebrasOf(v.crossings ?? [], v.structures?.passages ?? []),
     bins: v.structures?.bins ?? [],
     waterway,
     decks,
@@ -697,6 +706,7 @@ function* assemble(
     lawns: grounds.lawns,
     rampWalls: grounds.ramps.flatMap(rampWalls),
     grass: grounds.grass,
+    wild: grounds.wild,
     panels: v.panels,
     cars: offTheCurb(parkIn(strips, parked), grounds.road),
     parking: strips,

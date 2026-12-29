@@ -621,9 +621,10 @@
     max-width: 84%;
     font-size: 14px;
   }
+  /* Under the map and the name of the street, never on them. */
   .place {
-    top: 21%;
-    width: 70%;
+    top: max(27%, 250px);
+    width: 84%;
   }
   .scene .credits:not([open]) {
     bottom: 2px;

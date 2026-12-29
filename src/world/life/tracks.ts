@@ -4,8 +4,9 @@ import { applyLighting } from "../../rendering/atmosphere.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { d2, inRing, projected } from "../../shared/geometry.ts";
 import { cylinder, type Pose, parts, repeat } from "../helpers3d.ts";
-import { slabMaterial, trackMaterials } from "../street/ground.ts";
+import { trackMaterials } from "../street/ground.ts";
 import { type Line, tramTracks, type Within } from "../street/network.ts";
+import { platformGeometry, platformMaterial, railingPieces } from "../street/platform.ts";
 import { platforms } from "../street/tram-stop.ts";
 import type { Served } from "./tram.ts";
 
@@ -19,8 +20,6 @@ export interface Tracks extends Served {
   railings: [V2, V2][];
 }
 
-/** Height of the railing behind a platform, in meters. */
-export const RAILING = 1.05;
 /** Masts of the line: dark shaft, light head and arm. */
 const DARK = 0x3a4146;
 const LIGHT = 0xb9bdc0;
@@ -76,6 +75,36 @@ const beside = (p: { x: number; z: number; heading: number }, other: V2): V2 => 
   const side = (other[0] - p.x) * across[0] + (other[1] - p.z) * across[1] > 0 ? -1 : 1;
   return [p.x + across[0] * 2.4 * side, p.z + across[1] * 2.4 * side];
 };
+/** Height of the wire above the rails, in meters. */
+const WIRE = 5.75;
+/** The wire goes from one side of the track to the other, so that it does not saw the collector of the tram. */
+const ZIGZAG = 0.18;
+/** Beyond this distance from the axis of the track, the tram would lose its wire: in a curve, a cable holds it in between. */
+const LOST = 0.45;
+
+/** Where a wire is held: along its track, and how far aside. Straight from one mast to the next, it is held again only in a curve. */
+export function wireSupports(line: Line, posts: V2[]): { s: number; aside: number }[] {
+  const held = posts
+    .map((p) => line.chainage(p))
+    .filter(({ s, d }) => d < 9 && s > 2 && s < line.L - 2)
+    .map(({ s }) => s)
+    .sort((a, b) => a - b);
+  const stops = [0, ...held.filter((s, i) => !i || s - held[i - 1] > 3), line.L - 0.01];
+  const straight = (from: number, to: number): number[] => {
+    const [a, b] = [line.en(from), line.en(to)];
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    let worst = { s: 0, d: LOST };
+    for (let s = from + 2; s < to - 2; s += 2) {
+      const q = line.en(s);
+      const d = Math.abs((q.x - a.x) * (b.z - a.z) - (q.z - a.z) * (b.x - a.x)) / l;
+      if (d > worst.d) worst = { s, d };
+    }
+    return worst.s ? [...straight(from, worst.s), worst.s, ...straight(worst.s, to)] : [];
+  };
+  return stops
+    .flatMap((s, i) => (i ? [...straight(stops[i - 1], s), s] : [s]))
+    .map((s, i) => ({ s, aside: held.includes(s) ? (i % 2 ? ZIGZAG : -ZIGZAG) : 0 }));
+}
 /** Arms of a mast: heading and length, one on each side where there is a track. */
 function armsOf(p: V2, lines: Line[]): { heading: number; l: number }[] {
   const reach = new Map<number, { heading: number; l: number }>();
@@ -174,23 +203,52 @@ export function layTracks(zone: Zone, ground: Field, road: Field, within: Within
     );
   }
   const wires: number[] = [];
-  for (const line of lines)
-    for (let s = 0; s + 9 < line.L; s += 9) {
-      const a = line.en(s);
-      const b = line.en(s + 9);
-      const ya = ground(a.x, a.z);
-      const yb = ground(b.x, b.z);
-      wires.push(a.x, ya + 5.75, a.z, b.x, yb + 5.75, b.z);
+  const hangers: [THREE.BufferGeometry, number][] = [];
+  for (const line of lines) {
+    const at = wireSupports(line, posts).map(({ s, aside }) => {
+      const q = line.en(s);
+      return { s, aside, x: q.x - Math.sin(q.heading) * aside, y: ground(q.x, q.z) + WIRE, z: q.z + Math.cos(q.heading) * aside };
+    });
+    for (let i = 1; i < at.length; i++) {
+      const [a, b] = [at[i - 1], at[i]];
+      const l = Math.hypot(b.x - a.x, b.z - a.z);
+      // A tight wire still hangs a little in the middle of a long stretch.
+      const n = Math.max(1, Math.round(l / 6));
+      const point = (k: number) => [
+        a.x + ((b.x - a.x) * k) / n,
+        a.y + ((b.y - a.y) * k) / n - 0.16 * (l / 40) ** 2 * 4 * (k / n) * (1 - k / n),
+        a.z + ((b.z - a.z) * k) / n,
+      ];
+      for (let k = 0; k < n; k++) wires.push(...point(k), ...point(k + 1));
     }
+    // Under the arm of each mast, a small triangle holds the wire.
+    for (const { aside, x, y, z, s } of at) {
+      if (!aside) continue;
+      const across = line.en(s).heading + Math.PI / 2;
+      const top = y - WIRE + ARM;
+      for (const side of [-0.32, 0.32]) {
+        const [from, to] = [new THREE.Vector3(x, y, z), new THREE.Vector3(x + Math.cos(across) * side, top, z + Math.sin(across) * side)];
+        const way = to.clone().sub(from);
+        hangers.push([
+          new THREE.CylinderGeometry(0.014, 0.014, way.length(), 5)
+            .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()))
+            .translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2),
+          LIGHT,
+        ]);
+      }
+    }
+  }
+  if (hangers.length)
+    group.add(new THREE.Mesh(parts(hangers), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4 }))));
   const geometry2 = new THREE.BufferGeometry();
   geometry2.setAttribute("position", new THREE.Float32BufferAttribute(wires, 3));
   group.add(new THREE.LineSegments(geometry2, new THREE.LineBasicMaterial({ color: 0x24272a, transparent: true, opacity: 0.85 })));
 
   // Station platforms, from the OpenStreetMap footprints: slabs, white platform edge and tactile strip on the track side.
   const waitings: number[][] = [];
-  const mQuay = applyLighting(slabMaterial());
-  const mWhite = applyLighting(new THREE.MeshStandardMaterial({ color: 0xcfccc2, roughness: 0.8 }));
-  const mPodo = applyLighting(new THREE.MeshStandardMaterial({ color: 0xb9b4a6, roughness: 0.9 }));
+  const mQuay = applyLighting(platformMaterial());
+  const mWhite = applyLighting(new THREE.MeshStandardMaterial({ color: 0xa3a5a4, roughness: 0.8 }));
+  const mPodo = applyLighting(new THREE.MeshStandardMaterial({ color: 0x6f7477, roughness: 0.9 }));
   const studs: Pose[] = [];
   const railings: [V2, V2][] = [];
   const bars: Pose[] = [];
@@ -198,9 +256,9 @@ export function layTracks(zone: Zone, ground: Field, road: Field, within: Within
   const alongside: { line: Line; from: number; to: number }[] = [];
   for (const { pts: p, top } of platforms(zone, ground)) {
     const inside = (x: number, zz: number) => inRing([x, zz], p);
-    const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, -y))), { depth: 0.24, bevelEnabled: false })
-      .rotateX(-Math.PI / 2)
-      .translate(0, top - 0.24, 0);
+    const center: V2 = [0, 1].map((k) => p.reduce((sum, q) => sum + q[k] / p.length, 0)) as V2;
+    const nearest = lines.slice().sort((q, r) => q.chainage(center).d - r.chainage(center).d)[0];
+    const geometry = platformGeometry(p, top, nearest.en(nearest.chainage(center).s).heading);
     const mesh = new THREE.Mesh(geometry, mQuay);
     mesh.receiveShadow = mesh.castShadow = true;
     group.add(mesh);
@@ -288,25 +346,10 @@ export function layTracks(zone: Zone, ground: Field, road: Field, within: Within
       }
   }
   if (bars.length) {
-    const steelGrey = 0x5b6166;
-    const tube = (r: number, y: number): [THREE.BufferGeometry, number] => [
-      new THREE.CylinderGeometry(r, r, 1.02, 8).rotateZ(Math.PI / 2).translate(0, y, 0),
-      steelGrey,
-    ];
-    const upright = (x: number, r: number): [THREE.BufferGeometry, number] => [
-      new THREE.CylinderGeometry(r, r, RAILING - 0.12, 6).translate(x, (RAILING - 0.12) / 2 + 0.06, 0),
-      steelGrey,
-    ];
-    const panel = parts([
-      tube(0.024, RAILING),
-      tube(0.014, 0.12),
-      upright(-0.5, 0.022),
-      ...[-0.375, -0.25, -0.125, 0, 0.125, 0.25, 0.375].map((x) => upright(x, 0.008)),
-    ]);
-    const railing = applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.6 }));
+    const railing = applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.4 }));
     group.add(
       repeat(
-        panel,
+        parts(railingPieces()),
         railing,
         bars.map(({ w, ...bar }) => bar),
       ),

@@ -40,7 +40,7 @@ export async function readImage(url: string): Promise<ImageBitmap | HTMLImageEle
   try {
     return await createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   } catch {
-    /* options inconnues */
+    /* unknown options */
   }
   try {
     return await createImageBitmap(b);
@@ -51,16 +51,18 @@ export async function readImage(url: string): Promise<ImageBitmap | HTMLImageEle
     return image;
   }
 }
-/** Texture read from an image, reduced to `width` pixels if given (phones). */
-export async function readTexture(url: string, width = 0, height = 0): Promise<THREE.Texture> {
+/**
+ * Texture read from an image, reduced to `width` pixels if given (phones), its height following. `flipped`: the first line of the image goes to the top, as three.js does.
+ * The reduced copy is given back once the graphics card has its own: a phone closes the page of a game that keeps both.
+ */
+export async function readTexture(url: string, width = 0, flipped = true): Promise<THREE.Texture> {
   if (width)
     try {
       const b = await readFile(url);
       const image = await createImageBitmap(b, {
         resizeWidth: width,
-        resizeHeight: height,
         resizeQuality: "high",
-        imageOrientation: "flipY",
+        imageOrientation: flipped ? "flipY" : "from-image",
         premultiplyAlpha: "none",
         colorSpaceConversion: "none",
       });
@@ -68,10 +70,11 @@ export async function readTexture(url: string, width = 0, height = 0): Promise<T
         const texture = new THREE.Texture(image as unknown as HTMLImageElement);
         texture.flipY = false;
         texture.needsUpdate = true;
+        texture.onUpdate = () => image.close();
         return texture;
       }
     } catch {
-      /* options inconnues : image entière */
+      /* a browser that does not know these options takes the whole image */
     }
   return new THREE.TextureLoader().loadAsync(url);
 }

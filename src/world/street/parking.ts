@@ -67,7 +67,9 @@ export function parkingStrips(
     const axis = new Line(street.pts);
     for (const side of [1, -1])
       for (const row of rowsAlong(axis, street.l / 2, side, cars, trees)) {
-        if (taken(place(axis, (row.from + row.to) / 2, side * row.e))) continue;
+        const middle = (row.from + row.to) / 2;
+        // Where a survey draws the street, trees beside it stand on its sidewalk: nothing is left to guess.
+        if (taken(place(axis, middle, side * row.e)) || drawn(place(axis, middle, 0))) continue;
         const strip = stripBehind(axis, street.l / 2, side, row, buildings);
         if (strip) strips.push(strip);
       }

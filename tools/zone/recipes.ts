@@ -21,6 +21,8 @@ export const RECIPES: Record<string, Survey> = {
   "concrete-slab": { style: 3, wall: "#d8cfbe", accent: "#a9a59c", baySpan: 3, balconies: "" },
   /** The same with a loggia in the middle of each flat. */
   "slab-with-balconies": { style: 3, wall: "#d8cfbe", accent: "#8fa3a8", baySpan: 3, balconies: ".B." },
+  /** School, clinic or offices of the 1960s and 1970s: bands of tall windows between thin piers, panels of one color under them. */
+  "bands-of-windows": { style: 7, wall: "#e2ddd2", accent: "#7f9aa6", baySpan: 2.7, balconies: "" },
   /** Building of the 2000s: white walls, dark frames, balconies at both ends. */
   "recent-white": { style: 4, wall: "#e6e3dc", accent: "#4c5a63", baySpan: 3.4, balconies: "B..B" },
   /** House of rough millstone with brick details, around Paris, 1890 to 1930. */

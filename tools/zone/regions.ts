@@ -34,7 +34,7 @@ export const REGIONS: Region[] = [
     name: "Paris and its suburbs",
     departments: ["75", "77", "78", "91", "92", "93", "94", "95"],
     plasters: ["#d9cdb6", "#d3c7b4", "#dcd3c3", "#cfc2ab", "#e0d8ca", "#c9bca6", "#d8c6ae", "#cbc4b8"],
-    bricks: ["#8d5a44", "#7d5140", "#96604a", "#85523f", "#a06a50"],
+    bricks: ["#b8694f", "#c98a68", "#a85a42", "#cfae84", "#b97a5e", "#c4745a", "#d9cdb4", "#a9705a"],
     shutters: ["#e9e6de", "#8d9a94", "#6f7f86", "#b7ab98", "#7c5b48", "#54665c"],
   },
   {

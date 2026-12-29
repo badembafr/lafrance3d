@@ -22,9 +22,15 @@ export interface Terrain {
   h: number;
   alt: Float32Array;
 }
+/** `heading`: of the street, in degrees, for pavers laid across it. */
+interface Surface {
+  s: string;
+  poly: V2[];
+  heading?: number;
+}
 /** Hand surveys that take precedence over deduction: surfaces and retaining walls. */
 export interface Surveys {
-  surfaces: { s: string; poly: V2[] }[];
+  surfaces: Surface[];
   /** Car parks drawn by hand: what the map says of the same ones is left out. */
   lots?: V2[][];
   supports: Support[];
@@ -33,7 +39,7 @@ export interface Surveys {
   /** Walls drawn by hand. */
   drawn: V2[][];
   carriageways: { poly: V2[] }[];
-  islands: { s: string; poly: V2[] }[];
+  islands: Surface[];
   /** Strips where cars park along the carriageway, up to the curb of the sidewalk. */
   parking: { poly: V2[]; cobbles: boolean }[];
   pits: number[][] /** Hand-drawn walls and fences: dust and weeds gather at their foot. */;
@@ -47,20 +53,24 @@ export interface Surveys {
   /** Gates wide enough for a car, from one post to the other. */
   gateways?: [V2, V2][];
 }
+/** Pavers keep the direction of their rows in the blue of the plan: half a turn takes this many levels. */
+const HALF_TURN = 70;
+const colorOf = ({ s, heading = 0 }: Surface) =>
+  s === "pavers" ? `rgb(255,220,${Math.round(((((heading % 180) + 180) % 180) / 180) * HALF_TURN)})` : (GROUNDS[s] ?? GROUNDS.cobbles);
 const HOLLOW = 0.13;
 /** Width of the slabs where people cross the tram tracks, in meters: measured on aerial photos at 5 cm a pixel. */
 const TRAM_CROSSING = 4;
 const THRESHOLD = 0.7;
 /** Parking spaces paved with cobbles, at the level of the carriageway: a color that no surface of the sidewalks has. */
 const COBBLED_BAY = "rgb(255,120,0)";
-/** What each kind of surveyed surface writes in the second plan of the ground. Two grays: fresh tarmac, and the lighter one of an old car park. */
+/** What each kind of surveyed surface writes in the second plan of the ground. `friche`: wasteland, bare between its tufts. Two grays: fresh tarmac, and the lighter one of an old car park. */
 const GROUNDS: Record<string, string> = {
   asphalt: "#000",
   cobbles: "rgb(255,0,0)",
   slabs: "rgb(0,0,255)",
   plates: "rgb(0,200,0)",
   grass: "rgb(0,255,255)",
-  friche: "rgb(0,255,255)",
+  friche: "rgb(0,170,255)",
   soil: "rgb(255,0,255)",
   tarmac: "rgb(72,72,72)",
   "worn-tarmac": "rgb(104,104,104)",
@@ -265,7 +275,7 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
       area(A.x, [s.poly], "#000");
       within(s.poly, () => collar(s.poly, 0.36, "rgb(140,0,0)"));
     }
-    area(B.x, [s.poly], GROUNDS[s.s] ?? "#000");
+    area(B.x, [s.poly], s.s === "pavers" || GROUNDS[s.s] ? colorOf(s) : "#000");
   }
   const rails = tramTracks(zone).flatMap((line) => line.p.filter((_, i) => i % 2 === 0));
   for (const [x, y, r] of rel.flowerBeds)
@@ -296,7 +306,7 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
   // Hand-surveyed surfaces; on each side of a retaining wall, the terrain gives way to two clean strips.
   for (const s of rel.surfaces) {
     area(A.x, [s.poly], "#000");
-    area(B.x, [s.poly], GROUNDS[s.s] ?? GROUNDS.cobbles);
+    area(B.x, [s.poly], colorOf(s));
   }
   A.x.lineCap = "butt";
   A.x.globalCompositeOperation = "lighter";
@@ -903,6 +913,7 @@ export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: n
   const wV = Math.min(im.width, 1600);
   const hV = Math.round((wV * H) / L);
   const push = new Uint8Array(wV * hV);
+  const waste = new Uint8Array(wV * hV);
   {
     const canvas = document.createElement("canvas");
     canvas.width = wV;
@@ -923,20 +934,24 @@ export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: n
       let v = Math.max(0, Math.min(1, (li(c0[o + 1]) - Math.max(li(c0[o]), li(c0[o + 2]) * 1.02)) / 0.03));
       if (f) v = 1;
       else if (hard > 110) v = 0;
+      waste[k] = f && b[o + 1] < 212 ? 1 : 0;
       if (a[o] > 60 || a[o + 2] > 60) v = 0;
       push[k] = v * 255;
     }
   }
-  const grass = (x: number, zz: number) => {
+  const readIn = (values: Uint8Array, x: number, zz: number) => {
     const i = Math.floor(((x - X0) / L) * wV);
     const j = Math.floor(((zz - Z0) / H) * hV);
-    return i < 0 || j < 0 || i >= wV || j >= hV ? 0 : push[j * wV + i] / 255;
+    return i < 0 || j < 0 || i >= wV || j >= hV ? 0 : values[j * wV + i];
   };
+  const grass = (x: number, zz: number) => readIn(push, x, zz) / 255;
+  const wild = (x: number, zz: number) => readIn(waste, x, zz) === 1;
   return {
     group,
     ground,
     road,
     grass,
+    wild,
     sidewalk,
     ramps,
     rampWork: drawRamps(ramps, sidewalk),
@@ -1046,33 +1061,6 @@ export function trackMaterials(): [THREE.Material, THREE.Material] {
     ),
   ];
 }
-/** Concrete slabs in a straight checkerboard, for platforms. */
-export function slabMaterial() {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  material.onBeforeCompile = (s) => {
-    uniGrounds(s);
-    s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vNo;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\n vNo = normal;");
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vNo;\n${GLSL_MATERIAL}`)
-      .replace(
-        "#include <map_fragment>",
-        `
-          vec3 cM, rM, nMac = normalize(vNo);
-          vec2 P = abs(nMac.y) > .5 ? vML.xz : vec2(vML.x + vML.z, vML.y);
-          materialMap(P, 7., 0., 0., cM, rM);
-          vec3 g1 = texture2D(wear, P / 9.).rgb, g2 = texture2D(wear, P.yx / 3.3 + .4).rgb;
-          diffuseColor.rgb = cM * .95 * (.82 + .3 * g1.g + .14 * g2.g) * (1. - .2 * smoothstep(.6, .95, g2.b));
-        `,
-      )
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(rM.z, .3, wet * .7);")
-      .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(localFrame(nMac, rM.xy * 2. - 1.), 0.)).xyz);");
-    s.uniforms.wet = shared.wet;
-  };
-  material.userData.key = "slabs";
-  return material;
-}
 /** Ground: tarmac, asphalt, cobbles, concrete, slabs, grass; wear, cracks, patches, manholes; wet at night. */
 function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: THREE.Texture, cobbles: Surveys["cobbleBond"]) {
   const largeCobbles = cobbles
@@ -1165,6 +1153,18 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
             vec2 vP = ax * v.x + ay * v.y - gz * 1.15 * (1. - far) * pi;
             r = vec3(.5 + .5 * clamp(vP, -1., 1.), mix(.95, .54 + .3 * z0, pi));
           }
+          /** Concrete pavers of a tram stop or of a square, 10 cm by 20, each row shifted by half. \`h\`: heading of the street they are laid across. */
+          void pavers(vec2 P, vec2 dx, vec2 dy, float h, vec3 u2, out vec3 c, out vec3 r) {
+            vec2 ax = vec2(cos(h), -sin(h)), ay = vec2(-ax.y, ax.x), q = vec2(dot(P, ax), dot(P, ay));
+            float w = sqrt(length(dx) * length(dy)), j = floor(q.x / .1), s = q.y / .2 + .5 * mod(j, 2.), id = ha(vec2(floor(s) * 3.1, j * 1.7));
+            vec2 k = vec2((fract(q.x / .1) - .5) * .1, (fract(s) - .5) * .2), a = vec2(.05, .1) - abs(k);
+            float e = min(a.x, a.y), far = smoothstep(.02, .07, w), joint = mix(1. - smoothstep(.002, .005 + w * .7, e), .12, far);
+            float patch1 = texture2D(wear, P / 2.1).g, patch2 = texture2D(wear, P.yx / .7 + .3).g;
+            c = mix(vec3(.255, .248, .236), vec3(.345, .335, .32), mix(id, .5, far)) * (.66 + .36 * u2.g + .34 * patch1 + (patch2 - .44) * .4);
+            c = mix(c, vec3(.15, .138, .118), joint * .8);
+            vec2 n = (a.x < a.y ? vec2(sign(k.x), 0.) : vec2(0., sign(k.y))) * (1. - smoothstep(0., .008, e)) * (1. - far) * .5;
+            r = vec3(.5 + .5 * clamp(ax * n.x + ay * n.y + (vec2(id, ha(vec2(j, floor(s)))) - .5) * .03 * (1. - far), -1., 1.), .72 + .2 * joint);
+          }
         `,
       )
       .replace(
@@ -1185,7 +1185,7 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
                 bor = (1. - rt) * smoothstep(.22, .4, vA.r) * smoothstep(.0, .02, vCr.x);
           float green = smoothstep(.0, .03, o.g - max(o.r, o.b * 1.02)) * (1. - rt) * (1. - bor), hard = max(vB.r, max(vB.g, vB.b));
           green *= 1. - smoothstep(.3, .6, hard) * .95;
-          bool soilF = vB.r > .45 && vB.b > .45, grassF = vB.g > .45 && vB.b > .45;
+          bool soilF = vB.r > .45 && vB.b > .45, grassF = vB.g > .45 && vB.b > .45, wildF = grassF && vB.g < .83;
           if (rt < .5 && bor < .5) {
             if (grassF)
               green = 1.;
@@ -1194,7 +1194,7 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
           }
           bool bitF = hard > .25 && hard < .46 && min(vB.r, min(vB.g, vB.b)) > .25;
           if (bitF) green = 0.;
-          bool bay = vB.r > .6 && vB.g > .3 && vB.g < .6 && vB.b < .3;
+          bool bay = vB.r > .6 && vB.g > .3 && vB.g < .6 && vB.b < .3, paveF = vB.r > .36 && abs(vB.g - .863 * vB.r) < .13 && vB.b < .5 * vB.r;
           float lay = rt > .5 ? (bay ? 3. : 0.) : bor > .5 ? 6. : bitF ? 0. : soilF ? 5. : grassF ? 1. : vB.r > .45 ? 3. : vB.g > .45 ? 2. : vB.b > .45 ? 7. : 1.;
           if (can > .5) lay = 1.;
           vec3 cM, rM;
@@ -1203,23 +1203,26 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
           float lu = dot(o, vec3(.3, .6, .1)), avg = lay < .5    ? .078
                                                      : lay < 1.5 ? .165
                                                      : lay < 2.5 ? .245
-                                                     : lay < 3.5 ? .185
+                                                     : lay < 3.5 ? (paveF ? .31 : .185)
                                                      : lay < 5.5 ? .11
                                                                  : .29;
           if (abs(lay - 3.) < .5) {
             float gr = dot(cM, vec3(.3, .6, .1)) / .185;
-            cobbles(P, dPx, dPy, g1, g2, cM, rM);
-            cM *= mix(1., clamp(gr, .5, 1.6), .22 * (1. - smoothstep(6., 22., dM)));
+            if (paveF)
+              pavers(P, dPx, dPy, floor(vB.b / vB.r * ${((255 / HALF_TURN) * 36).toFixed(1)} + .5) * ${(Math.PI / 36).toFixed(5)}, g2, cM, rM);
+            else {
+              cobbles(P, dPx, dPy, g1, g2, cM, rM);
+              cM *= mix(1., clamp(gr, .5, 1.6), .22 * (1. - smoothstep(6., 22., dM)));
+            }
           }
           if (lay > .5 && lay < 1.5 && can < .5) {
             float mT = .15;
-            cM = mix(cM, vec3(mT) * vec3(1.04, 1., .95), .52);
-            rM.xy = mix(rM.xy, vec2(.5), .35);
+            cM = mix(cM, vec3(mT) * vec3(1.04, 1., .95), .22);
           } // poured asphalt of the sidewalks: finer grain than the tarmac
           // Real brightness and tint of the ground, read on the shadow-free aerial photo
           {
             float target = mix(avg * (lay < 1.5 ? .85 : 1.), max(.94 * pow(lu, 1.35), avg * .55), lay < .5 ? .45 : lay < 1.5 ? .8 : .55);
-            cM *= target / avg;
+            cM *= target / avg * (lay < .5 ? 1.24 : lay < 1.5 ? .9 : 1.);
             vec3 tO = clamp(o / max(lu, .02), .78, 1.28);
             tO.g = min(tO.g, max(tO.r, tO.b) * 1.01);
             cM *= mix(vec3(1.), tO, (lay < 1.5 ? .30 : .55) * (1. - rt));
@@ -1231,34 +1234,66 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
           if (lay < 2.5) {
             float g4 = texture2D(wear, P / 1.55 + .71).g, g5 = texture2D(wear, P.yx / .43 + .2).g,
                   ta = smoothstep(.66, .80, texture2D(wear, P / 3.9 + .11).g) * smoothstep(.45, .7, g3.g + .1);
-            cM *= 1. + (g4 - .44) * .26 * near + (g5 - .44) * .22 * (1. - smoothstep(6., 26., dM));
-            cM *= 1. - .20 * ta;
+            cM *= 1. + (g4 - .44) * .46 * near + (g5 - .44) * .50 * (1. - smoothstep(10., 45., dM));
+            cM *= 1. - .30 * ta;
+          }
+          // Bituminous surfaces: chips of stone in black binder, coarse and bare on the carriageway, fine and pale on the sidewalk
+          float step1 = sqrt(length(dPx) * length(dPy)), grit = (1. - smoothstep(.006, .017, step1)) * step(lay, 1.5) * (1. - can);
+          if (lay < 1.5 && can < .5) {
+            // The same chips, melted by distance: a speckle that stays visible across the street
+            float s1 = 1. - smoothstep(.012, .05, step1), s2 = 1. - smoothstep(.006, .022, step1);
+            if (s1 > .01) cM *= 1. + (bs(P * 23.) - .5) * .55 * s1 + (bs(vec2(P.x * .8 - P.y * .6, P.x * .6 + P.y * .8) * 57.) - .5) * .7 * s2;
+          }
+          if (grit > .01) {
+            bool drive = rt > .5 || bitF;
+            float size = drive ? .017 : .0095, base = dot(cM, vec3(.3, .6, .1));
+            vec3 seen = cM * (drive ? .50 : .74);
+            vec2 lean = vec2(0.);
+            for (int k = 0; k < 2; k++) {
+              vec2 q = (k == 0 ? P : vec2(P.x * .8 - P.y * .6, P.x * .6 + P.y * .8) * 1.37 + 3.7) / size, c = floor(q),
+                   o = (vec2(ha(c + 11.3), ha(c + 47.1)) - .5) * .5, f = fract(q) - .5 - o;
+              float id = ha(c + 83.7), round1 = .24 + .20 * id, d = length(f * vec2(1., .72 + .5 * ha(c + 5.9))),
+                    chip = (1. - smoothstep(round1 - .10, round1, d)) * step(.16, id);
+              vec3 hue = mix(vec3(.82, .92, 1.06), vec3(1.14, 1., .84), ha(c + 29.4));
+              seen = mix(seen, cM * hue * (drive ? mix(.75, 2.5, pow(ha(c + 61.8), 2.2)) : mix(.80, 1.65, pow(ha(c + 61.8), 1.8))), chip);
+              lean = mix(lean, f / round1, chip);
+            }
+            cM = mix(cM, seen, grit);
+            rM.xy = clamp(rM.xy + lean * (drive ? .20 : .10) * grit, 0., 1.);
+            rM.z = mix(rM.z, .9, grit * .5);
           }
           // Carriageway: tarmac patches, sealed cracks, tire tracks, cast iron covers
           vec2 cel = floor(P / vec2(11., 8.)), lo = fract(P / vec2(11., 8.)) * vec2(11., 8.);
           float hc = ha(cel + 7.), an = ha(cel + 3.) * .5 - .25;
           vec2 ce = vec2(3.5 + 4. * ha(cel + 1.), 2.5 + 3. * ha(cel + 2.)), re = lo - ce;
           re = mat2(cos(an), -sin(an), sin(an), cos(an)) * re;
-          vec2 dr = abs(re) - vec2(.6 + 1.8 * ha(cel + 5.), .4 + 1.1 * ha(cel + 6.));
+          vec2 dr = abs(re) - (ha(cel + 9.) > .5 ? vec2(2.2 + 2.2 * ha(cel + 5.), .28 + .2 * ha(cel + 6.)) : vec2(.6 + 1.6 * ha(cel + 5.), .4 + .9 * ha(cel + 6.)));
           float rp = max(dr.x, dr.y);
           if (lay < 1.5 && can < .5) {
             float w = fwidth(rp) + .01;
-            if (hc > .50) {
-              float dn = 1. - smoothstep(-w, w, rp);
-              cM *= mix(1., hc > .72 ? .56 : 1.34, dn);
+            if (hc > (rt > .5 ? .74 : .88)) {
+              float dn = 1. - smoothstep(-w, w, rp), tone = ha(cel + 13.);
+              cM *= mix(1., tone > .5 ? .60 + .3 * ha(cel + 17.) : 1.06 + .2 * tone, dn);
               rM.xy = mix(rM.xy, vec2(.5), dn * .35);
               float jt = (1. - smoothstep(.018, .034 + w, abs(rp + (g2.r - .5) * .03))) * smoothstep(.15, .5, g2.g + .2);
+              jt *= step(.45, ha(cel + 19.));
               cM = mix(cM, vec3(.014), jt * .85);
               rM.z = mix(rM.z, .38, jt);
             }
             float fi = max(max(g1.b, texture2D(wear, P / 6.1 + .5).b),
                            max(texture2D(wear, P.yx / 8.7 + .21).b, texture2D(wear, P / 4.3 + .77).b * .7)) *
-                       smoothstep(.22, .55, g3.g + .12),
-                  fk = smoothstep(.42, .82, fi) * near;
-            cM = mix(cM, cM * .42, fk * .8);
+                       smoothstep(.16, .48, g3.g + .12),
+                  fk = smoothstep(.30, .62, fi) * (1. - .75 * smoothstep(.72, .95, fi)) * near;
+            cM = mix(cM, cM * .30, fk * .9);
             rM.z = mix(rM.z, .6, fk * step(.45, g3.r));
           }
+          float seam = bs(P * .11 + 3.), wide = abs(seam - .5) / max(length(vec2(dFdx(seam), dFdy(seam))) / max(step1, 1e-5), .02);
           if (rt > .5) {
+            // Long cracks closed with a wavy band of tar
+            float tar = (1. - smoothstep(.030, .042 + step1, wide + (g2.g - .5) * .02)) * smoothstep(.40, .52, bs(P * .031 + 9.)) * (1. - smoothstep(18., 60., dM));
+            cM = mix(cM, vec3(.018, .018, .019), tar * .85);
+            rM.z = mix(rM.z, .72, tar);
+            rM.xy = mix(rM.xy, vec2(.5), tar * .7);
             cM *= 1. - .16 * smoothstep(.45, .8, g3.r);
             if (can > .5) {
               vec2 pv = abs(fract(P / vec2(.18, .13)) - .5);
@@ -1293,12 +1328,22 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
             vec3 cT, rT;
             materialMap(P, 5., 0., 0., cT, rT);
             float te = smoothstep(.70, .84, g1.g * .6 + g2.g * .4);
-            if (grassF) {
+            if (wildF) {
               te = max(te, smoothstep(.40, .56, g1.g * .45 + g2.g * .55));
               cH *= .72;
-            } /* wasteland: bare soil between the tufts */
-            cH = mix(cH * mix(vec3(1.), clamp(o / vec3(.06, .085, .03), .6, 1.7), .4), cT, te * .8);
-            cH = mix(vec3(dot(cH, vec3(.3, .6, .1))), cH, .70) * vec3(1.10, .98, .92);
+            } else
+              te *= .3;
+            cH = mix(cH * mix(vec3(1.), clamp(o / vec3(.06, .085, .03), .6, 1.7), wildF ? .4 : .15), cT, te * .8);
+            float gH = dot(cH, vec3(.3, .6, .1));
+            if (wildF)
+              cH = mix(vec3(gH), cH, .70) * vec3(1.10, .98, .92);
+            else {
+              // A lawn that is mown and watered by the rain: green, a little lighter where the mower turned, with clover in flower.
+              cH = gH * mix(vec3(.78, 1.42, .34), vec3(1.02, 1.36, .42), smoothstep(.35, .7, g3.g)) * mix(.86, 1.12, g2.g);
+              vec2 q = P / .11, c = floor(q), at = fract(q) - .2 - .6 * vec2(ha(c + 11.), ha(c + 17.));
+              float many = smoothstep(.50, .72, bs(P * .55) * .7 + bs(P * 1.9) * .3);
+              cH = mix(cH, vec3(.62, .60, .54), step(ha(c + 29.), many * .20) * smoothstep(.17, .11, length(at)) * end);
+            }
             rH = mix(rH, rT, te);
             float k = smoothstep(.25, .6, green + (g2.g - .5) * .5);
             cM = mix(cM, cH, k);
@@ -1310,7 +1355,7 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
                   cr = rt * smoothstep(.985, .84, vA.r) * step(vCr.y, 1.5), pi = vA.g * (1. - rt) * (lay < 4.5 && lay > 3.5 ? 0. : 1.),
                   bt = (1. - rt) * smoothstep(.02, .30, vA.r) * (1. - bor);
             float sa =
-                clamp(cr * (.55 + 1.1 * (gm - .35)) + smoothstep(.10, .85, pi) * (.62 + 1.2 * (gm - .45)) + bt * .30 * gm, 0., 1.) * near;
+                clamp(cr * (.24 + 1.1 * (gm - .35)) + smoothstep(.10, .85, pi) * (.62 + 1.2 * (gm - .45)) + bt * .30 * gm, 0., 1.) * near;
             vec3 te = mix(vec3(.052, .044, .034), vec3(.105, .092, .074), smoothstep(.35, .75, gr));
             te = mix(te, vec3(.050, .060, .024), smoothstep(.52, .74, gm * .6 + g1.g * .4) * .6 * step(.02, pi));
             cM = mix(cM, te, sa * .78);
