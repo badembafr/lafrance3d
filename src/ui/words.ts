@@ -65,6 +65,14 @@ export const WORDS = {
     "Attention, elle tire à droite !",
     "Y a mon doudou à l'arrière !",
   ],
+  shoved: [
+    "Hé ! Je travaille, moi !",
+    "Et les poubelles, tu vas les vider ?",
+    "Mais t'es malade ! Il démarre !",
+    "Attends-moi, chef !",
+    "Trois rues à pied, merci bien !",
+    "J'avais une bonne place, là-haut !",
+  ],
   hit: [
     "Aïe ! Mais t'es pas bien !",
     "Hé ! Ça va pas ?",

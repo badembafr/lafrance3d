@@ -14,11 +14,12 @@ import { ESTATE } from "./estate.ts";
 import { HATCHBACK } from "./hatchback.ts";
 import { OLDTIMER } from "./oldtimer.ts";
 import { colored, paint } from "./paint.ts";
+import { REFUSE, RefuseBody } from "./refuse.ts";
 import { SEDAN } from "./sedan.ts";
 import { SUV } from "./suv.ts";
 import { VAN } from "./van.ts";
 
-const DESIGNS = { sedan: SEDAN, estate: ESTATE, hatchback: HATCHBACK, suv: SUV, oldtimer: OLDTIMER, van: VAN, bus: BUS };
+const DESIGNS = { sedan: SEDAN, estate: ESTATE, hatchback: HATCHBACK, suv: SUV, oldtimer: OLDTIMER, van: VAN, bus: BUS, refuse: REFUSE };
 export type Kind = keyof typeof DESIGNS;
 export const heightOf = (kind: Kind) => DESIGNS[kind].dimensions.height;
 
@@ -51,7 +52,7 @@ function modelOf(kind: Kind): Model {
   const known = models.get(kind);
   if (known) return known;
   const design = DESIGNS[kind];
-  const rim = kind === "van" || kind === "bus" ? design.rim : 0x8d9195;
+  const rim = kind === "van" || kind === "bus" || kind === "refuse" ? design.rim : 0x8d9195;
   const model = {
     design,
     near: { body: assemble(design, NEAR), wheel: wheel(design.dimensions, rim, 22) },
@@ -88,6 +89,8 @@ export interface TrafficCar {
   seen: (from: number) => void;
   /** Somebody can be guessed at the wheel, or nobody. */
   occupied: (yes: boolean) => void;
+  /** Hopper and crew of a truck that empties the bins. */
+  refuse: RefuseBody | null;
   /** Its driver's door, cut out for as long as it is needed. */
   door: () => Door | null;
 }
@@ -121,6 +124,8 @@ export function trafficCar(
   group.add(body, shadow);
   if (extra) group.add(extra === "taxi" ? taxiSign(design.dimensions.height * tall) : cargoBox());
   if (destination) group.add(destinationSigns(destination));
+  const refuse = kind === "refuse" ? new RefuseBody() : null;
+  if (refuse) group.add(refuse.group);
   const rubber = colored(true);
   const wheels = positionsOf(design).map(({ x, y, z, side, front }) => {
     const steered = new THREE.Object3D();
@@ -138,6 +143,7 @@ export function trafficCar(
   let away = lite;
   return {
     group,
+    refuse,
     wide: (size.track + 0.13) * wide,
     design: {
       ...design,
@@ -151,6 +157,7 @@ export function trafficCar(
         if (w.front) w.steered.rotation.y = -steer;
       }
       steering.value = steer * TURNS;
+      refuse?.flash();
       const night = shared.night.value > 0.1;
       lights.value.set(flash ? 24 : night ? 6 : 0.4, (night ? 2.6 : 0.3) + brake * 5);
     },

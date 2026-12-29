@@ -47,6 +47,9 @@ const BUSES: typeof SUBURB = [
   { kind: "bus", tint: 0xf0f1ee, destination: "CENTRE-VILLE" },
   { kind: "bus", tint: 0xf0f1ee, destination: "LES JARDINS" },
 ];
+/** The truck that empties the bins: it halts every so many meters, for so many seconds. */
+const ROUND: (typeof SUBURB)[number] = { kind: "refuse", tint: 0xe9ebe6 };
+const BINS = { stride: 46, wait: [5, 9] as const };
 /** A bus halts this close to a stop on its right, in meters, for this long, in seconds; and it is calm. */
 const AT_STOP = { reach: 12, wait: [6, 11] as const };
 const CALM = 0.8;
@@ -200,14 +203,15 @@ export class Traffic {
     const count = clamp(Math.round(streets / METERS_PER_CAR), 3, FLEET_SIZE[mobile ? "phone" : "computer"]);
     const stops = busStops(zone);
     const buses = stops.length ? BUSES.slice(0, mobile ? 1 : 2) : [];
-    [...buses, ...fleet.slice(0, count)].forEach((shape, i) => {
+    [...buses, ROUND, ...fleet.slice(0, count)].forEach((shape, i) => {
       const bus = shape.kind === "bus";
+      const heavy = bus || shape.kind === "refuse";
       const habits = { seed: SEEDS.cars + i * 31, length: 3000, bike: false, margin: 6, departure: around(i * 2.1, 0.5), through: true };
       if (bus) Object.assign(habits, { stops, line: i });
       const itinerary = new Itinerary(zone, walls, habits);
       if (itinerary.length <= (bus ? 200 : 30)) return;
       const model = trafficCar(shape, shape.tint ?? TINTS[(i * 5 + 3) % TINTS.length], mobile);
-      const underBody = underside(model.design.dimensions.length, bus ? 2.5 : 1.8);
+      const underBody = underside(model.design.dimensions.length, heavy ? 2.5 : 1.8);
       scene.add(model.group, underBody);
       const lights = lightsOn(itinerary, street.lights);
       const car: DrivingCar = {
@@ -219,15 +223,15 @@ export class Traffic {
         d: 10,
         v: 6,
         lights,
-        stops: bus ? stopsOn(itinerary, stops, model.design.dimensions.length / 2 - 2) : [],
+        stops: bus ? stopsOn(itinerary, stops, model.design.dimensions.length / 2 - 2) : heavy ? binsOn(itinerary) : [],
         halt: 0,
         served: -1,
         side: 0,
         aim: 0,
         stuck: 0,
         back: 0,
-        nerve: bus ? CALM : 0.86 + ((i * 0.618) % 1) * 0.32 + (shape.extra === "taxi" ? 0.1 : 0),
-        horn: shape.extra === "truck" || bus ? "truck" : shape.kind === "hatchback" ? "small" : "big",
+        nerve: heavy ? CALM : 0.86 + ((i * 0.618) % 1) * 0.32 + (shape.extra === "taxi" ? 0.1 : 0),
+        horn: shape.extra === "truck" || heavy ? "truck" : shape.kind === "hatchback" ? "small" : "big",
         waiting: 0,
         losesTemper: between(TEMPER.first),
         behind: 0,
@@ -275,7 +279,11 @@ export class Traffic {
       const departure: V2 = [around[0] + Math.cos(seed) * NEARBY, around[1] + Math.sin(seed) * NEARBY];
       const itinerary = new Itinerary(zone, walls, { ...who.habits, departure, ...(stops && { stops }) });
       const ahead = isCar ? who.model.design.dimensions.length / 2 - 2 : 0;
-      this.knowledge = { itinerary, lights: isCar ? lightsOn(itinerary, lights) : [], stops: stops ? stopsOn(itinerary, stops, ahead) : [] };
+      this.knowledge = {
+        itinerary,
+        lights: isCar ? lightsOn(itinerary, lights) : [],
+        stops: stops ? stopsOn(itinerary, stops, ahead) : isCar && who.model.refuse ? binsOn(itinerary) : [],
+      };
       return; // enough for one image
     }
     const { itinerary } = this.knowledge;
@@ -375,9 +383,17 @@ export class Traffic {
     const open = this.cars.filter((v) => v.model.design.door && v.v < OPENS && door(v) < reach);
     return open.sort((a, b) => door(a) - door(b))[0] ?? null;
   }
+  /** Whoever rides behind a refuse truck, within reach of somebody on foot, when it is slow enough; or the empty step they left. */
+  crewWithin([x, z]: V2, reach: number): { truck: DrivingCar; who: THREE.Object3D } | null {
+    for (const truck of this.cars) {
+      const who = truck.model.refuse && truck.v < OPENS && truck.model.refuse.closest(x, z, reach);
+      if (who) return { truck, who };
+    }
+    return null;
+  }
   /** A car parked along the street is about to be driven: it becomes one of those that move, with nobody inside. */
   wake({ x, y, z, heading, tint, slope: _, discs: __, ...shape }: ParkedCar): DrivingCar | null {
-    const other = this.cars.find((v) => v.model.design.id !== "bus");
+    const other = this.cars.find((v) => v.model.design.door);
     if (!other) return null;
     const model = trafficCar(shape, tint, this.mobile);
     const underBody = underside(model.design.dimensions.length, 1.8);
@@ -579,7 +595,7 @@ export class Traffic {
     const s = v.stops.find((s) => s !== v.served && s > v.d - 0.5 && s < v.d + 40);
     if (s === undefined) return Infinity;
     if (s - v.d > 0.4) return Math.max(0.5, stopping(s - v.d - 0.2));
-    v.halt ||= between(AT_STOP.wait);
+    v.halt ||= between(v.model.refuse ? BINS.wait : AT_STOP.wait);
     v.halt = Math.max(0, v.halt - dt);
     if (!v.halt) v.served = s;
     return 0;
@@ -654,6 +670,7 @@ export class Traffic {
     if (this.others.some((o) => touch(box, o, 3))) return false;
     Object.assign(v, { d, v: 4, side: 0, aim: 0, stuck: 0, back: 0, waiting: 0, behind: 0, halt: 0, served: -1 });
     v.object.rotation.y = -box.heading;
+    v.model.refuse?.back();
     this.boxes.set(v, box);
     return true;
   }
@@ -754,6 +771,10 @@ function stopsOn(itinerary: Itinerary, stops: V2[], ahead: number) {
     }
   return halts.sort((a, b) => a - b);
 }
+
+/** Where the truck that empties the bins halts, all along its way. */
+const binsOn = (itinerary: Itinerary) =>
+  Array.from({ length: Math.floor(itinerary.length / BINS.stride) }, (_, i) => (i + 0.7 + ((i * 0.618) % 1) * 0.5) * BINS.stride);
 
 /** Traffic lights met along an itinerary, at the distance where it passes closest. */
 function lightsOn(itinerary: Itinerary, lights: Light[]) {

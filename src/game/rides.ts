@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import type { Box } from "../shared/boxes.ts";
+import { wrapAngle } from "../shared/geometry.ts";
 import type { Country } from "../world/country.ts";
 import type { PlayerCar } from "../world/life/cars/player-car.ts";
 import type { ParkedCar } from "../world/life/cars/traffic-cars.ts";
 import type { Crowd, Walker } from "../world/life/crowd.ts";
+import type { Posture } from "../world/life/player-on-foot.ts";
 import type { Scenery as Street } from "../world/street/street.ts";
 import { Boarding } from "./boarding.ts";
 import { type Driver, newDriver } from "./car-driving.ts";
@@ -14,8 +16,16 @@ import type { DrivingCar, Traffic } from "./traffic.ts";
 /** A car of the street can be taken from this close to its door, in meters; and one gets out of a car that is slower than this, in m/s. */
 const TAKES = { moving: 2.4, parked: 1.8 };
 const SLOW_ENOUGH = 3.5;
+/** The step behind a refuse truck is within reach from this far, in meters; and how fast whoever stands there is thrown off, in m/s. */
+const STEP = { reach: 1.7, thrown: 2.4 };
 /** Districts whose parked cars are looked at, this far around the player, in meters. */
 const AROUND = 30;
+
+/** Rail in front of whoever stands on that step, in their own frame. */
+const RAIL = new THREE.Vector3(0.34, 1.28, 0);
+
+/** The truck that a place behind it belongs to. */
+const truckOf = (place: THREE.Object3D) => place.parent!.parent!;
 
 interface Host {
   scene: THREE.Scene;
@@ -31,6 +41,8 @@ interface Host {
   pass: (mode: Mode) => void;
   show: () => void;
   announce: (text: string) => void;
+  /** The player throws a hand forward. */
+  push: () => void;
 }
 
 /** Getting in and out: of the player's own car, of those that wait in the street, and of those that somebody drives. */
@@ -43,12 +55,67 @@ export class Rides {
   /** Its driver, while they are pulled out. */
   private victim: Walker | null = null;
 
+  /** Where the player stands, behind a refuse truck, and which way it was going at the last image. */
+  hanging: THREE.Object3D | null = null;
+  private was = 0;
+
   constructor(private readonly host: Host) {}
+
+  /** Both hands on the rail of the truck. */
+  get grip(): Posture | null {
+    const on = this.hanging && truckOf(this.hanging);
+    return on ? { kind: "wheel", center: RAIL, radius: 0.24, turn: 0, on } : null;
+  }
+  /** The truck carries the player. Returns how much it has turned, in radians. */
+  hang(p: Mobile): number {
+    const place = this.hanging;
+    if (!place) return 0;
+    const at = place.getWorldPosition(new THREE.Vector3());
+    const heading = -truckOf(place).rotation.y;
+    const turned = wrapAngle(heading - this.was);
+    this.was = heading;
+    Object.assign(p, { x: at.x, y: at.y, z: at.z, heading, v: 0, h: 0, vh: 0 });
+    return turned;
+  }
+  /** Behind a refuse truck: somebody to throw off, or their place to take. */
+  private behindTruck(p: Mobile): { text: string; act: () => void } | null {
+    const found = this.host.traffic.crewWithin([p.x, p.z], STEP.reach);
+    if (!found) return null;
+    const { who } = found;
+    if (who.visible) return { text: "Faire tomber l'éboueur", act: () => this.throwOff(who) };
+    return {
+      text: "Monter derrière le camion",
+      act: () => {
+        this.hanging = who;
+        this.was = p.heading = -truckOf(who).rotation.y;
+      },
+    };
+  }
+  private throwOff(who: THREE.Object3D) {
+    const { crowd, walker: p, push, sounds } = this.host;
+    const at = who.getWorldPosition(new THREE.Vector3());
+    const m = crowd.driver(at.x, at.z, "worker");
+    if (!m) return;
+    push();
+    sounds.thud(0.4);
+    who.visible = false;
+    const { group } = m.human;
+    group.position.copy(at);
+    who.getWorldQuaternion(group.quaternion);
+    m.human.atWheel(RAIL, 0.24, 0, 0);
+    // Backward, off the step, and a little toward whoever pulls.
+    const back = new THREE.Vector3(-1, 0, 0).applyQuaternion(group.quaternion).multiplyScalar(STEP.thrown);
+    const d = Math.hypot(p.x - at.x, p.z - at.z) || 1;
+    crowd.throwOut(m, back.x + (p.x - at.x) / d, back.z + (p.z - at.z) / d, [p.x, p.z], "shoved");
+  }
 
   /** A car within reach of the hand: the player's, or one that waits in the street. */
   offer(): { text: string; act: () => void } | null {
     const { driver: at, walker: p, car, traffic, country } = this.host;
+    if (this.hanging) return { text: "Sauter du camion", act: () => this.jumpOff() };
     const here: [number, number] = [p.x, p.z];
+    const truck = this.behindTruck(p);
+    if (truck) return truck;
     const near = Math.hypot(at.x - p.x, at.z - p.z) < car.dimensions.length / 2 + 1.2 && Math.abs(at.y - p.y) < 2;
     if (car.group.visible && near) return { text: "Monter en voiture", act: () => this.board(null) };
     const other = traffic.within(here, TAKES.moving);
@@ -142,10 +209,17 @@ export class Rides {
     this.boarding = new Boarding(car.group, car.dimensions.length / 2, door, "out", { noise: this.noise, done }, country.ground);
   }
 
+  private jumpOff() {
+    const { walker: p } = this.host;
+    p.x -= Math.cos(p.heading) * 0.9;
+    p.z -= Math.sin(p.heading) * 0.9;
+    this.hanging = null;
+  }
+
   /** Something else was asked for in the middle of it: doors shut, and a car that was about to be taken stays there. */
   giveUp() {
     const { boarding, claimed } = this;
-    this.boarding = this.claimed = null;
+    this.boarding = this.claimed = this.hanging = null;
     boarding?.cancel();
     this.drop(new THREE.Vector3());
     if (!claimed) return;

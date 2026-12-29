@@ -132,6 +132,8 @@ const SURPRISE = { least: 0.22, most: 0.6, behind: 0.5 };
 const CALLS = 0.1;
 const READS = 0.08;
 /** What people do when they stop for a while. */
+/** Length of the start of a crossing where people slow down and look, in meters. */
+const CURB = 2;
 const PASTIMES = ["idle", "look", "text", "wait", "leg", "face", "stretch"];
 /** What they do in front of an accident. */
 const SHOCKED = ["photo", "angry", "look", "refuse", "text"];
@@ -301,22 +303,22 @@ export class Crowd {
   /** People whose body somebody else moves for a while: the driver pulled out of a car. */
   private readonly held = new Set<Walker>();
   /** Somebody of the crowd whom nobody looks at takes the wheel of a car at (`x`, `z`), for the time it takes to lose it. */
-  driver(x: number, z: number): Walker | null {
+  driver(x: number, z: number, trade?: string): Walker | null {
     const spare = this.spare(x, z);
     if (!spare) return null;
     const { name, look } = this.someone(this.walkers.filter((o) => d2(position(o), [x, z]) < 25).map((o) => o.human.name));
-    spare.human.become(name, look);
+    spare.human.become(trade ?? name, trade ? {} : look);
     spare.human.group.visible = true;
     spare.human.detail(0);
     this.held.add(spare);
     return spare;
   }
   /** They are thrown on the street, at this velocity, and will not be happy about it. */
-  throwOut(m: Walker, vx: number, vz: number, from: V2) {
+  throwOut(m: Walker, vx: number, vz: number, from: V2, why: "robbed" | "shoved" = "robbed") {
     this.held.delete(m);
     m.heading = -m.human.group.rotation.y;
     m.pace = m.leap.t = 0;
-    this.robbed.set(m, from);
+    this.robbed.set(m, { from, why });
     this.falls.set(m, new Fall(m.human, [vx, vz], Math.hypot(vx, vz)));
     this.shock(m, 1);
   }
@@ -382,8 +384,8 @@ export class Crowd {
   }
   /** Those who will run as soon as they are back on their feet, and from where. */
   private readonly beaten = new Map<Walker, V2>();
-  /** Those who have just lost their car, and where the thief was. */
-  private readonly robbed = new Map<Walker, V2>();
+  /** Those who have just lost their car or their place on a truck, and where whoever did it was. */
+  private readonly robbed = new Map<Walker, { from: V2; why: "robbed" | "shoved" }>();
 
   /** A walker who can disappear from their path: alone, and out of sight. */
   private spare(x: number, z: number): Walker | null {
@@ -431,13 +433,13 @@ export class Crowd {
     const thief = this.robbed.get(m);
     this.robbed.delete(m);
     if (thief) {
-      Object.assign(m, { pause: 6 + this.random() * 4, stares: thief });
+      Object.assign(m, { pause: 6 + this.random() * 4, stares: thief.from });
       m.human.pastime = "angry";
     }
     const winner = this.beaten.get(m);
     this.beaten.delete(m);
     if (winner) this.runFrom(m, winner);
-    else this.around.says(m, thief ? "robbed" : "hurt");
+    else this.around.says(m, thief?.why ?? "hurt");
   }
   /** The closest path to somebody who left theirs. */
   private backOnPath(m: Walker, p: V2) {
@@ -775,7 +777,8 @@ export class Crowd {
     if (m.passage?.road && !m.pace && this.rush && Math.abs(this.rush.v) < 0.5 && d2(position(m), [this.rush.x, this.rush.z]) < HEARD)
       this.around.says(m, "thanks");
     const halt = this.dodge(m, dt);
-    m.pace += clamp((halt ? 0 : 1) - m.pace, -4 * dt, 1.6 * dt);
+    const careful = m.passage?.road && !m.hurry && (m.v > 0 ? m.s : m.line.L - m.s) < CURB;
+    m.pace += clamp((halt ? 0 : careful ? 0.55 : 1) - m.pace, -4 * dt, 1.6 * dt);
     const before = m.s;
     m.hurry = Math.max(0, m.hurry - dt);
     m.s += Math.sign(m.v) * paceOf(m) * dt;
@@ -920,7 +923,13 @@ export class Crowd {
 
   /** Where someone looks: both ways before crossing, or at the player who comes close. */
   private gaze(m: Walker, player: V2) {
-    if (m.passage?.road && m.pace < 0.1) return 1.1 * Math.sin(m.tick * 0.03);
+    if (m.passage?.road) {
+      // At the curb, left then right, taking the time to see; then a glance at the side the cars of each half come from.
+      if (m.pace < 0.1) return 1.15 * Math.tanh(3 * Math.sin(m.tick * 0.03));
+      const [L, done] = [m.line.L, m.v > 0 ? m.s : m.line.L - m.s];
+      if (done < CURB) return done < CURB * 0.55 ? -1.15 : 1.15;
+      return Math.sin((done / L) * Math.PI * 4) > 0.4 ? (done < L / 2 ? -0.7 : 0.7) : 0;
+    }
     const [x, z] = position(m);
     const [dx, dz] = [player[0] - x, player[1] - z];
     if (Math.hypot(dx, dz) > LOOKS) return 0;
