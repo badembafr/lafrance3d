@@ -73,6 +73,11 @@ export class Obstacles {
     this.add(a, b, bar === undefined ? EVERYBODY : BELOW, top, bar);
     return this.s.length - 1;
   }
+  /** Number of the wall between two points, if it stands there as it was built. */
+  between(a: V2, b: V2) {
+    const cell = this.cells.get(`${Math.floor(a[0] / 8)},${Math.floor(a[1] / 8)}`) ?? [];
+    return cell.find((k) => this.s[k][4] === EVERYBODY && [...a, ...b].every((v, i) => v === this.s[k][i])) ?? null;
+  }
   /** Lays a panel on the ground, or stands it up again. */
   lift(panel: number, standing: boolean) {
     this.s[panel][4] = standing ? this.s[panel][7] : LYING;

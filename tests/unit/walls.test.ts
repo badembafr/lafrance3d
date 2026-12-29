@@ -98,3 +98,24 @@ test("a wall that stops just before a building goes on to it; a way for a car st
   ];
   assert.deepEqual(closed(9, [path]), [], "nothing is closed across a path");
 });
+
+test("a wall that the laser saw along a house comes back to it, instead of standing alone on the sidewalk", () => {
+  const house = [
+    [0, 2],
+    [30, 2],
+    [30, 12],
+    [0, 12],
+    [0, 2],
+  ] as [number, number][];
+  const returns = (z: number, l = 15) => {
+    const lowWalls = [[5, z, 5 + l, z, 2.4]];
+    closeSlits({ structures: {}, lowWalls, buildings: [house], ways: [] });
+    return lowWalls.slice(1).map((w) => w.slice(0, 4));
+  };
+  assert.deepEqual(returns(0), [
+    [5, 0, 5, 2],
+    [20, 0, 20, 2],
+  ]);
+  assert.deepEqual(returns(-1.5), [], "one walks between them");
+  assert.deepEqual(returns(0, 1.5), [], "a post is not a wall");
+});

@@ -22,7 +22,7 @@ import type { Door } from "./street/gates.ts";
 import { buildGraffiti, facingStreet, type PaintingSurvey, scribble } from "./street/graffiti.ts";
 import { buildGround } from "./street/ground.ts";
 import { groundOf, paintOf, parkInBays } from "./street/lots.ts";
-import { buildLowWalls } from "./street/low-walls.ts";
+import { buildLowWalls, type DrawnWall } from "./street/low-walls.ts";
 import { buildMarkings, grassed, type Paint, type Stroke, strokes, zebrasOf } from "./street/markings.ts";
 import { straighten, streets } from "./street/network.ts";
 import { inStrip, islandOutline, offTheCurb, outline, type ParkingSurvey, parkIn, parkingStrips, type Strip } from "./street/parking.ts";
@@ -116,6 +116,8 @@ export interface City {
   /** Where cars park along the streets, between islands planted with trees. */
   parking: Strip[];
   lowWalls: number[][];
+  /** Those walls and the surveyed ones, as they are drawn: see `street/crumbling.ts`. */
+  standing: (DrawnWall & { mesh: THREE.Mesh })[];
   pots: number[][];
   road: (x: number, z: number) => number;
   grass: (x: number, z: number) => number;
@@ -501,8 +503,19 @@ function* assemble(
     const t = carried(x, y);
     return Number.isNaN(t) ? low(x, y) : t;
   };
-  for (const l of buildLowWalls(lowWalls, groundHeight)) {
-    if (l.walls.nb) group.add(meshData(l.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "lowWalls"));
+  /** A car can go through one of these walls: the page keeps its own copy of where they stand. */
+  const keepsShape = (mesh: THREE.Mesh) => {
+    (mesh.geometry.getAttribute("position") as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+    return mesh;
+  };
+  const surveyed: City["standing"] = [];
+  const standing = buildLowWalls(lowWalls, groundHeight);
+  const wallMeshes = standing.batches.map((l) => {
+    const mesh = keepsShape(meshData(l.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "lowWalls"));
+    group.add(mesh);
+    return mesh;
+  });
+  for (const l of standing.batches) {
     if (l.grilles.nb) group.add(meshData(l.grilles.geo([["what", 4]], [["tint", 4]]), mGrille, true, "lowWalls"));
   }
   // Quays: facing at the exact edge of the water and granite coping at ground level.
@@ -648,7 +661,11 @@ function* assemble(
   if (arches.nb) group.add(meshData(arches.geo([["uvm", 2]], [["tint", 4]]), mWall, false, "quays"));
   if (opening) {
     group.add(opening.group);
-    if (opening.walls.nb) group.add(meshData(opening.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "structures-walls"));
+    if (opening.walls.nb) {
+      const mesh = keepsShape(meshData(opening.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "structures-walls"));
+      group.add(mesh);
+      surveyed.push(...opening.standing.map((d) => ({ ...d, mesh })));
+    }
     if (opening.grilles.nb) group.add(meshData(opening.grilles.geo([["what", 4]], [["tint", 4]]), mGrille, true, "structures-grilles"));
     if (opening.dirt.nb) {
       const mesh = meshData(opening.dirt.geo([["what", 3]], [["para", 4]]), mDirty, false, "structures-dirt");
@@ -736,6 +753,7 @@ function* assemble(
     cars: offTheCurb(parkIn(strips, parked), grounds.road),
     parking: strips,
     lowWalls,
+    standing: [...standing.drawn.map((d) => ({ ...d, mesh: wallMeshes[d.batch] })), ...surveyed],
     quays: v.quays ?? null,
     structures: opening,
     localFrame,

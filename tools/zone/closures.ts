@@ -5,6 +5,8 @@ import { distSegment, type P } from "./geo.ts";
 interface Strip {
   pts: P[];
   go?: (a: P, b: P) => void;
+  /** Read by the laser, which misses the short side that comes back to the house. */
+  laser?: boolean;
 }
 interface Closing {
   // biome-ignore lint/suspicious/noExplicitAny: surveys, as `structures.json` gives them
@@ -23,6 +25,8 @@ const HELD = 0.45;
 const WIDEST = 3.4;
 /** The same beside a building, whose side gate is narrower. */
 const WIDEST_BESIDE = 2.6;
+/** Narrower than a door: whatever its angle, nobody was meant to go through. */
+const SLIT = 1;
 const BUILDING = -1;
 /** Cosine of the sharpest turn that a fence takes to reach what it closes with. */
 const TURN = 0.3;
@@ -64,6 +68,7 @@ export function closeSlits({ structures, lowWalls, buildings, ways }: Closing) {
     ...(structures.doors ?? []).map((d: { a: P; b: P }) => ({ pts: [d.a, d.b] })),
     ...lowWalls.map((w, k) => ({
       pts: [[w[0], w[1]] as P, [w[2], w[3]] as P],
+      laser: true,
       go: (a: P, b: P) => void lowWalls.push([...round(a), ...round(b), w[4], 0, 0, w[7] ?? k]),
     })),
   ];
@@ -76,7 +81,7 @@ export function closeSlits({ structures, lowWalls, buildings, ways }: Closing) {
       .filter((q) => q.d < (q.owner === BUILDING ? Math.min(reach, WIDEST_BESIDE) : reach))
       .sort((x, y) => x.d - y.d);
   let closed = 0;
-  strips.forEach(({ pts, go }, owner) => {
+  strips.forEach(({ pts, go, laser }, owner) => {
     if (!go || pts.length < 2) return;
     for (const [end, before] of [
       [pts[0], pts[1]],
@@ -86,7 +91,9 @@ export function closeSlits({ structures, lowWalls, buildings, ways }: Closing) {
       if (!around.length || around[0].d < HELD) continue;
       const l = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1;
       const ahead: P = [(end[0] - before[0]) / l, (end[1] - before[1]) / l];
-      const target = around.find(({ at, d }) => ((at[0] - end[0]) * ahead[0] + (at[1] - end[1]) * ahead[1]) / d > TURN);
+      const target =
+        around.find(({ at, d }) => ((at[0] - end[0]) * ahead[0] + (at[1] - end[1]) * ahead[1]) / d > TURN) ??
+        (laser && besideHouse(end, before, around));
       if (!target || ways.some((w) => w.some((b, i) => i > 0 && cross(end, target.at, w[i - 1], b)))) continue;
       go(end, target.at);
       pieces.push({ owner: strips.length + closed, a: end, b: target.at });
@@ -96,6 +103,15 @@ export function closeSlits({ structures, lowWalls, buildings, ways }: Closing) {
   for (const k of ["walls", "grilles", "gates"] as const) if (added[k].length) structures[k] = [...(structures[k] ?? []), ...added[k]];
   finishEnds({ structures, lowWalls, buildings, ways }, facades);
   return closed;
+}
+
+/** A wall that runs along a house, closer than a gate is wide, comes back to it at its end: nobody needs the strip in between. */
+function besideHouse(end: P, before: P, around: { owner: number; at: P; d: number }[]) {
+  const house = around.find((q) => q.owner === BUILDING);
+  if (!house) return undefined;
+  const l = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1;
+  const along = Math.abs((house.at[0] - end[0]) * (end[0] - before[0]) + (house.at[1] - end[1]) * (end[1] - before[1])) / l;
+  return house.d < SLIT || (along < TURN * house.d && l > house.d) ? house : undefined;
 }
 
 /** How a wall stops: held by something, on a pier, or fallen down. */

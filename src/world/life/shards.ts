@@ -4,6 +4,8 @@ import { applyLighting } from "../../rendering/atmosphere.ts";
 const MANY = { computer: 260, phone: 110 };
 /** Seconds they lie on the ground before they vanish. */
 const STAYS = 9;
+/** Blocks of a wall: how many, and for how long. */
+const BLOCKS = { computer: 90, phone: 44, stay: 100 };
 const GRAVITY = 9.81;
 /** Colors, size in meters, share of the speed kept at each bounce, and fastest fall in m/s: a leaf floats down. */
 const KINDS = {
@@ -13,6 +15,7 @@ const KINDS = {
   plaster: { colors: [0xd8cfbe, 0xb9ae9c, 0x8f877a], size: 0.05, bounces: 0.2, falls: 60 },
   bark: { colors: [0x5b4636, 0x43342a, 0x7a604a], size: 0.06, bounces: 0.25, falls: 60 },
   wood: { colors: [0x9a7748, 0xb08a58, 0x7c5d38], size: 0.09, bounces: 0.3, falls: 60 },
+  block: { colors: [0xa8634a, 0xb7a88c, 0x9a978f, 0xcfc6b6], size: 0.085, bounces: 0.22, falls: 60 },
   leaf: { colors: [0x5f7f3a, 0x7d9646, 0x4b6a30, 0x92a04c], size: 0.05, bounces: 0, falls: 1.3 },
 } as const;
 export type Shard = keyof typeof KINDS;
@@ -26,6 +29,9 @@ function scrap() {
   flat.computeVertexNormals();
   return flat;
 }
+
+/** A block, or half of one, that lies on its largest side. */
+const block = () => new THREE.BoxGeometry(2, 1, 1.15).translate(0, 0.45, 0);
 
 /** Bits of glass, bark or plaster thrown by a blow, and leaves shaken off a tree. One draw call, none when nothing has just been hit. */
 export class Shards {
@@ -48,14 +54,19 @@ export class Shards {
   private readonly step = new THREE.Quaternion();
   private readonly color = new THREE.Color();
 
+  private readonly stay: number;
+
+  /** `blocks`: what is left of a wall, instead of scraps. */
   constructor(
     mobile: boolean,
     private readonly ground: (x: number, z: number) => number,
+    blocks = false,
   ) {
-    const many = MANY[mobile ? "phone" : "computer"];
+    const many = (blocks ? BLOCKS : MANY)[mobile ? "phone" : "computer"];
+    this.stay = blocks ? BLOCKS.stay : STAYS;
     this.mesh = new THREE.InstancedMesh(
-      scrap(),
-      applyLighting(new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide })),
+      blocks ? block() : scrap(),
+      applyLighting(new THREE.MeshStandardMaterial(blocks ? { roughness: 0.95 } : { roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide })),
       many,
     );
     this.mesh.name = "shards";
@@ -76,7 +87,7 @@ export class Shards {
     }));
   }
 
-  private one(kind: Shard, x: number, y: number, z: number) {
+  private one(kind: Shard, x: number, y: number, z: number, hue?: number) {
     const k = this.next++ % this.bits.length;
     const b = this.bits[k];
     const { colors, size } = KINDS[kind];
@@ -89,16 +100,16 @@ export class Shards {
     b.age = 0;
     b.floor = this.ground(x, z);
     b.lies = false;
-    this.mesh.setColorAt(k, this.color.setHex(colors[Math.floor(Math.random() * colors.length)]).multiplyScalar(0.8 + Math.random() * 0.4));
+    this.mesh.setColorAt(k, this.color.setHex(hue ?? colors[Math.floor(Math.random() * colors.length)]).multiplyScalar(0.8 + Math.random() * 0.4));
     this.mesh.instanceColor!.needsUpdate = true;
     this.alive = true;
     return b;
   }
-  /** `many` bits thrown from a point, mostly toward (`vx`, `vz`), in m/s. */
-  burst(kind: Shard, many: number, x: number, y: number, z: number, vx: number, vz: number) {
+  /** `many` bits thrown from a point, mostly toward (`vx`, `vz`), in m/s; of one color if `hue` is given. */
+  burst(kind: Shard, many: number, x: number, y: number, z: number, vx: number, vz: number, hue?: number) {
     const fast = Math.hypot(vx, vz);
     for (let k = 0; k < many; k++) {
-      const b = this.one(kind, x + (Math.random() - 0.5) * 0.4, y + (Math.random() - 0.5) * 0.35, z + (Math.random() - 0.5) * 0.4);
+      const b = this.one(kind, x + (Math.random() - 0.5) * 0.4, y + (Math.random() - 0.5) * 0.35, z + (Math.random() - 0.5) * 0.4, hue);
       const a = Math.random() * Math.PI * 2;
       const out = (0.4 + Math.random()) * (0.6 + fast * 0.22);
       const along = 0.2 + Math.random() * 0.6;
@@ -120,7 +131,7 @@ export class Shards {
     this.alive = false;
     this.bits.forEach((b, i) => {
       b.age += dt;
-      const left = b.age > STAYS ? Math.max(0, 1 - (b.age - STAYS) / 0.8) : 1;
+      const left = b.age > this.stay ? Math.max(0, 1 - (b.age - this.stay) / 0.8) : 1;
       if (left > 0) this.alive = true;
       if (left > 0 && !b.lies) this.fall(b, dt);
       const s = left > 0 ? b.size * left : 0;

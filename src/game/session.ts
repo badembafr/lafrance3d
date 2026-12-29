@@ -39,6 +39,7 @@ import { Spray } from "../world/nature/spray.ts";
 import { sunDir } from "../world/nature/trees.ts";
 import { buildScenery, illuminate, type Scenery } from "../world/scenery.ts";
 import { Breakables } from "../world/street/breakables.ts";
+import { type Breach, CrumblingWalls } from "../world/street/crumbling.ts";
 import { closest, streets } from "../world/street/network.ts";
 import { puddleAt } from "../world/street/puddles.ts";
 import { Surroundings } from "../world/surroundings/surroundings.ts";
@@ -272,11 +273,13 @@ export class Session {
   private readonly marks: TireMarks;
   /** What belongs to each open district: the furniture that falls, the lamps that shine at night. */
   private readonly breakables = new Map<Scenery, Breakables>();
+  private readonly crumbling = new Map<Scenery, CrumblingWalls>();
   private readonly lamps = new Map<Scenery, Source[]>();
   private readonly torn = new LeafBurst();
   private readonly spray = new Spray();
   private readonly clouds = new Clouds();
   private readonly shards: Shards;
+  private readonly blocks: Shards;
   /** Puffs of a hurt motor still to come. */
   private fumes = 0;
   /** Turns of the wheels since the start, for the flap of an empty tire; time before the next splash of each front wheel. */
@@ -432,7 +435,9 @@ export class Session {
       knock: (at, radius, vx, vz) => {
         if (walls.cellar(at.x, at.z)) return 0;
         const people = this.mode === "car" && !this.settings.gentle ? this.crowd.knock(at, radius, vx, vz) : 0;
-        return Math.hypot(people, this.breakables.get(country.at(at.x, at.z)!)?.knock(at, radius, vx, vz) ?? 0);
+        const here = country.at(at.x, at.z)!;
+        const things = this.breakables.get(here)?.knock(at, radius, vx, vz) ?? 0;
+        return Math.hypot(people, things, this.crumbling.get(here)?.knock(at, radius, vx, vz) ?? 0);
       },
     };
 
@@ -521,7 +526,8 @@ export class Session {
     );
     this.marks = new TireMarks(() => car.dimensions, this.terrain.ground, this.clouds, country.grass);
     this.shards = new Shards(mobile, country.street);
-    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group, this.clouds.points, this.shards.mesh);
+    this.blocks = new Shards(mobile, country.street, true);
+    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group, this.clouds.points, this.shards.mesh, this.blocks.mesh);
     this.studio = this.preparePhoto();
     this.outOfReflections = this.objectsOutOfReflections();
     this.image.sun = atmosphere.sun;
@@ -557,8 +563,10 @@ export class Session {
       this.shards.burst(crash.metal ? "metal" : "wood", 6 + Math.round(crash.strength * 10), x, y + 0.4, z, vx, vz);
       for (let k = 0; k < 4; k++) this.clouds.puff("dust", x, y + 0.15, z, 0.5 + crash.strength * 0.5, vx * 0.4, 0.4, vz * 0.4);
     });
-    this.scene.add(breakables.group);
+    const crumbling = new CrumblingWalls(city.standing, walls, ground, (breach) => this.collapse(breach));
+    this.scene.add(breakables.group, crumbling.group);
     this.breakables.set(district, breakables);
+    this.crumbling.set(district, crumbling);
     this.lamps.set(district, [
       ...street.lamps.map(([x, y, z]): Source => ({ x, y: y + 0.1, z, r: 0.62, c: [2.6, 1.95, 1.25], dy: -1 })),
       ...(city.structures?.lamps ?? []).map(({ x, z }): Source => ({ x, y: city.ground(x, z) + 4.2, z, r: 0.45, c: [1.7, 1.3, 0.85] })),
@@ -620,9 +628,10 @@ export class Session {
   private shrink(district: Scenery) {
     const { country } = this;
     country.close(district);
-    const breakables = this.breakables.get(district);
-    if (breakables) this.scene.remove(breakables.group);
-    this.breakables.delete(district);
+    for (const list of [this.breakables, this.crumbling]) {
+      list.get(district)?.group.removeFromParent();
+      list.delete(district);
+    }
     this.lamps.delete(district);
     this.atmosphere.forget(district.light);
     this.crowd.shrink(country.zone, district.zone.frame);
@@ -1211,8 +1220,9 @@ export class Session {
     this.spray.animate(dt);
     this.clouds.animate(dt);
     this.shards.animate(dt);
+    this.blocks.animate(dt);
     const { x, z } = this.player;
-    for (const b of this.breakables.values()) b.animate(dt, this.player);
+    for (const list of [this.breakables, this.crumbling]) for (const b of list.values()) b.animate(dt, this.player);
     for (const { gates } of country.near(x, z, CLOSE)) {
       const opening = gates.animate(dt, this.player, this.mode === "car" || this.mode === "bike");
       if (opening) this.sounds.gate(Math.hypot(opening[0] - x, opening[1] - z));
@@ -1494,6 +1504,23 @@ export class Session {
     } else shards.burst("plaster", many(10), ...at3(at, y), vx, vz);
     for (let k = 0; k < 2 + Math.round(hard * 6); k++)
       clouds.puff(tree ? "soil" : "plaster", at[0], y - 0.3 + Math.random() * 0.5, at[1], 0.4 + hard, vx * 0.5, 0.3, vz * 0.5);
+  }
+  /** A garden wall falls: its blocks fly ahead of the car, and dust hides the gap for a moment. */
+  private collapse({ strength, tall, stone, from, to }: Breach) {
+    const { v, heading } = this.driver;
+    const [vx, vz] = [Math.cos(heading) * v, Math.sin(heading) * v];
+    const { d, side } = this.hear({ x: from[0], z: from[1] });
+    this.sounds.smash(Math.min(1, strength + 0.3), false, d, side);
+    this.sounds.thud(1);
+    const many = this.mobile ? 5 : 9;
+    for (let k = 0; k < many; k++) {
+      const t = (k + 0.5) / many;
+      const [x, z] = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+      const [y, high] = [this.country.ground(x, z), tall * (0.2 + 0.7 * Math.random())];
+      this.blocks.burst("block", 7, x, y + high, z, vx * 0.35, vz * 0.35, stone);
+      this.shards.burst("plaster", 6, x, y + high, z, vx * 0.5, vz * 0.5);
+      this.clouds.puff("plaster", x, y + high * 0.6, z, 0.7 + strength, vx * 0.16, 0.5, vz * 0.16);
+    }
   }
   /** The tree whose trunk stands there. */
   private treeAt(p: V2) {
@@ -1823,6 +1850,7 @@ export class Session {
       this.spray.group,
       this.clouds.points,
       this.shards.mesh,
+      this.blocks.mesh,
       skyDome,
       rain,
       horizon,

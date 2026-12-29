@@ -107,3 +107,4 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | The name of the street was stuck on a shop window | plates were hung at the corner of a front, whatever was there | `glazed` in `street.ts`: the closest piece of wall without a window |
 | Cars queued for ever at the last meter of the map | they left it only once nobody looked | they drive on and dissolve (`going`, `rendering/vanish.ts`), then come back elsewhere |
 | The player got off a bus and was thrown 95 m away | the bus drives further than people may walk | the line ends inside `limits`: `carry` in `traffic.ts` |
+| A tall wall stood alone on a sidewalk, two meters in front of the windows | the laser sees the front of a terrace, not its short sides | `besideHouse` in `closures.ts`: it comes back to the house at both ends |

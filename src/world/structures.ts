@@ -14,6 +14,7 @@ import { GIVES_WAY } from "./street/breakables.ts";
 import type { Deck } from "./street/flights.ts";
 import type { Door } from "./street/gates.ts";
 import type { LotSurvey } from "./street/lots.ts";
+import type { DrawnWall } from "./street/low-walls.ts";
 import { buildPlaygrounds, type PlaygroundSurvey } from "./street/playgrounds.ts";
 import { erect, type Signal } from "./street/signs.ts";
 import type { ShopSurvey } from "./street/trades.ts";
@@ -403,6 +404,8 @@ export interface Built {
   grilles: Heap;
   dirt: Heap;
   obstacles: [V2, V2][];
+  /** Plain walls, that a car can go through: see `street/crumbling.ts`. */
+  standing: DrawnWall[];
   /** What is too low to stop anyone: the ground simply rises there. */
   steps: Step[];
   discs: Disc[];
@@ -421,6 +424,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   const mat: Part[] = [];
   const glass: Part[] = [];
   const obstacles: [V2, V2][] = [];
+  const standing: DrawnWall[] = [];
   const steps: Step[] = [];
   const discs: Disc[] = [];
   const lamps: Built["lamps"] = [];
@@ -516,6 +520,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   for (const m of structures.walls ?? []) {
     const q = long(m.pts).map(([x, z, y]) => [x, z, m.bottom ?? y]);
     const o = oct(hexa(m.tint), MAT[m.mat] ?? WALL.concrete);
+    const first = walls.nb;
     ribbon(
       walls,
       q.map(([x, z, y]) => [x, z, y - 0.4, y + m.h]),
@@ -545,6 +550,13 @@ export function buildStructures(structures: Structures, supports: Support[], raw
       );
       for (const [x, z] of end(m.pts, 2.5)) metal.push([cylinder(0.022, 0.022, m.wireFence + 0.05, x, rawGround(x, z) + m.h, z, 6), 0x5b8a70]);
     }
+    if (m.h > CLIMB && !m.wireFence && m.bottom === undefined)
+      standing.push({
+        walls: m.pts.slice(1).map((b, i) => [...m.pts[i], ...b, m.h]),
+        look: { mat: MAT[m.mat] ?? WALL.concrete, tint: hexa(m.tint), half: m.ep / 2, solid: m.h, coping: m.coping ? hexa(m.coping) : null },
+        first,
+        many: walls.nb - first,
+      });
     if (m.h > CLIMB || m.wireFence) follow(m.pts);
     else for (let i = 1; i < m.pts.length; i++) steps.push({ a: m.pts[i - 1], b: m.pts[i], half: m.ep / 2, h: m.h });
   }
@@ -910,7 +922,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   if (mat.length) pose(parts(mat), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })), "structures-mats");
   if (glass.length)
     pose(parts(glass), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.1 })), "structures-glass");
-  return { group, walls, grilles, dirt, obstacles, steps, discs, deck, lamps, doors };
+  return { group, walls, grilles, dirt, obstacles, standing, steps, discs, deck, lamps, doors };
 
   function face3(T: Heap, P: number[][], N: number[], u0: number, u1: number, H: number, f: number) {
     const uv = [
