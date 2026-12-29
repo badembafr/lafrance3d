@@ -34,6 +34,8 @@ const N = 256;
 const LEAF = 0.27;
 const FAR = 170;
 
+/** What covers a front besides its walls, and how much light it sends back. */
+const OTHERS = { share: 0.32, gray: 0.17 };
 /** Indirect light of the district: sky visible from each cell and sunlight reflected by walls, ground and foliage (two bounce passes). */
 export async function lighting(district: Scenery, timesOfDay: TimeOfDay[], materialMaps: string, folder: string, dit: (s: string) => void) {
   const margin = district.around ? AROUND : 0;
@@ -160,7 +162,8 @@ export async function lighting(district: Scenery, timesOfDay: TimeOfDay[], mater
       const k = Math.min(1.5, Math.max(0.6, 0.17 / y)) * 0.85;
       for (let a = 0; a < 3; a++) bright[q * 3 + a] = Math.min(0.4, c[a] * k);
     }
-  const walls = D.colors.map((c) => (c ? c.map((v) => sr(v) * 0.8) : [0.3, 0.27, 0.22]));
+  // A front is not made of its walls alone: windows, sills and bands send back a gray light. Without them, a street of red brick bathes in red.
+  const walls = D.colors.map((c) => (c ? c.map((v) => sr(v) * 0.8 * (1 - OTHERS.share) + OTHERS.gray * OTHERS.share) : [0.3, 0.27, 0.22]));
 
   // Times of day: sky averaged by direction, shadows cast by buildings and trees
   const dirs = new Float32Array(N * 3);

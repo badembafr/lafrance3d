@@ -42,10 +42,11 @@ export function wallMaterial() {
           materialMap(pM, lay, step(lay, 2.5), gM.g * .6 + gP.g * .4, cM, rM);
           // Tints are read on photos taken in full sun: a wall sends back a fifth less than it seems, and its color is a little quieter.
           vec3 teM = tintS(vT.rgb) * (abs(lay - 4.) < .5 ? 1. : .81);
-          teM = mix(vec3(dot(teM, vec3(.3, .6, .1))), teM, .88);
+          teM = mix(vec3(dot(teM, vec3(.3, .6, .1))), teM, abs(lay - 4.) < .5 ? .74 : .88);
           if (abs(lay - 4.) < .5) {
             float l0 = dot(cM, vec3(.3, .6, .1)), lt = dot(teM, vec3(.3, .6, .1)), pe = smoothstep(.34, .46, lt);
-            vec3 nue = mix(cM, l0 * teM / max(lt, .02), .45);
+            // The picture gives the joints and the bricks that differ, the survey gives the color of the whole: that of the photo, on average.
+            vec3 nue = teM * mix(vec3(1.), min(cM / max(textureLod(planC, vec3(.5, .5, lay), 12.).rgb, .01), vec3(4.)), .8);
             float ec = smoothstep(.80, .90, gP.r * .55 + gM.b * .55) * .85;
             cM = mix(nue, mix(teM * (1. - .42 * smoothstep(.10, .34, l0)) * (.80 + .4 * gP.g), cM * .9, ec), pe);
           } else

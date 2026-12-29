@@ -548,7 +548,10 @@ const END = `
     v = min(v + hc * hc * 1.05, 1.);
     vec3 x2 = v * v, x4 = x2 * x2;
     v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + .4298 * x2 + .1191 * v - .00232;
-    v = pow(max(v, 0.), vec3(con));
+    v = max(v, 0.);
+    // Contrast, channel by channel, drains the weak ones: red bricks in the shade turned to blood. The stronger the color, the more it keeps its proportions.
+    float top = max(v.r, max(v.g, v.b)), vivid = 1. - min(v.r, min(v.g, v.b)) / max(top, 1e-4);
+    v = mix(pow(v, vec3(con)), v * pow(top, con - 1.), smoothstep(.3, .7, vivid) * .85);
     float l = dot(v, vec3(.2126, .7152, .0722));
     v = l + sat * (v - l);
     const mat3 b = mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417,
