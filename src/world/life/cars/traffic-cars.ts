@@ -12,11 +12,13 @@ import type { CarDesign } from "./design.ts";
 import { cockpit, Door, type Doorway } from "./door.ts";
 import { ESTATE } from "./estate.ts";
 import { HATCHBACK } from "./hatchback.ts";
+import { OLDTIMER } from "./oldtimer.ts";
 import { colored, paint } from "./paint.ts";
 import { SEDAN } from "./sedan.ts";
+import { SUV } from "./suv.ts";
 import { VAN } from "./van.ts";
 
-const DESIGNS = { sedan: SEDAN, estate: ESTATE, hatchback: HATCHBACK, van: VAN, bus: BUS };
+const DESIGNS = { sedan: SEDAN, estate: ESTATE, hatchback: HATCHBACK, suv: SUV, oldtimer: OLDTIMER, van: VAN, bus: BUS };
 export type Kind = keyof typeof DESIGNS;
 export const heightOf = (kind: Kind) => DESIGNS[kind].dimensions.height;
 
@@ -25,6 +27,8 @@ export const TINTS = [
   0xe9eae8, 0xe9eae8, 0xdfe1e0, 0x9a9ea2, 0x74797e, 0x5a5f65, 0x33373c, 0x16181b, 0x0e0f11, 0x1d2c44, 0x2d4a72, 0x7b1b1a, 0x4b5249, 0xa89c86,
 ];
 const DIRT = 0.35;
+/** Turns of the steering wheel for one turn of the front wheels. */
+const TURNS = 7;
 /** A moving car is drawn in detail up to this distance, in meters. */
 const CLOSE = { full: 38, lite: 14 };
 /** Layer of the shadow casters that are not drawn. */
@@ -60,7 +64,7 @@ function modelOf(kind: Kind): Model {
 const positionsOf = ({ dimensions: { front, rear, radius, track } }: CarDesign) =>
   [front, rear].flatMap((x) => [1, -1].map((side) => ({ x, y: radius, z: side * track, side, front: x === front })));
 
-/** Variation on a kind of car: with a few numbers, four designs become a whole street. */
+/** Variation on a kind of car: with a few numbers, six designs become a whole street. */
 export interface Shape {
   kind: Kind;
   /** Scale of the length, of the height, of the width and of the wheels. */
@@ -106,7 +110,8 @@ export function trafficCar(
   const lights = { value: new THREE.Vector2() };
   const someone = 0.13 + ((hue * 0.6180339) % 0.85);
   const driver = { value: someone };
-  const material = paint(design, { lights, moving: true, simple: lite, inside: true, dirt: DIRT, driver });
+  const steering = { value: 0 };
+  const material = paint(design, { lights, moving: true, simple: lite, inside: true, dirt: DIRT, driver, steering });
   material.color.set(hue);
   const body = new THREE.Mesh(lite ? far.body : near.body, material);
   const shadow = new THREE.Mesh(shell, shadowMaterial);
@@ -145,6 +150,7 @@ export function trafficCar(
         w.spinning.rotation.z = -angle * w.side;
         if (w.front) w.steered.rotation.y = -steer;
       }
+      steering.value = steer * TURNS;
       const night = shared.night.value > 0.1;
       lights.value.set(flash ? 24 : night ? 6 : 0.4, (night ? 2.6 : 0.3) + brake * 5);
     },

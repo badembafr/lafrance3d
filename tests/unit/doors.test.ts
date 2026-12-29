@@ -8,7 +8,9 @@ import { assemble, FAR, NEAR } from "../../src/world/life/cars/assembly.ts";
 import { cutDoor, type Door, type Doorway } from "../../src/world/life/cars/door.ts";
 import { ESTATE } from "../../src/world/life/cars/estate.ts";
 import { HATCHBACK } from "../../src/world/life/cars/hatchback.ts";
+import { OLDTIMER } from "../../src/world/life/cars/oldtimer.ts";
 import { SEDAN } from "../../src/world/life/cars/sedan.ts";
+import { SUV } from "../../src/world/life/cars/suv.ts";
 import { VAN } from "../../src/world/life/cars/van.ts";
 import type { Crowd, Walker } from "../../src/world/life/crowd.ts";
 
@@ -26,7 +28,7 @@ function surface(shape: THREE.BufferGeometry) {
 }
 
 test("the door of every car comes off in one piece, and nothing is lost", () => {
-  for (const design of [SEDAN, ESTATE, HATCHBACK, VAN])
+  for (const design of [SEDAN, ESTATE, HATCHBACK, SUV, OLDTIMER, VAN])
     for (const fineness of [NEAR, FAR]) {
       const [hinge, latch, low] = design.door!;
       const way: Doorway = { hinge, latch, low, high: design.dimensions.height - 0.12, inner: 0.4, seat: [0, 0.5, 0.4] };

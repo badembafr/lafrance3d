@@ -444,7 +444,19 @@ export function buildStreet(
       return [];
     poses.push(p);
     const draw = H < 1.5 && !small ? random() : 1;
-    const kind: Kind = small || H > 2.02 ? "van" : draw < 0.24 ? "sedan" : draw < 0.42 ? "estate" : "hatchback";
+    // The laser tells a van and a car on high wheels; the others are drawn at random.
+    const kind: Kind =
+      small || H > 2.02
+        ? "van"
+        : H > 1.58
+          ? "suv"
+          : draw < 0.2
+            ? "sedan"
+            : draw < 0.38
+              ? "estate"
+              : draw > 0.92 && draw < 1
+                ? "oldtimer"
+                : "hatchback";
     const a = closest(p, RC);
     const s = -Math.sin(a.heading) * (x - a.q[0]) + Math.cos(a.heading) * (zz - a.q[1]) >= 0 ? 1 : -1;
     const direction = small

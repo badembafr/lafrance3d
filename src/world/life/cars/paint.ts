@@ -13,8 +13,9 @@ export interface PaintOptions {
   inside?: boolean;
   /** Road dirt on the lower body, from 0 to 1. */
   dirt?: number;
-  /** Random draw of the driver, 0 for an empty car. */
+  /** Random draw of the driver, 0 for an empty car; and how far the steering wheel is turned, in radians. */
   driver?: { value: number };
+  steering?: { value: number };
 }
 
 /** Pieces of a car, in the fourth value of the `piece` attribute; the first three are the color of an added part. */
@@ -36,7 +37,7 @@ const TOOLS = /* glsl */ `
 const INSIDE = /* glsl */ `
   uniform vec4 room, seat;
   uniform vec3 leather, skyV, groundV;
-  uniform float driver;
+  uniform float driver, steering;
   ${GLSL_VOLUMES}
   #define MEET(object, color) hit = object; if (hit < t) { t = hit; c = color; street = false; }
   vec3 throughGlass(vec3 o, vec3 d, float day) {
@@ -63,7 +64,7 @@ const INSIDE = /* glsl */ `
     if (reach > 0. && reach < t) {
       vec3 w = o + d * reach - hub;
       float r = length(w);
-      if (abs(r - .18) < .014 || (r < .18 && abs(w.y + .02) < .022)) { t = reach; c = vec3(.022); n = facing; street = false; }
+      if (abs(r - .18) < .014 || (r < .18 && abs(w.y * cos(steering) + w.z * sin(steering) + .02) < .022)) { t = reach; c = vec3(.022); n = facing; street = false; }
     }
     if (driver > 0.) {
       float g1 = fract(driver * 7.13), g2 = fract(driver * 3.71);
@@ -121,6 +122,7 @@ export function paint(design: CarDesign, o: PaintOptions) {
       s.uniforms.seat = { value: new THREE.Vector4(...interior.seat) };
       s.uniforms.leather = { value: new THREE.Color(interior.leather) };
       s.uniforms.driver = o.driver ?? { value: 0 };
+      s.uniforms.steering = o.steering ?? { value: 0 };
       s.uniforms.skyV = shared.skyE;
       s.uniforms.groundV = shared.sunE;
     }
