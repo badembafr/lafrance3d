@@ -716,7 +716,8 @@ export function applyLighting<T extends THREE.Material>(
                 : ""
             } o2 = mix(o2, 1., night);
             reflectedLight.directDiffuse *= (.8 + .2 * o1) * o2;
-            reflectedLight.directSpecular *= o2;
+            // The sun in a window is thousands of times brighter than the street: captured as it is, a few such dots would light every leaf around.
+            reflectedLight.directSpecular = min(reflectedLight.directSpecular * o2, vec3(cubeP.w < .5 ? 6. : 80.));
           }
         `,
       );

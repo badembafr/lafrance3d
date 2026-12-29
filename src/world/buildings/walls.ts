@@ -214,7 +214,7 @@ export function bayMaterial() {
           }
           vec3 part(vec2 q, vec2 D, vec3 rd, float s, float what, out vec3 lightmap) {
             float left = .5 + s * 1.4, Rw = D.x + 1.2 + s * 1.6, Rd = what > 2.5 ? 6. : 3.2 + 1.6 * h1(s * 9.),
-                  ground = what > 1.5 ? 0. : (D.y > 1.75 ? -.08 : -.92), Hp = what > 2.5 ? 3.1 : 2.5;
+                  ground = what > 1.5 ? 0. : (D.y > 1.75 ? -.08 : -.92), Hp = max(what > 2.5 ? 3.1 : 2.5, D.y - ground + .1); // a ceiling lower than its window sends rays backward, and their light has no end
             vec3 ro = vec3(q.x + left, q.y - ground, 0.);
             vec3 t3 = vec3(rd.x > 0. ? (Rw - ro.x) / rd.x : -ro.x / min(rd.x, -1e-4),
                            rd.y > 0. ? (Hp - ro.y) / max(rd.y, 1e-4) : -ro.y / min(rd.y, -1e-4), Rd / max(rd.z, 1e-3));

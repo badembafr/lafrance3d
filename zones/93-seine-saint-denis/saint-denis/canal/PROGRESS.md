@@ -1,6 +1,6 @@
 # Progress: Canal Saint-Denis
 
-**48% detailed, and 78% of what is worth doing.**
+**49% detailed, and 79% of what is worth doing.**
 
 Computed wall by wall from the files of the district, by `npm run report -- --zone 93-seine-saint-denis/saint-denis/canal`. Nobody types these numbers: the checks compute them again and refuse a page that is out of date.
 
@@ -21,7 +21,7 @@ Computed wall by wall from the files of the district, by `npm run report -- --zo
 | 11 | Boulevard Marcel Sembat, near Quai du Port | 7 m high, 29 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.5% | `BATIMENT0000000243402149` |
 | 12 | Boulevard Marcel Sembat, near Boulevard Jules Guesde | 19 m high, 27 m of walls | true wall color (`wall`, `accent`) | to take from the street | +0.5% | `BATIMENT0000000243400808` |
 
-57 smaller ones will follow once these are done.
+55 smaller ones will follow once these are done.
 
 Open the game at `#93-seine-saint-denis/saint-denis/canal-plan` and click on a building: its photos, its name, and where to stand for a new photo. Write what you see in `facades.json`, then `npm run district:build -- --zone 93-seine-saint-denis/saint-denis/canal`, `npm run look` and `npm run report`.
 
@@ -29,10 +29,10 @@ Open the game at `#93-seine-saint-denis/saint-denis/canal-plan` and click on a b
 
 | Place | Walls | Detailed | Worth it | State |
 |---|---|---|---|---|
-| Boulevard Marcel Sembat | 854 m | █████░░░░░ 47% | 60% | to improve |
+| Boulevard Marcel Sembat | 854 m | █████░░░░░ 50% | 60% | to improve |
 | Boulevard Jules Guesde | 430 m | ████░░░░░░ 44% | 60% | to improve |
-| Impasse de Châteaudun | 347 m | ████░░░░░░ 38% | 45% | to improve |
 | Rue Denfert-Rochereau | 177 m | ████░░░░░░ 37% | 45% | to improve |
+| Impasse de Châteaudun | 347 m | ████░░░░░░ 41% | 45% | to improve |
 | Villa Danré | 135 m | ████░░░░░░ 44% | 45% | to improve |
 | Rue Ambroise Croizat | 281 m | ██████░░░░ 55% | 45% | enough |
 | Quai du Port | 198 m | ████████░░ 79% | 45% | enough |

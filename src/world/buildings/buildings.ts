@@ -136,7 +136,7 @@ export interface Composition {
   keep?: string;
   storeys?: number /** Facade replaced by a straightened photo. */;
   empty?: boolean;
-  /** Free survey, in laying order: [kind, u0, u1, y0, y1, ...], y above the path (`ground`: offset from the foot of the wall). m plaster and q brick [depth, color], b block [d0, d1, color], g guard rail [depth, pattern, color], a window and h glazed hall [depth, shutter]. */
+  /** Free survey, in laying order: [kind, u0, u1, y0, y1, ...], y above the path (`ground`: offset from the foot of the wall). m plaster, c concrete and q brick [depth, color], b block [d0, d1, color], g guard rail [depth, pattern, color], a window, w window with white frames and h glazed hall [depth, shutter]. */
   rects?: [string, number, number, number, number, number, (number | string)?, string?][];
   ground?: number /** Height of the wall, parapet included. */;
   h?: number /** Set-back terraces of the top floor: [u0, u1, depth]. */;
@@ -1256,7 +1256,8 @@ export function* buildBuildings(E: Entry): Work<Built> {
           const v0 = y + o;
           const v1 = y2 + o;
           if (q === "h" && y < y2 - 1.7) sill((a + b) / 2, v0);
-          if (q === "m" || q === "q") add(a, b, v0, v1, d, (q === "q" ? WALL.brick : WALL.plaster) + SHARP, hexa(x as string));
+          if (q === "m" || q === "q" || q === "c")
+            add(a, b, v0, v1, d, (q === "q" ? WALL.brick : q === "c" ? WALL.concrete : WALL.plaster) + SHARP, hexa(x as string));
           else if (q === "b") {
             const e = x as number;
             cuboid(s, a, b, v0, v1, d, e, WALL.plaster + SHARP, hexa(z!));
@@ -1268,10 +1269,10 @@ export function* buildBuildings(E: Entry): Work<Built> {
           } else if (q === "g") grille(a, b, v0, v1, d, x as number, hexa(z!));
           else
             bay(a, b, v0, v1, d, {
-              type: q === "h" ? BAY.hall : BAY.alu,
+              type: q === "h" ? BAY.hall : q === "w" ? BAY.pvc : BAY.alu,
               shutter: (x as number) ?? 0,
               part: q === "h" ? 2 : 0,
-              dark: true,
+              dark: q !== "w",
               sheltered: d < -0.6,
             });
         }
