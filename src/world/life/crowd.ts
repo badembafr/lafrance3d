@@ -100,7 +100,10 @@ type Seen = (x: number, z: number) => boolean;
 
 /** One couple among this many people. */
 const PAIRS = 5;
-const WALKERS = { computer: 40, phone: 12 };
+/** How many walk around the player: at first, then when the machine has time to spare. */
+const WALKERS = { computer: [40, 64], phone: [12, 24] };
+/** Smooth measurements in a row before one more person comes. */
+const EASE = 4;
 const GROUPS = { computer: 6, phone: 2 };
 /** Pedestrians live around the player: beyond that, they reappear closer, out of sight. Going fast opens the circle, by this many meters per m/s. */
 const FAR = 64;
@@ -178,9 +181,41 @@ export class Crowd {
     this.gone = goneAt(place.mobile);
     this.lines = sidewalks(zone, place);
     this.link(zone);
-    if (this.lines.length) for (let i = 0; i < WALKERS[bond]; i++) this.addWalker(i);
+    if (this.lines.length) for (let i = 0; i < WALKERS[bond][0]; i++) this.addWalker(i);
     for (const p of spots) this.spot(p);
     this.formGroups(GROUPS[bond]);
+  }
+
+  /** Smooth measurements in a row, and those who will appear as soon as nobody looks at the place. */
+  private ease = 0;
+  private readonly arrivals = new Set<Walker>();
+  /** A machine that has time to spare gets a livelier street, one person after the other; one that struggles gets a quieter one. */
+  fit(easy: boolean, struggles: boolean) {
+    const [least, most] = WALKERS[this.place.mobile ? "phone" : "computer"];
+    const { walkers } = this;
+    this.ease = easy ? this.ease + 1 : 0;
+    if (this.ease >= EASE && walkers.length < most && this.lines.length) {
+      this.ease = 0;
+      this.addWalker(walkers.length);
+      const newcomer = walkers[walkers.length - 1];
+      // Alone, and nowhere, until there is a place for them out of sight.
+      newcomer.follow = null;
+      newcomer.human.group.visible = newcomer.shadow.visible = false;
+      newcomer.human.group.position.set(1e4, 0, 1e4);
+      this.arrivals.add(newcomer);
+    }
+    this.crowded = struggles && walkers.length > least;
+  }
+  /** One person too many for the machine: the next one who goes out of sight does not come back. */
+  private crowded = false;
+  private sendHome(m: Walker) {
+    this.crowded = false;
+    this.walkers.splice(this.walkers.indexOf(m), 1);
+    this.arrivals.delete(m);
+    for (const o of this.walkers) if (o.follow === m) o.follow = null;
+    m.human.group.removeFromParent();
+    m.shadow.removeFromParent();
+    m.human.mesh.skeleton.dispose();
   }
 
   /** Ways from one sidewalk to another. */
@@ -238,7 +273,7 @@ export class Crowd {
     this.far = Math.min(FAR + FASTER * Math.abs(rush?.v ?? 0), this.gone + 10);
     if (rush && Math.abs(rush.v) > 0.4) this.flee(rush, dt);
     else this.alarms.clear();
-    for (const m of this.walkers) {
+    for (const m of [...this.walkers]) {
       if (this.held.has(m)) continue;
       const fall = this.falls.get(m);
       if (fall) {
@@ -254,7 +289,16 @@ export class Crowd {
         const narrow = this.place.road(...beside) > 0.35 || this.place.trams.some((l) => l.chainage(beside).d < TRAM_GAP);
         if (!passage?.road && narrow) Object.assign(m, { side, s: clamp(s - Math.sign(v) * 0.95, 0, line.L) });
       } else {
-        if (this.first || (!m.listening && this.offscreen(m, focus, camera, seen))) this.replace(m, focus, camera, seen);
+        const arrives = this.arrivals.has(m);
+        if (this.crowded && (arrives || (!m.listening && this.offscreen(m, focus, camera, seen)))) {
+          this.sendHome(m);
+          continue;
+        }
+        if (this.first || arrives || (!m.listening && this.offscreen(m, focus, camera, seen))) {
+          const found = this.replace(m, focus, camera, seen);
+          if (arrives && !found) continue;
+          this.arrivals.delete(m);
+        }
         this.walk(m, dt);
       }
       this.pose(m, dt, player, camera);
@@ -599,7 +643,7 @@ export class Crowd {
   }
 
   /** Puts a pedestrian back on a sidewalk near the player: less than 40 m away if possible, never in plain sight. */
-  private replace(m: Walker, focus: V2, camera: THREE.Vector3, seen: Seen) {
+  private replace(m: Walker, focus: V2, camera: THREE.Vector3, seen: Seen): boolean {
     const { random } = this;
     let best: { line: Line; s: number; note: number } | null = null;
     for (let attempt = 0; attempt < 24; attempt++) {
@@ -614,7 +658,7 @@ export class Crowd {
       if (!best || note < best.note) best = { line, s, note };
       if (attempt > 7 && best) break;
     }
-    if (!best) return;
+    if (!best) return false;
     const q = best.line.en(best.s);
     const toFocus = Math.cos(q.heading) * (focus[0] - q.x) + Math.sin(q.heading) * (focus[1] - q.z) > 0 ? 1 : -1;
     m.line = best.line;
@@ -632,6 +676,7 @@ export class Crowd {
       const dice = random();
       one.habit = dice < CALLS ? "call" : dice < CALLS + READS ? "text" : null;
     }
+    return true;
   }
 
   /** A random sidewalk: long ones more often than short ones. */

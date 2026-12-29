@@ -41,6 +41,8 @@ export class Resolution {
   private forced: number | null = null;
   private readonly durations: number[] = [];
   private elapsed = 0;
+  /** The last measurement was as fast as wanted. */
+  private steady = false;
   private sized = "";
 
   constructor(
@@ -72,6 +74,11 @@ export class Resolution {
 
   private get rung() {
     return this.rungs[this.ladder.rung];
+  }
+
+  /** The most beautiful image, and still as smooth as wanted: the machine has time to spare. */
+  get easy() {
+    return this.forced === null && this.ladder.rung === 0 && this.steady;
   }
 
   get thrifty() {
@@ -120,9 +127,10 @@ export class Resolution {
     const usual = durations.sort((a, b) => a - b).slice(0, Math.ceil(durations.length * (1 - HICCUPS)));
     const pace = (1000 * usual.length) / usual.reduce((a, b) => a + b, 0);
     this.forget();
-    this.onMeasure();
     const screen = screenRate();
     const aimed = Math.min(SMOOTH, screen / every(screen, Number(this.settings.limit)));
+    this.steady = pace > aimed * 0.96;
+    this.onMeasure();
     if (this.ladder.judge(pace, aimed)) this.apply();
   }
 

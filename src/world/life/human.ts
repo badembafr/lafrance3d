@@ -27,7 +27,7 @@ interface FactSheet extends MeshData {
 const people: Record<string, FactSheet> = {};
 /** The player, on foot and on a bike. */
 export const PLAYER = "tracksuit";
-/** Everybody else, in the order in which they arrive: the first ones are enough to start, and a phone stops there. */
+/** Everybody else, in the order in which they arrive: the first ones are enough to start, and a phone stops after `POCKET`. */
 export const PEDESTRIANS = [
   "denim",
   "scarf",
@@ -60,6 +60,7 @@ export const PEDESTRIANS = [
 ];
 export const WORKER = "worker";
 const FIRST = 9;
+const POCKET = 16;
 /** Those whose body is there. */
 export const present = () => PEDESTRIANS.filter((name) => name in people);
 
@@ -70,8 +71,8 @@ export async function loadPeople() {
   await Promise.all([loadMotions(), ...[PLAYER, WORKER, ...PEDESTRIANS.slice(0, FIRST)].map(load)]);
 }
 /** The rest of the crowd, one after the other, while people already play. */
-export async function morePeople() {
-  for (const name of PEDESTRIANS.slice(FIRST))
+export async function morePeople(phone: boolean) {
+  for (const name of PEDESTRIANS.slice(FIRST, phone ? POCKET : undefined))
     await load(name)
       .then(() => pictures(name).ready)
       .catch(() => {});

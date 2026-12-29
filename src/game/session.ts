@@ -174,7 +174,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
     throw new Error("the graphics card gave up while the district was loading");
   }
   progress(1);
-  if (!mobile) void morePeople();
+  void morePeople(mobile);
   const current = session;
   dashboard.canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
@@ -1120,6 +1120,7 @@ export class Session {
   }
 
   private showMeasure() {
+    this.crowd.fit(this.resolution.easy, this.resolution.thrifty);
     this.panel.ips(this.resolution.ips);
     this.dashboard.measure(this.settings.counter ? this.resolution.ips : 0);
   }
