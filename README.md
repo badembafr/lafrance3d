@@ -2,7 +2,9 @@
 
 **Les vraies rues de France en 3D, en voiture, à vélo ou à pied, dans le navigateur.** Projet libre, gratuit, sans compte et sans installation.
 
-![La berline noire face au soleil couchant, boulevard Marcel Sembat à Saint-Denis](public/images/golden.jpg)
+### ▶ [Jouer maintenant](https://badembafr.github.io/lafrance3d/)
+
+[![La berline noire face au soleil couchant, boulevard Marcel Sembat à Saint-Denis](public/images/golden.jpg)](https://badembafr.github.io/lafrance3d/)
 
 | | |
 |---|---|
