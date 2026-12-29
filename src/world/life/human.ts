@@ -257,6 +257,8 @@ function geometry(name: string) {
   return made;
 }
 
+const LEGS = [13, 14, 15, 16, 17, 18, 19, 20];
+
 export class Human {
   readonly group = new THREE.Group();
   readonly mesh: THREE.SkinnedMesh;
@@ -737,6 +739,80 @@ export class Human {
     this.atRest();
     this.applied();
   }
+  /**
+   * Between standing, at 0, and sitting at the wheel of a car, at 1: one bends under the roof on the way.
+   * `grips`: what the left and the right hand hold, in the frame of the person.
+   */
+  board(k: number, seat: number, grips: { left?: THREE.Vector3; right?: THREE.Vector3 } = {}) {
+    this.hold("wait", 0, 5);
+    const [up, stands] = [this.q.map((q) => q.clone()), this.p[BASIN].clone()];
+    this.hold("steeringWheel", seat, 5);
+    const soft = k * k * (3 - 2 * k);
+    this.p[BASIN].lerpVectors(stands, this.p[BASIN].clone(), soft);
+    const bow = Math.sin(Math.PI * k);
+    // Under the edge of the roof, then low in the seat, against its back.
+    this.p[BASIN].y -= 0.1 * bow + 0.07 * soft;
+    const stoops = this.rot(0, 0, -0.62 * bow + 0.2 * soft);
+    this.q.forEach((q, i) => {
+      q.copy(up[i].slerp(q, soft));
+      if (i !== BASIN && !LEGS.includes(i)) q.premultiply(stoops);
+    });
+    this.follow(BACK);
+    this.follow(TORSO);
+    for (const [k, grip] of [grips.left, grips.right].entries()) {
+      const s = k ? 1 : -1;
+      if (grip) this.arm(k as 0 | 1, grip, V(-0.3, -1, s * 0.6), V(1, 0.1, -s * 0.2), V(0, -0.6, -s));
+    }
+    this.atRest();
+    this.applied();
+  }
+  /** Fists up and blows, over whatever the legs are doing: called right after `walk`. */
+  spar({ guard, blow, reach, recoil }: Sparring) {
+    const kicks = blow === "kick" ? reach : 0;
+    const punches = blow && blow !== "kick" ? reach : 0;
+    // The shoulders give the punch, the back gives way under the ones received.
+    const twist = this.rot(0, punches * (blow === "left" ? -0.5 : 0.62), 0.42 * recoil + 0.3 * kicks - 0.1 * guard - 0.12 * punches);
+    const half = new THREE.Quaternion().slerp(twist, 0.5);
+    this.q[BACK].premultiply(half);
+    this.q[TORSO].premultiply(twist);
+    for (const i of [NECK, HEAD]) this.q[i].premultiply(half.setFromAxisAngle(ACROSS, 0.55 * recoil - 0.1 * guard));
+    this.follow(BACK);
+    this.follow(TORSO);
+    const tall = this.L[HEAD].y / 1.68;
+    if (kicks) {
+      const { x, y, z } = this.p[13 + 4];
+      this.leg(1, V(x + 0.35 + 0.5 * kicks, (y - 0.12) * kicks, z * (1 - kicks)), V(1, 0.6, 0.1), 0, 0.5 * kicks);
+    }
+    const up = Math.max(guard, punches);
+    if (up > 0.01)
+      for (const k of [0, 1] as const) {
+        const s = k ? 1 : -1;
+        const i = 5 + k * 4;
+        const strikes = punches && (blow === "left") === !k ? punches : 0;
+        this.follow(i);
+        this.follow(i + 1);
+        this.follow(i + 2);
+        const hangs = this.follow(i + 3).clone();
+        const goal = V(k ? 0.27 : 0.36, 1.37 * tall, s * 0.13).lerp(V(0.74, 1.46 * tall, s * 0.02), strikes);
+        this.arm(
+          k,
+          hangs.lerp(goal, up),
+          V(-0.2, -1 + 0.6 * strikes, s * (0.35 + 0.5 * strikes)),
+          V(0.45 + strikes, 0.9 * (1 - strikes), -s * 0.15),
+          V(-0.3 * (1 - strikes), -strikes, -s * (1 - strikes)),
+        );
+      }
+    this.atRest();
+    if (up > 0.3) this.fists();
+    this.applied();
+  }
+  /** Fingers bent into the palms. */
+  private fists() {
+    FINGERS.forEach((f, k) => {
+      const across = this.dir[HANDS[k]].clone().cross(this.palms[k]).normalize();
+      this.q[f].copy(this.q[HANDS[k]]).multiply(new THREE.Quaternion().setFromAxisAngle(across, 1.5));
+    });
+  }
   /** Breaststroke, or treading water: `phase` in strokes, `goes` from 0 on the spot to 1 at full speed. Lying down is up to whoever places the person. */
   swim(phase: number, goes: number, dt: number) {
     this.t += dt;
@@ -935,5 +1011,13 @@ const FLIGHT = 0.36;
 const RISES = 0.9;
 const TURN = new THREE.Quaternion();
 const ACROSS = V(0, 0, 1);
+export type Blow = "left" | "right" | "kick";
+/** Somebody who fights: fists up from 0 to 1, a blow and how far it goes, and how much they have just been shaken. */
+export interface Sparring {
+  guard: number;
+  blow: Blow | null;
+  reach: number;
+  recoil: number;
+}
 /** What someone who does not walk is doing. */
 export type Attitude = "wait" | "phone" | "parle" | "listening" | "seated" | "seatedPhone" | "steeringWheel" | "accoude" | "hold" | "poches";

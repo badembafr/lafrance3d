@@ -4,7 +4,7 @@ import { goneAt } from "../rendering/vanish.ts";
 import { type Box, touch } from "../shared/boxes.ts";
 import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../shared/geometry.ts";
-import { type Shape, TINTS, type TrafficCar, trafficCar } from "../world/life/cars/traffic-cars.ts";
+import { type ParkedCar, type Shape, TINTS, type TrafficCar, trafficCar } from "../world/life/cars/traffic-cars.ts";
 import type { Tramset } from "../world/life/tram.ts";
 import type { Light } from "../world/street/street.ts";
 import { Bike, shadow, underside } from "./bike.ts";
@@ -87,6 +87,9 @@ const OVER_THE_ROOFS = 3.2;
 const DETOURS = [-1.6, 1.6, -2.4, 2.4, -3.1, 3.1];
 /** Beside a bike that rolls: always on the left, and wide. */
 const PASSING = [-2, -2.5, -3];
+/** The door of a car slower than this can be opened, in m/s; and an empty car is forgotten this far away, in meters. */
+const OPENS = 1.6;
+const FORGOTTEN = 70;
 /** Sideways meters per meter driven. */
 const SWERVE = 0.32;
 
@@ -128,6 +131,10 @@ export interface DrivingCar {
   /** Still in a hurry because somebody behind asked for it, and headlights that answer, in seconds. */
   hurry: number;
   answer: number;
+  /** Nobody is in it any more: it stays where it was left, until the player is far. */
+  empty: boolean;
+  /** It was parked: it goes away for good once it is out of sight. */
+  parked?: boolean;
 }
 export interface RidingCyclist {
   itinerary: Itinerary;
@@ -154,6 +161,8 @@ export interface Street {
   pedestrians: () => Iterable<THREE.Vector3>;
   /** Space taken by the player, whatever they drive. */
   player: () => Box;
+  /** The car that the player has left in the street, if there is one. */
+  left: () => Box | null;
   /** 0 on the sidewalk, 1 on the carriageway. */
   road: (x: number, z: number) => number;
   /** A driver honks. `atPlayer`: because of the player. */
@@ -177,9 +186,9 @@ export class Traffic {
   private quiet = 0;
 
   constructor(
-    scene: THREE.Scene,
+    private readonly scene: THREE.Scene,
     private readonly street: Street,
-    mobile: boolean,
+    private readonly mobile: boolean,
   ) {
     const { zone, walls } = street;
     this.gone = goneAt(mobile);
@@ -222,6 +231,7 @@ export class Traffic {
         behind: 0,
         hurry: 0,
         answer: 0,
+        empty: false,
       };
       this.boxes.set(car, this.boxOf(car, 10, 0));
       // Nobody starts inside somebody else.
@@ -315,6 +325,8 @@ export class Traffic {
     this.quiet = Math.max(0, this.quiet - dt);
     others.length = 0;
     others.push(street.player());
+    const left = street.left();
+    if (left) others.push(left);
     for (const q of street.pedestrians()) others.push({ x: q.x, z: q.z, heading: 0, half: 0.35, wide: 0.35 });
     for (const t of street.tramsets()) for (const m of t.modules) if (m.visible) others.push(tramBox(m));
     this.bikes.clear();
@@ -324,7 +336,11 @@ export class Traffic {
       this.bikes.add(box);
     }
     if (this.lost.length) this.learn(dt, camera, around);
-    for (const v of this.cars) this.rollOn(v, dt, time, camera, around);
+    for (const v of this.cars) {
+      v.model.seen(v.object.position.distanceTo(camera));
+      if (!v.empty) this.rollOn(v, dt, time, camera, around);
+    }
+    this.reclaim(camera, around);
     for (const c of this.cyclists) this.pedal(c, dt, camera);
     const near = (o: THREE.Object3D) => o.position.distanceTo(camera) < this.gone + 4;
     for (const v of this.cars) v.object.visible = v.shadow.visible = near(v.object);
@@ -345,6 +361,63 @@ export class Traffic {
         if (v.v < 0.4) v.stuck = Math.max(v.stuck, PATIENCE.around);
       }
     }
+  }
+
+  /** The car whose driver's door is the closest to somebody on foot, slow enough to be opened. */
+  within([x, z]: V2, reach: number): DrivingCar | null {
+    const door = ({ object, model }: DrivingCar) => {
+      const [c, s] = [Math.cos(object.rotation.y), Math.sin(object.rotation.y)];
+      const { wide } = model;
+      return d2([x, z], [object.position.x - s * wide, object.position.z - c * wide]);
+    };
+    const open = this.cars.filter((v) => v.model.design.door && v.v < OPENS && door(v) < reach);
+    return open.sort((a, b) => door(a) - door(b))[0] ?? null;
+  }
+  /** A car parked along the street is about to be driven: it becomes one of those that move, with nobody inside. */
+  wake({ x, y, z, heading, tint, slope: _, discs: __, ...shape }: ParkedCar): DrivingCar | null {
+    const other = this.cars.find((v) => v.model.design.id !== "bus");
+    if (!other) return null;
+    const model = trafficCar(shape, tint, this.mobile);
+    const underBody = underside(model.design.dimensions.length, 1.8);
+    this.scene.add(model.group, underBody);
+    const v: DrivingCar = { ...other, model, object: model.group, shadow: underBody, horn: "small", parked: true };
+    this.leave(v, { x, y, z, heading });
+    return v;
+  }
+  /** The player takes this car: it leaves the traffic, with its shadow. */
+  take(v: DrivingCar) {
+    this.cars.splice(this.cars.indexOf(v), 1);
+    this.boxes.delete(v);
+    const lost = this.lost.indexOf(v);
+    if (lost >= 0) this.lost.splice(lost, 1);
+    v.shadow.visible = false;
+    v.model.seen(0);
+    v.v = 0;
+  }
+  /** The player is done with a car: it stays there, empty. */
+  leave(v: DrivingCar, { x, y, z, heading }: { x: number; y: number; z: number; heading: number }) {
+    v.object.position.set(x, y, z);
+    v.object.rotation.set(0, -heading, 0, "YZX");
+    v.shadow.position.set(x, y + 0.04, z);
+    v.shadow.rotation.y = -heading;
+    v.model.occupied(false);
+    Object.assign(v, { v: 0, empty: true });
+    this.cars.push(v);
+    this.boxes.set(v, { x, z, heading, half: v.model.design.dimensions.length / 2, wide: v.model.wide });
+  }
+  /** Out of sight, an empty car finds a driver again, on its way. */
+  private reclaim(camera: THREE.Vector3, around: V2) {
+    const v = this.cars.find((c) => c.empty);
+    if (!v || d2([v.object.position.x, v.object.position.z], around) < FORGOTTEN || !this.unseen(v.object.position, camera)) return;
+    if (v.parked) {
+      this.take(v);
+      for (const o of [v.object, v.shadow]) o.removeFromParent();
+      v.object.traverse((o) => o instanceof THREE.Mesh && (o.material as THREE.Material).dispose());
+      return;
+    }
+    if (!this.elsewhere(v, camera, around)) return;
+    v.empty = false;
+    v.model.occupied(true);
   }
 
   /** Where a car would be at a distance along its itinerary, `side` meters to the right of it. */
@@ -487,7 +560,6 @@ export class Traffic {
     const heading = p.heading + (v.back > 0 || v.v < 0.2 ? 0 : clamp((v.aim - v.side) * 0.4, -SWERVE, SWERVE));
     const steering = clamp(wrapAngle(v.itinerary.en(v.d + 2.6).heading - p.heading) * 0.9 + heading - p.heading, -0.55, 0.55);
     v.model.roll(v.d - from, steering, v.v < before - dt * 0.6 || v.v < 0.3 ? 1 : 0, v.answer > 0.32 || (v.answer > 0 && v.answer < 0.18));
-    v.model.far(Math.hypot(p.x - camera.x, p.z - camera.z) > 38);
     const { ground } = this.street;
     const y = ground(p.x, p.z);
     const dx = Math.cos(p.heading) * 1.4;

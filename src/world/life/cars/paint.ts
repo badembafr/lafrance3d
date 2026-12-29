@@ -8,12 +8,13 @@ export interface PaintOptions {
   lights: { value: THREE.Vector2 };
   /** The car moves: its pixels are marked for motion blur. */
   moving: boolean;
-  /** Distant car: no varnish, nothing behind the windows, closed wheel arches. */
+  /** Distant car: no varnish, closed wheel arches, and nothing behind the windows unless `inside` asks for it. */
   simple?: boolean;
+  inside?: boolean;
   /** Road dirt on the lower body, from 0 to 1. */
   dirt?: number;
   /** Random draw of the driver, 0 for an empty car. */
-  driver?: number;
+  driver?: { value: number };
 }
 
 /** Pieces of a car, in the fourth value of the `piece` attribute; the first three are the color of an added part. */
@@ -89,7 +90,8 @@ export function paint(design: CarDesign, o: PaintOptions) {
   const m = o.simple
     ? new THREE.MeshStandardMaterial({ metalness: 0.3, roughness: 0.36 })
     : new THREE.MeshPhysicalMaterial({ metalness: 0.3, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.03 });
-  m.userData.key = `car-${design.id}-${o.simple ? "simple" : "fine"}-${o.moving}-${o.dirt ?? 0}`;
+  const inside = o.inside ?? !o.simple;
+  m.userData.key = `car-${design.id}-${o.simple ? "simple" : "fine"}-${inside}-${o.moving}-${o.dirt ?? 0}`;
   m.userData.vanishes = o.moving;
   const axle = (x: number) => `distance(q.xy, vec2(${x.toFixed(3)}, ${d.radius.toFixed(3)})) < ${d.arch.toFixed(3)}`;
   const arches = `az > .45 && (${axle(d.front)} || ${axle(d.rear)})`;
@@ -114,16 +116,16 @@ export function paint(design: CarDesign, o: PaintOptions) {
           #endif
         `,
       );
-    if (!o.simple) {
+    if (inside) {
       s.uniforms.room = { value: new THREE.Vector4(...interior.room) };
       s.uniforms.seat = { value: new THREE.Vector4(...interior.seat) };
       s.uniforms.leather = { value: new THREE.Color(interior.leather) };
-      s.uniforms.driver = { value: o.driver ?? 0 };
+      s.uniforms.driver = o.driver ?? { value: 0 };
       s.uniforms.skyV = shared.skyE;
       s.uniforms.groundV = shared.sunE;
     }
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${TOOLS}${o.simple ? "" : INSIDE}`)
+      .replace("#include <common>", `#include <common>\n${TOOLS}${inside ? INSIDE : ""}`)
       .replace(
         "#include <color_fragment>",
         /* glsl */ `
@@ -165,7 +167,7 @@ export function paint(design: CarDesign, o: PaintOptions) {
         /* glsl */ `
           #include <emissivemap_fragment>
           totalEmissiveRadiance += vec3(1., .95, .86) * white * lamps2.x + vec3(1., .035, .015) * red * lamps2.y;
-          ${o.simple ? "" : `if (pane > .5) totalEmissiveRadiance += throughGlass(vCar, normalize(vCar - vEye), 1. - night) * ${interior.glass.toFixed(2)};`}
+          ${inside ? `if (pane > .5) totalEmissiveRadiance += throughGlass(vCar, normalize(vCar - vEye), 1. - night) * ${interior.glass.toFixed(2)};` : ""}
         `,
       );
     if (!o.simple)

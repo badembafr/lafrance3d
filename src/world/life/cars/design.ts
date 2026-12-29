@@ -51,6 +51,8 @@ export interface CarDesign {
   windows: string;
   lights: string;
   interior: Interior;
+  /** Front and rear edges of the driver's door, ahead of the middle, and its bottom; none when nobody gets in there. */
+  door?: [number, number, number];
   /** Added parts, each with its color: mirrors, blades, exhausts. */
   parts: () => [THREE.BufferGeometry, number][];
   /** Number plates: position and height, at the back then at the front. */

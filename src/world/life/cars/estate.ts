@@ -102,6 +102,7 @@ export const ESTATE: CarDesign = {
     red = step(q.x, -2.1) * within(az, .43, .92) * (within(q.y, .815, .832) + .5 * within(q.y, .765, .773));
   `,
   interior: { room: [-2.05, 0.95, 0.72, 1.4], seat: [-0.1, 0.5, 0.37, 0.95], leather: 0x1c1d20, glass: 0.62 },
+  door: [0.8, -0.22, 0.3],
   parts: () => {
     const black = 0x0a0b0c;
     const l: [THREE.BufferGeometry, number][] = [

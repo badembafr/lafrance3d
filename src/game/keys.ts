@@ -10,6 +10,7 @@ export type Action =
   | "jump"
   | "ride"
   | "act"
+  | "strike"
   | "lights"
   | "flash"
   | "behind"
@@ -36,6 +37,7 @@ const DEFAULTS: Record<Action, string[]> = {
   jump: ["Space"],
   ride: ["KeyF"],
   act: ["KeyE"],
+  strike: ["KeyR"],
   lights: ["KeyH"],
   flash: ["KeyL"],
   behind: ["KeyC"],
@@ -59,6 +61,7 @@ export const ACTIONS: [Action, string][] = [
   ["jump", "Frein à main, saut, plonger"],
   ["ride", "Monter, descendre"],
   ["act", "Klaxon, parler, agir"],
+  ["strike", "Frapper, à pied"],
   ["behind", "Regarder derrière"],
   ["view", "Vue cockpit"],
   ["lights", "Pleins phares"],

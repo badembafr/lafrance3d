@@ -112,6 +112,7 @@ export const SEDAN: CarDesign = {
     red = rear * (within(az, -1., .875) * within(q.y, .848, .866) + within(az, .72, .875) * within(q.y, .815, .866) * .8);
   `,
   interior: { room: [-1.85, 0.95, 0.72, 1.38], seat: [-0.12, 0.48, 0.37, 0.93], leather: 0xe9e6e0, glass: 0.05 },
+  door: [0.8, -0.22, 0.29],
   parts: () => {
     const l: [THREE.BufferGeometry, number][] = [
       [box(0.24, 0.014, 1.16, 2.09, 0.196), BLACK],

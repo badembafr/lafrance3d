@@ -21,6 +21,8 @@ export interface Actions {
   lights: () => void;
   /** Looks back, while the key is held. */
   behind: (held: boolean) => void;
+  /** Fists and feet, on foot. */
+  strike: () => void;
   getOnOrOff: () => void;
   /** Takes the car, or gives it back for the bike. */
   car: () => void;
@@ -204,6 +206,7 @@ export class Controls {
       behind: () => actions.behind(true),
       lights: actions.lights,
       ride: actions.getOnOrOff,
+      strike: actions.strike,
       view: actions.switchView,
       switchCar: actions.switchCar,
       swap: actions.car,
@@ -220,6 +223,7 @@ export class Controls {
 
   private press(e: PointerEvent) {
     this.lastSign = this.clock();
+    if (this.captured && e.button === 0) this.actions.strike();
     Object.assign(this.click, { x: e.clientX, y: e.clientY, t: performance.now(), alone: e.isPrimary, consumed: false });
     const mode = this.actions.mode();
     // The stick comes under the thumb, wherever it lands on the left of the screen.

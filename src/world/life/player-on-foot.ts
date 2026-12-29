@@ -1,14 +1,17 @@
 import type * as THREE from "three";
 import type { Mobile } from "../../game/state.ts";
 import { clamp, wrapAngle } from "../../shared/geometry.ts";
-import { Human, PLAYER } from "./human.ts";
+import { Fall } from "./falls.ts";
+import { Human, PLAYER, type Sparring } from "./human.ts";
+import type { Floor } from "./ragdoll.ts";
 
 /** What the body does when it does not walk. `on`: the boat that carries it. */
 export type Posture =
   | { kind: "tiller"; seat: number; hand: THREE.Vector3; on: THREE.Object3D }
   | { kind: "wheel"; center: THREE.Vector3; radius: number; turn: number; on: THREE.Object3D }
   | { kind: "swim"; strokes: number; goes: number }
-  | { kind: "climb"; rung: number };
+  | { kind: "climb"; rung: number }
+  | { kind: "board"; seated: number; seat: number; hand: THREE.Vector3 | null; at: THREE.Vector3; turned: THREE.Quaternion };
 /** Height of the shoulders, which stay at the surface; how much the body lies down, on the spot then at full speed. */
 const SHOULDERS = 1.4;
 const LIES = { still: 0.3, going: 1.2 };
@@ -25,7 +28,28 @@ export class PlayerOnFoot {
     this.group.rotation.order = "YXZ";
   }
 
-  place(m: Mobile, dt: number, posture: Posture | null = null) {
+  private down: Fall | null = null;
+  /** Knocked down, at this velocity in m/s: nothing else happens until they are back on their feet. */
+  fall(vx: number, vz: number) {
+    this.group.rotation.set(0, this.group.rotation.y, 0);
+    this.down = new Fall(this.human, [vx, vz], 5);
+  }
+  get fallen() {
+    return this.down !== null;
+  }
+  /** The body rolls, lies there and gets up; the player follows it. */
+  tumble(m: Mobile, dt: number, floor: Floor) {
+    const up = this.down?.animate(dt, floor, []);
+    const { x, y, z } = this.group.position;
+    Object.assign(m, { x, y, z, v: 0, h: 0, vh: 0, heading: -this.group.rotation.y });
+    if (up !== false) this.stands();
+  }
+  stands() {
+    this.down = null;
+  }
+
+  /** `fights`: fists up, over the legs that go on. */
+  place(m: Mobile, dt: number, posture: Posture | null = null, fights: Sparring | null = null) {
     const { x, y, z, h, v, heading } = m;
     if (posture) return this.pose(m, dt, posture);
     const { last } = this;
@@ -38,6 +62,7 @@ export class PlayerOnFoot {
     this.group.position.set(x, y + h, z);
     this.group.rotation.set(this.roll, -heading, -this.pitch);
     this.human.walk(Math.abs(v), dt, h > 0 ? 1 : 0);
+    if (fights) this.human.spar(fights);
   }
 
   private pose({ x, y, z, v, heading }: Mobile, dt: number, p: Posture) {
@@ -49,6 +74,13 @@ export class PlayerOnFoot {
       group.quaternion.copy(p.on.quaternion);
       if (p.kind === "tiller") human.atTiller(p.seat, p.hand, dt);
       else human.atWheel(p.center, p.radius, p.turn, dt);
+      return;
+    }
+    if (p.kind === "board") {
+      group.position.copy(p.at);
+      group.quaternion.copy(p.turned);
+      group.updateMatrixWorld(true);
+      human.board(p.seated, p.seat, { left: p.hand ? group.worldToLocal(p.hand.clone()) : undefined });
       return;
     }
     if (p.kind === "climb") {

@@ -237,6 +237,7 @@ export class Crowd {
     if (rush && Math.abs(rush.v) > 0.4) this.flee(rush, dt);
     else this.alarms.clear();
     for (const m of this.walkers) {
+      if (this.held.has(m)) continue;
       const fall = this.falls.get(m);
       if (fall) {
         this.tumble(m, fall, dt);
@@ -297,11 +298,104 @@ export class Crowd {
     }
     return victims.length ? speed * KNOCKS.cost * Math.sqrt(victims.length) : 0;
   }
+  /** People whose body somebody else moves for a while: the driver pulled out of a car. */
+  private readonly held = new Set<Walker>();
+  /** Somebody of the crowd whom nobody looks at takes the wheel of a car at (`x`, `z`), for the time it takes to lose it. */
+  driver(x: number, z: number): Walker | null {
+    const spare = this.spare(x, z);
+    if (!spare) return null;
+    const { name, look } = this.someone(this.walkers.filter((o) => d2(position(o), [x, z]) < 25).map((o) => o.human.name));
+    spare.human.become(name, look);
+    spare.human.group.visible = true;
+    spare.human.detail(0);
+    this.held.add(spare);
+    return spare;
+  }
+  /** They are thrown on the street, at this velocity, and will not be happy about it. */
+  throwOut(m: Walker, vx: number, vz: number, from: V2) {
+    this.held.delete(m);
+    m.heading = -m.human.group.rotation.y;
+    m.pace = m.leap.t = 0;
+    this.robbed.set(m, from);
+    this.falls.set(m, new Fall(m.human, [vx, vz], Math.hypot(vx, vz)));
+    this.shock(m, 1);
+  }
+  /** Whoever stands in front of somebody, within reach of a hand: a walker, or somebody who sits or waits. */
+  private inFront(p: V2, heading: number, reach: number, wide: number): { one: Walker | Resident; at: V2 } | null {
+    const near = ([x, z]: V2) => {
+      const [dx, dz] = [x - p[0], z - p[1]];
+      return Math.abs(wrapAngle(Math.atan2(dz, dx) - heading)) < wide ? Math.hypot(dx, dz) : Number.POSITIVE_INFINITY;
+    };
+    const walkers = this.walkers.filter((m) => m.human.group.visible && !this.falls.has(m)).map((one) => ({ one, at: position(one) }));
+    const residents = this.frozen.map((one): { one: Resident; at: V2 } => ({ one, at: [one.x, one.z] }));
+    const found = [...walkers, ...residents].map((o) => ({ ...o, d: near(o.at) })).filter((o) => o.d < reach);
+    return found.sort((a, b) => a.d - b.d)[0] ?? null;
+  }
+  /** Where the one that a blow would aim at is. */
+  facing(p: V2, heading: number, reach: number): V2 | null {
+    return this.inFront(p, heading, reach, 1.2)?.at ?? null;
+  }
+  /** The one that a blow reaches. Somebody who sat or waited stands up for it. */
+  reached(p: V2, heading: number, reach: number): Walker | null {
+    const one = this.inFront(p, heading, reach, 0.8)?.one;
+    if (!one) return null;
+    return "human" in one ? one : this.uproot(one);
+  }
+  /** Somebody else decides where this person goes and what they do, until `letGo` or `fell`. */
+  hold(m: Walker) {
+    this.held.add(m);
+    for (const o of this.walkers) if (o.follow === m) o.follow = null;
+    Object.assign(m, { follow: null, listening: false, pause: 0, pace: 0 });
+    m.leap.t = 0;
+    m.human.detail(0);
+    m.human.gesturing(null);
+    m.human.pastime = "idle";
+  }
+  stand(m: Walker, [x, z]: V2) {
+    const y = this.place.ground(x, z);
+    m.human.group.position.set(x, y, z);
+    m.human.group.rotation.set(0, -m.heading, 0);
+    m.shadow.position.set(x, y + 0.03, z);
+  }
+  /** They go on with their day, or run away from `from`, or stay there and complain. */
+  letGo(m: Walker, from: V2 | null, runs = false) {
+    this.held.delete(m);
+    this.backOnPath(m, position(m));
+    if (runs && from) this.runFrom(m, from);
+    else if (from) {
+      Object.assign(m, { pause: 4 + this.random() * 4, stares: from });
+      m.human.pastime = "angry";
+    }
+  }
+  private runFrom(m: Walker, from: V2) {
+    const p = position(m);
+    const { heading } = m.line.en(m.s);
+    const away = (p[0] - from[0]) * Math.cos(heading) + (p[1] - from[1]) * Math.sin(heading) > 0 ? 1 : -1;
+    Object.assign(m, { v: Math.abs(m.v) * away, hurry: 6 + this.random() * 4, pause: 0 });
+  }
+  /** They fall under a blow that came from there; people around react. */
+  fell(m: Walker, vx: number, vz: number, from: V2) {
+    this.held.delete(m);
+    this.falls.set(m, new Fall(m.human, [vx, vz], 4));
+    this.beaten.set(m, from);
+    this.shock(m, LEAP.slow + 1);
+  }
+  /** Those who will run as soon as they are back on their feet, and from where. */
+  private readonly beaten = new Map<Walker, V2>();
+  /** Those who have just lost their car, and where the thief was. */
+  private readonly robbed = new Map<Walker, V2>();
+
+  /** A walker who can disappear from their path: alone, and out of sight. */
+  private spare(x: number, z: number): Walker | null {
+    const alone = this.walkers.filter(
+      (m) => !m.follow && !this.falls.has(m) && !this.held.has(m) && !this.walkers.some((o) => o.follow === m) && !m.human.group.visible,
+    );
+    return alone[0] ?? this.walkers.filter((m) => !m.follow && !this.held.has(m) && d2(position(m), [x, z]) > 25).pop() ?? null;
+  }
   /** Someone who sat or waited takes the place of a walker nobody looks at, so that their body can move. */
   private uproot(resident: Resident): Walker | null {
     const { frozen, x, z, disc } = resident;
-    const alone = this.walkers.filter((m) => !m.follow && !this.falls.has(m) && !this.walkers.some((o) => o.follow === m) && !m.human.group.visible);
-    const spare = alone[0] ?? this.walkers.filter((m) => !m.follow && d2(position(m), [x, z]) > 25).pop();
+    const spare = this.spare(x, z);
     if (!spare) return null;
     const { human } = spare;
     human.become(frozen.name, frozen.look);
@@ -334,7 +428,16 @@ export class Crowd {
     m.hurt = LIMPS.time;
     m.human.limps = true;
     this.backOnPath(m, [p.x, p.z]);
-    this.around.says(m, "hurt");
+    const thief = this.robbed.get(m);
+    this.robbed.delete(m);
+    if (thief) {
+      Object.assign(m, { pause: 6 + this.random() * 4, stares: thief });
+      m.human.pastime = "angry";
+    }
+    const winner = this.beaten.get(m);
+    this.beaten.delete(m);
+    if (winner) this.runFrom(m, winner);
+    else this.around.says(m, thief ? "robbed" : "hurt");
   }
   /** The closest path to somebody who left theirs. */
   private backOnPath(m: Walker, p: V2) {
@@ -353,14 +456,11 @@ export class Crowd {
   private shock(victim: Walker, speed: number) {
     const at = position(victim);
     for (const m of this.walkers) {
-      if (m === victim || m.follow || this.falls.has(m)) continue;
+      if (m === victim || m.follow || this.falls.has(m) || this.held.has(m)) continue;
       const p = position(m);
       if (d2(p, at) > SHOCK.reach || !m.human.group.visible) continue;
-      if (this.random() < SHOCK.runs) {
-        const { heading } = m.line.en(m.s);
-        const away = (p[0] - at[0]) * Math.cos(heading) + (p[1] - at[1]) * Math.sin(heading) > 0 ? 1 : -1;
-        Object.assign(m, { v: Math.abs(m.v) * away, hurry: 5 + this.random() * 4, pause: 0 });
-      } else if (!m.passage?.road) {
+      if (this.random() < SHOCK.runs) this.runFrom(m, at);
+      else if (!m.passage?.road) {
         Object.assign(m, { pause: 5 + this.random() * 5, stares: at });
         m.human.pastime = SHOCKED[Math.floor(this.random() * SHOCKED.length)];
       }

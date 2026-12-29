@@ -489,6 +489,10 @@
   width: 64px;
   height: 64px;
 }
+.thumbs .strike {
+  width: 58px;
+  height: 58px;
+}
 .thumbs button:active {
   background: rgb(255 255 255 / 0.32);
 }

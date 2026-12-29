@@ -62,6 +62,8 @@ export interface Scenery {
   shelterPoses: Pose[];
   seats: Pose[];
   watch: (here: THREE.Vector3, F: THREE.Frustum) => void;
+  /** Cars parked along the street, that somebody can drive away. */
+  parked: Pick<ReturnType<typeof parkedCars>, "within" | "remove">;
   visibleLenses: (t: number) => Source[];
 }
 
@@ -545,7 +547,8 @@ export function buildStreet(
           ? 0
           : Math.PI;
     const c = heading + direction;
-    for (const e of [-1.35, 0, 1.35]) discs.push([x + Math.cos(c) * e, zz + Math.sin(c) * e, 0.95]);
+    const around = [-1.35, 0, 1.35].map((e): Disc => [x + Math.cos(c) * e, zz + Math.sin(c) * e, 0.95]);
+    discs.push(...around);
     return [
       {
         x,
@@ -558,6 +561,7 @@ export function buildStreet(
         tall: small ? 0.78 : Math.max(0.94, Math.min(1.1, H / heightOf(kind))),
         long: small ? 0.74 : 1,
         wide: small ? 0.9 : 1,
+        discs: around,
       },
     ];
   });
@@ -828,6 +832,7 @@ export function buildStreet(
       rows.watch(here, F);
       sortBikes(here, F);
     },
+    parked: rows,
     discs,
     lights,
     green,

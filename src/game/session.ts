@@ -11,7 +11,7 @@ import { Rescue, Resolution } from "../rendering/resolution.ts";
 import { TIMES_OF_DAY } from "../rendering/times-of-day.ts";
 import type { Box } from "../shared/boxes.ts";
 import type { V2 } from "../shared/coordinates.ts";
-import { clamp } from "../shared/geometry.ts";
+import { clamp, wrapAngle } from "../shared/geometry.ts";
 import { between, cardReady, painted } from "../shared/pacing.ts";
 import { screenRate } from "../shared/screen.ts";
 import { storage } from "../shared/storage.ts";
@@ -43,6 +43,7 @@ import { closest, streets } from "../world/street/network.ts";
 import { puddleAt } from "../world/street/puddles.ts";
 import { Surroundings } from "../world/surroundings/surroundings.ts";
 import { Bike, shadow } from "./bike.ts";
+import { Brawl } from "./brawl.ts";
 import { GameCamera } from "./camera.ts";
 import { Canal } from "./canal.ts";
 import { bump, driver, FLAT, newDriver } from "./car-driving.ts";
@@ -56,6 +57,7 @@ import { LeafBurst } from "./leaf-burst.ts";
 import { Guide } from "./navigation.ts";
 import { NightLights } from "./night-lights.ts";
 import { Places } from "./places.ts";
+import { Rides } from "./rides.ts";
 import { type Circle, climb, fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
 import { defaultSettings, keep, readSettings, type Settings, withQuality } from "./settings.ts";
 import { Sounds } from "./sounds.ts";
@@ -133,6 +135,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
     spot: () => session?.bottomButton(),
     view: () => session?.switchView(),
     hop: () => session?.hop(),
+    strike: () => session?.strike(),
     ringBell: (held) => session?.ringBell(held),
     flash: (held) => session?.flash(held),
     pedal: (pedal, held) => session?.press(pedal, held),
@@ -216,6 +219,7 @@ const SHOTS = {
   skiff: { standoff: 6.4, height: 2.7, aimH: 1.05, advance: 3 },
   barge: { standoff: 22, height: 9.5, aimH: 2.4, advance: 18 },
   water: { standoff: 4.2, height: 1.5, aimH: 0.35, advance: 1.2 },
+  door: { standoff: 4.8, height: 1.9, aimH: 0.95, advance: 0.4 },
 };
 /** How much a bush slows down who goes through, per second. */
 const HELD_BACK: Record<Mode, number> = { flyover: 0, tour: 0, car: 0.9, bike: 2, foot: 2.6 };
@@ -236,6 +240,8 @@ export class Session {
   readonly traffic: Traffic;
   readonly crowd: Crowd;
   readonly encounters: Encounters;
+  private readonly brawl: Brawl;
+  private readonly rides: Rides;
   /** Boats, lock and swimming, if the district has a canal. */
   readonly canal: Canal | null;
   readonly image: ImagePipeline;
@@ -337,6 +343,7 @@ export class Session {
         tramsets: () => tram.tramsets,
         pedestrians: () => this.crowd.walkers.map((m) => m.human.group.position),
         player: () => this.footprint(),
+        left: () => this.rides.left,
         road: country.road,
         honk: (car, length, atPlayer) => this.honked(car, length, atPlayer),
       },
@@ -366,6 +373,36 @@ export class Session {
         tram: tram.tramsets.length > 0,
       }),
     );
+    this.rides = new Rides({
+      scene,
+      country,
+      crowd: this.crowd,
+      traffic: this.traffic,
+      sounds: this.sounds,
+      car,
+      driver: this.driver,
+      walker: this.walker,
+      mode: () => this.mode,
+      pass: (mode) => this.pass(mode),
+      show: () => this.showCar(true),
+      announce: (text) => dashboard.announce(text),
+    });
+    this.brawl = new Brawl({
+      crowd: this.crowd,
+      says: (m, why) => this.answer(m, why),
+      lands: (strength, [x, z]) => {
+        this.sounds.thud(0.25 + 0.35 * strength);
+        this.clouds.puff("plaster", x, this.walker.y + 1.35, z, 0.12, 0, 0.2, 0);
+      },
+      hit: ([x, z], falls) => {
+        const { walker: p } = this;
+        this.view.shaken = 1;
+        if (!falls) return;
+        const d = Math.hypot(p.x - x, p.z - z) || 1;
+        this.pedestrian.fall(((p.x - x) / d) * 2.6, ((p.z - z) / d) * 2.6);
+        dashboard.announce("KO ! Tu reprends tes esprits");
+      },
+    });
     this.image = new ImagePipeline(renderer, scene, this.camera);
     this.probe = mobile ? null : new Probe(256);
     const backdrop = { zone, trams: tram.lines, around: country.around };
@@ -443,6 +480,7 @@ export class Session {
         interfaceHidden: () => this.dashboard.bare,
         mouse: (captured) => this.dashboard.mouse(captured),
         hop: () => this.hop(),
+        strike: () => this.strike(),
         takeOver: () => this.pass("bike"),
         pose: (x, y) => this.dropInStreet(x, y),
       },
@@ -669,7 +707,7 @@ export class Session {
   /** Reads again what the player may have chosen on the home page since the district was prepared. */
   async refresh() {
     this.car.paint(finishOf(storage.read("finish")));
-    await this.car.become(modelOf(storage.read("car")));
+    if (!this.rides.taken) await this.car.become(modelOf(storage.read("car")));
     const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
     if (timeOfDay !== this.atmosphere.timeOfDay) await this.setTimeOfDay(timeOfDay);
     await this.adopt(readSettings(this.mobile));
@@ -717,6 +755,9 @@ export class Session {
   // What the player can ask for
 
   pass(mode: Mode, animate = true) {
+    this.rides.giveUp();
+    this.brawl.stop();
+    this.pedestrian.stands();
     const { cyclist: c, walker: p, canal } = this;
     const { ground } = this.country;
     const front = this.mode;
@@ -734,7 +775,7 @@ export class Session {
       this.showBike(!this.bikeReturned);
     }
     if (mode === "car" && front !== "car") this.takeWheel(this.player);
-    if (front === "car" && mode !== "car") this.leaveWheel();
+    if (front === "car" && mode !== "car") this.leaveWheel(mode === "foot");
     if (mode === "bike" && front === "foot" && Math.hypot(p.x - c.x, p.z - c.z, p.y - c.y) > 2.5)
       Object.assign(c, { x: p.x, z: p.z, y: p.y, heading: p.heading, v: 0 });
     if (mode === "foot" && front !== "foot") {
@@ -764,6 +805,7 @@ export class Session {
     const { car, driver: at } = this;
     this.showBike(false);
     if (!car.group.visible || Math.hypot(at.x - d.x, at.z - d.z) > 5 || Math.abs(at.y - this.player.y) > 2) {
+      this.rides.own(null);
       const nearest = this.street([d.x, d.z]);
       const heading = !nearest ? d.heading : Math.cos(nearest.heading - d.heading) >= 0 ? nearest.heading : nearest.heading + Math.PI;
       const [x, z] = this.clear(...(nearest?.q ?? ([d.x, d.z] as V2)), 1.1);
@@ -773,19 +815,20 @@ export class Session {
     this.dashboard.sound(this.sounds.startMotor(this.car.motor));
   }
 
-  /** You get out on the left; the car stays parked there. */
-  private leaveWheel() {
+  /** You get out on the left; the car stays parked there. `onFoot`: the bike stays away until it is asked for. */
+  private leaveWheel(onFoot: boolean) {
     const { driver: at, cyclist: c } = this;
     const [x, z] = this.clear(at.x + Math.sin(at.heading) * 1.9, at.z - Math.cos(at.heading) * 1.9);
     Object.assign(c, { x, z, y: this.level(x, z, at.y), heading: at.heading, v: 0, steering: 0, h: 0, vh: 0 });
     at.v = at.drift = at.spin = at.throttle = 0;
     this.sounds.stopMotor();
-    this.showBike(true);
+    this.bikeReturned = onFoot;
+    this.showBike(!onFoot);
   }
 
   /** Next car of the garage, in the same place. */
   async switchCar() {
-    if (this.mode !== "car") return;
+    if (this.mode !== "car" || this.rides.taken) return;
     const next = GARAGE[(GARAGE.indexOf(this.car.model) + 1) % GARAGE.length];
     storage.write("car", next.id);
     await this.car.become(next);
@@ -816,15 +859,15 @@ export class Session {
   }
 
   private getOnOrOff() {
+    if (this.rides.boarding) return;
+    if (this.mode === "car") return this.rides.alight();
     const offer = this.offer();
     if (offer && !offer.talks) return offer.act();
     if (this.encounters.aboard) return this.dashboard.announce("Attends l'arrêt pour descendre");
     if (this.canal?.boat) return this.dashboard.announce("Ralentis près d'un quai bas ou d'une échelle, ou plonge avec Espace");
     if (this.canal?.wet) return this.dashboard.announce("Nage jusqu'à un bord bas ou une échelle");
     if (this.station()) return this.useStation();
-    const { driver: at, walker: p } = this;
-    const near = this.car.group.visible && Math.hypot(at.x - p.x, at.z - p.z) < 3.2;
-    this.pass(this.mode !== "foot" ? "foot" : near ? "car" : "bike");
+    this.pass(this.mode !== "foot" ? "foot" : "bike");
   }
 
   /** One key to speak, act or honk: what is right here comes first. */
@@ -927,6 +970,10 @@ export class Session {
     this.pass("bike");
   }
 
+  strike() {
+    if (this.mode === "foot" && !this.rides.boarding && !this.encounters.aboard && !this.canal?.wet && !this.pedestrian.fallen) this.brawl.strike();
+  }
+
   hop() {
     const m = this.player;
     if (this.mode === "foot" && this.canal?.wet) {
@@ -941,7 +988,7 @@ export class Session {
   bottomButton() {
     if (this.workshop()) return this.getRepaired();
     if (this.limps()) return this.toWorkshop();
-    if (this.mode === "car") return void this.switchCar();
+    if (this.mode === "car") return this.rides.taken ? this.rides.alight() : void this.switchCar();
     const offer = this.offer();
     if (offer) offer.act();
     else this.useStation();
@@ -949,7 +996,7 @@ export class Session {
 
   /** What there is to do with the people or the tram next to the player. */
   private offer() {
-    if (this.mode !== "foot") return null;
+    if (this.mode !== "foot" || this.rides.boarding) return null;
     const onWater = () => this.canal?.offer(this.walker) ?? null;
     if (this.canal?.wet) return onWater();
     const leave = (at: V2) => {
@@ -957,7 +1004,7 @@ export class Session {
       Object.assign(this.walker, { x, z, y: this.country.ground(x, z) });
       this.image.cut();
     };
-    return this.encounters.offer(this.walker, leave, onWater);
+    return this.encounters.offer(this.walker, leave, () => onWater() ?? this.rides.offer());
   }
 
   /** Returns the bike to the station, or takes another one. */
@@ -1143,12 +1190,14 @@ export class Session {
     if (mode === "car") this.rollOn(dt);
     this.marks.animate(mode === "car" ? this.driver : null, dt);
     const { aboard } = this.encounters;
-    const steps = mode === "foot" ? this.controls.read() : null;
+    const steps = mode === "foot" && !this.rides.boarding && !this.pedestrian.fallen ? this.controls.read() : null;
     this.canal?.flow(dt, this.time, steps);
     const carried = steps && !aboard && this.canal?.carry(p, steps, dt, this.view.yaw);
     if (steps && !aboard && !carried) walk(p, steps, dt, this.terrain, this.view.yaw);
     fall(c, dt);
     fall(p, dt);
+    this.rides.boarding?.animate(dt, p, (x, z) => this.clear(x, z, 0.28));
+    if (mode === "foot") this.brawl.animate(dt, p, (x, z) => this.clear(x, z, 0.28));
     this.placeBike(dt, pedal);
     if (mode === "foot") this.placePedestrian(dt);
 
@@ -1165,7 +1214,9 @@ export class Session {
     tram.advance(dt, this.onTracks());
     if (tram.tramsets.some((t) => t.held > TOWED)) this.freeTrack();
     if (mode === "foot") this.encounters.advance(p);
-    this.view.shot = aboard ? SHOTS.tram : mode === "foot" ? this.onWater(dt) : null;
+    const { boarding } = this.rides;
+    if (boarding && !this.controls.lookingManually) this.view.yaw += wrapAngle(boarding.shownFrom - this.view.yaw) * Math.min(1, dt * 3.5);
+    this.view.shot = aboard ? SHOTS.tram : boarding ? SHOTS.door : mode === "foot" ? this.onWater(dt) : null;
     for (const { railway } of country.districts) railway.advance(dt);
     const { target } = this.view.orbit;
     const focus: V2 = mode === "flyover" ? [target.x, target.z] : [x, z];
@@ -1268,6 +1319,7 @@ export class Session {
   private *movers(): Generator<Circle> {
     yield* this.traffic.circles();
     if (this.mode === "car") return;
+    yield* this.rides.circles();
     for (const [x, z] of this.crowd.shove(this.player, 0.55)) yield [x, z, 0.27];
   }
 
@@ -1279,7 +1331,7 @@ export class Session {
     if (why === "waits" && this.mode !== "car") return;
     const who = this.crowd.walkers.indexOf(m);
     // In a real street most people say nothing, and nobody speaks to someone who comes from behind.
-    const loud = why === "hurt" || why === "shocked";
+    const loud = why === "hurt" || why === "shocked" || why === "robbed" || why === "hit" || why === "fights" || why === "beaten";
     if (!loud && ((why !== "honked" && who % QUIET.one) || !this.crowd.sees(m, this.player))) return;
     this.speakUp(why === "honked" || loud ? QUIET.honked : QUIET.usual, () => this.shouts.say(why, m.human.group, 1.95));
   }
@@ -1311,6 +1363,7 @@ export class Session {
       const at = n > 1 ? (half - wide) * ((2 * k) / (n - 1) - 1) : 0;
       yield [x + Math.cos(heading) * at, z + Math.sin(heading) * at, wide];
     }
+    yield* this.rides.circles();
     yield* this.traffic.circles();
   }
 
@@ -1547,7 +1600,7 @@ export class Session {
     const offer = this.offer();
     if (this.workshop()) dashboard.spot("Réparer la voiture", keys.name("act"), true);
     else if (this.limps()) dashboard.spot("Voiture abîmée : aller au garage", keys.name("act"), true);
-    else if (this.mode === "car") dashboard.spot("Changer de voiture", keys.name("switchCar"));
+    else if (this.mode === "car") dashboard.spot(this.rides.taken ? null : "Changer de voiture", keys.name("switchCar"));
     else if (offer) dashboard.spot(offer.text, keys.name(offer.talks ? "act" : "ride"), matchMedia("(pointer: coarse)").matches);
     else dashboard.spot(station && (this.mode === "foot" ? "Prendre un vélo" : "Rendre le vélo"), keys.name("ride"));
     this.remind();
@@ -1644,8 +1697,11 @@ export class Session {
   private placePedestrian(dt: number) {
     const p = this.walker;
     const wet = this.canal?.wet ?? false;
-    if (!this.encounters.aboard && !wet) p.y += (this.terrain.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
-    this.pedestrian.place(p, dt, this.canal?.posture(p));
+    const pose = this.rides.boarding?.pose;
+    if (!this.encounters.aboard && !wet && !pose) p.y += (this.terrain.ground(p.x, p.z) - p.y) * Math.min(1, dt * 14);
+    if (this.pedestrian.fallen)
+      this.pedestrian.tumble(p, dt, { ground: this.terrain.ground, push: (at, radius) => this.country.walls.pushOut(at, radius, true) });
+    else this.pedestrian.place(p, dt, pose ?? this.canal?.posture(p), this.brawl.stance);
     if (this.pedestrian.stepped() && p.h <= 0 && p.v > 0.4 && !wet) this.sounds.step(p.v);
     this.pedestrianShadow.visible = !wet;
     this.pedestrianShadow.position.set(p.x, p.y + 0.03, p.z);

@@ -1,11 +1,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { underside } from "../../../game/bike.ts";
+import type { Disc } from "../../../game/obstacles.ts";
 import { shared } from "../../../rendering/atmosphere.ts";
+import type { V2 } from "../../../shared/coordinates.ts";
+import { d2 } from "../../../shared/geometry.ts";
 import { drawing, text } from "../../helpers3d.ts";
 import { assemble, FAR, NEAR, shadowShell, wheel } from "./assembly.ts";
 import { BUS } from "./bus.ts";
 import type { CarDesign } from "./design.ts";
+import { cockpit, Door, type Doorway } from "./door.ts";
 import { ESTATE } from "./estate.ts";
 import { HATCHBACK } from "./hatchback.ts";
 import { colored, paint } from "./paint.ts";
@@ -21,6 +25,8 @@ export const TINTS = [
   0xe9eae8, 0xe9eae8, 0xdfe1e0, 0x9a9ea2, 0x74797e, 0x5a5f65, 0x33373c, 0x16181b, 0x0e0f11, 0x1d2c44, 0x2d4a72, 0x7b1b1a, 0x4b5249, 0xa89c86,
 ];
 const DIRT = 0.35;
+/** A moving car is drawn in detail up to this distance, in meters. */
+const CLOSE = { full: 38, lite: 14 };
 /** Layer of the shadow casters that are not drawn. */
 const SHADOW_LAYER = 3;
 const shadowMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -74,8 +80,18 @@ export interface TrafficCar {
   wide: number;
   /** `flash`: full beam. */
   roll: (d: number, steer: number, brake: number, flash: boolean) => void;
-  /** Farther away, the car is drawn with far fewer triangles. */
-  far: (away: boolean) => void;
+  /** At a distance from the camera, in meters: beyond a few steps, the car is drawn with far fewer triangles. */
+  seen: (from: number) => void;
+  /** Somebody can be guessed at the wheel, or nobody. */
+  occupied: (yes: boolean) => void;
+  /** Its driver's door, cut out for as long as it is needed. */
+  door: () => Door | null;
+}
+/** The driver's door of a drawing, below the roof. */
+function doorwayOf({ door, dimensions, interior: { room, seat } }: CarDesign): Doorway | null {
+  if (!door) return null;
+  const [hinge, latch, low] = door;
+  return { hinge, latch, low, high: dimensions.height - 0.12, inner: room[2] * 0.6, seat: [seat[0], seat[1], seat[2]], room };
 }
 const scaled = ([x, y, z]: [number, number, number], [long, tall, wide]: number[]): [number, number, number] => [x * long, y * tall, z * wide];
 
@@ -88,7 +104,9 @@ export function trafficCar(
   const { design, near, far, shell } = modelOf(kind);
   const group = new THREE.Group();
   const lights = { value: new THREE.Vector2() };
-  const material = paint(design, { lights, moving: true, simple: lite, dirt: DIRT, driver: 0.13 + ((hue * 0.6180339) % 0.85) });
+  const someone = 0.13 + ((hue * 0.6180339) % 0.85);
+  const driver = { value: someone };
+  const material = paint(design, { lights, moving: true, simple: lite, inside: true, dirt: DIRT, driver });
   material.color.set(hue);
   const body = new THREE.Mesh(lite ? far.body : near.body, material);
   const shadow = new THREE.Mesh(shell, shadowMaterial);
@@ -130,12 +148,20 @@ export function trafficCar(
       const night = shared.night.value > 0.1;
       lights.value.set(flash ? 24 : night ? 6 : 0.4, (night ? 2.6 : 0.3) + brake * 5);
     },
-    far: (now) => {
-      if (lite || now === away) return;
+    seen: (from) => {
+      const now = from > (lite ? CLOSE.lite : CLOSE.full);
+      if (now === away) return;
       away = now;
       const shapes = now ? far : near;
       body.geometry = shapes.body;
       for (const w of wheels) w.spinning.geometry = shapes.wheel;
+    },
+    occupied: (yes) => {
+      driver.value = yes ? someone : 0;
+    },
+    door: () => {
+      const way = doorwayOf(design);
+      return way && new Door(group, way, [body], cockpit(design));
     },
   };
 }
@@ -199,7 +225,16 @@ export interface ParkedCar {
   tall?: number;
   long?: number;
   wide?: number;
+  /** What stops the others around it. */
+  discs?: Disc[];
 }
+/** Where the driver's door of a parked car is. */
+const doorOf = ({ x, z, heading, kind, wide = 1 }: ParkedCar): V2 => {
+  const { door, dimensions } = DESIGNS[kind];
+  const ahead = door ? (door[0] + door[1]) / 2 : 0;
+  const left = (dimensions.track + 0.13) * wide;
+  return [x + Math.cos(heading) * ahead + Math.sin(heading) * left, z + Math.sin(heading) * ahead - Math.cos(heading) * left];
+};
 /** Parked cars: a single draw call per kind; the detailed one is only used up close. */
 export function parkedCars(cars: ParkedCar[], lite: boolean) {
   const group = new THREE.Group();
@@ -222,6 +257,7 @@ export function parkedCars(cars: ParkedCar[], lite: boolean) {
     group.add(mesh);
     return mesh;
   };
+  const gone = new Set<ParkedCar>();
   const kinds = [...new Set(cars.map((c) => c.kind))];
   const batches = kinds.flatMap((kind) => {
     const model = modelOf(kind);
@@ -246,20 +282,41 @@ export function parkedCars(cars: ParkedCar[], lite: boolean) {
       const shapes = close ? model.near : model.far;
       const body = row(shapes.body, paint(design, { lights: off, moving: false, simple: !close, dirt: DIRT }), list.length);
       body.setColorAt(0, new THREE.Color(1, 1, 1));
-      return { close, list, wheels, body, wheelRow: row(shapes.wheel, rubber, list.length * 4) };
+      return { close, list, wheels, still: [under, shell], body, wheelRow: row(shapes.wheel, rubber, list.length * 4) };
     });
   });
   const matrix = new THREE.Matrix4();
   const sphere = new THREE.Sphere();
   const center = new THREE.Vector3();
+  const nowhere = new THREE.Matrix4().makeScale(0, 0, 0);
   const closeRange = lite ? 11 : 26;
   return {
     group,
+    /** The car whose driver's door is the closest, among those within reach. */
+    within: ([x, z]: V2, reach: number): ParkedCar | null => {
+      const gap = (p: ParkedCar) => d2(doorOf(p), [x, z]);
+      const near = batches.flatMap(({ close, list }) => (close ? list.filter((p) => gap(p) < reach) : []));
+      return near.sort((a, b) => gap(a) - gap(b))[0] ?? null;
+    },
+    /** Somebody drives it away. */
+    remove: (car: ParkedCar) => {
+      for (const { close, list, still } of batches) {
+        const i = list.indexOf(car as (typeof list)[number]);
+        if (i < 0) continue;
+        gone.add(car);
+        if (!close) continue;
+        for (const mesh of still) {
+          mesh.setMatrixAt(i, nowhere);
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+    },
     /** Rebuilds the lists for this frame: only the cars in view are drawn. */
     watch: (here: THREE.Vector3, view: THREE.Frustum) => {
       for (const { close, list, wheels, body, wheelRow } of batches) {
         let n = 0;
         for (const p of list) {
+          if (gone.has(p)) continue;
           const isClose = Math.hypot(p.x - here.x, p.z - here.z) + Math.max(0, here.y - p.y - 4) < closeRange;
           if (isClose !== close || !view.intersectsSphere(sphere.set(center.set(p.x, p.y + 0.8, p.z), 2.9))) continue;
           body.setMatrixAt(n, p.matrix);

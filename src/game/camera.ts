@@ -204,6 +204,8 @@ export class GameCamera {
     if (flight.t >= 1) this.flight = null;
   }
 
+  /** The player on foot has just been hit: from 1 to 0. */
+  shaken = 0;
   /** Shoulder camera, low and close: it backs off and widens with speed, leans in bends and shakes a little on tarmac. */
   private follow(dt: number, mode: Mode, player: Mobile, time: number, tourStart: number) {
     if (mode === "car" && this.seat && !this.flight) return this.lookFrom(this.seat, dt, player, time);
@@ -269,7 +271,8 @@ export class GameCamera {
       camera.fov = this.fov;
       camera.updateProjectionMatrix();
     }
-    const shake = onFoot ? 0 : pace * 0.0042 + (inCar ? Math.min(0.09, (player as Driver).impact * 0.008) : 0);
+    this.shaken *= Math.exp(-dt * 6);
+    const shake = onFoot ? this.shaken * 0.05 : pace * 0.0042 + (inCar ? Math.min(0.09, (player as Driver).impact * 0.008) : 0);
     camera.position.y += shake * (Math.sin(time * 31) + 0.6 * Math.sin(time * 47.3 + 1));
     camera.up.set(-Math.sin(angle + Math.PI) * Math.sin(this.bodyRoll), Math.cos(this.bodyRoll), Math.cos(angle + Math.PI) * Math.sin(this.bodyRoll));
     camera.lookAt(this.target);

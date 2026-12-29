@@ -102,6 +102,7 @@ export const HATCHBACK: CarDesign = {
     red = rear * within(az, .56, .82) * max(within(q.y, .865, .895), within(q.y, .77, .80) * .7);
   `,
   interior: { room: [-1.62, 0.92, 0.7, 1.45], seat: [-0.08, 0.5, 0.35, 0.97], leather: 0x35373b, glass: 0.62 },
+  door: [0.68, -0.33, 0.32],
   parts: () => {
     const l: [THREE.BufferGeometry, number][] = [[box(0.16, 0.018, 1.1, -1.95, 1.42), BLACK]];
     for (const c of [-1, 1]) {

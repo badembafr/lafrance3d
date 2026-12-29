@@ -93,6 +93,7 @@ export const VAN: CarDesign = {
     red = rear * step(.885, az) * max(within(q.y, .98, 1.10), within(q.y, .76, .82) * .6);
   `,
   interior: { room: [0.35, 2.02, 0.86, 2.2], seat: [0.92, 1.0, 0.46, 1.32], leather: 0x2c2e32, glass: 0.62 },
+  door: [1.68, 0.72, 0.46],
   parts: () => {
     const l: [THREE.BufferGeometry, number][] = [[box(0.12, 0.09, 1.7, -2.78, 0.47), 0x141517]];
     for (const c of [-1, 1]) {

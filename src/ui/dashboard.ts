@@ -20,6 +20,7 @@ export interface DashboardActions {
   spot: () => void;
   view: () => void;
   hop: () => void;
+  strike: () => void;
   ringBell: (held: boolean) => void;
   flash: (held: boolean) => void;
   pedal: (pedal: Pedal, held: boolean) => void;
@@ -71,6 +72,7 @@ const HINTS: Record<Mode, { keys: [Action | "walk" | (string & {}), string][]; f
       ["jump", "sauter, plonger"],
       ["act", "parler"],
       ["ride", "monter à bord"],
+      ["strike", "frapper"],
     ],
     finger: "Pouce gauche pour marcher, pouce droit pour regarder.",
   },
@@ -86,6 +88,7 @@ const TIPS: Partial<Record<Mode, string[]>> = {
     "{lights} : pleins phares. {flash} : appel de phares.",
     "La nuit il pleut : freine plus tôt, ça glisse.",
     "{switchCar} change de voiture.",
+    "{ride} pour descendre, une fois à l'arrêt.",
   ],
   bike: [
     "{jump} pour sauter.",
@@ -94,6 +97,8 @@ const TIPS: Partial<Record<Mode, string[]>> = {
     "{map} ouvre la carte et le GPS.",
   ],
   foot: [
+    "{ride} devant une portière : la voiture est à toi, garée ou au feu rouge.",
+    "{strike} ou le clic : coup de poing. Certains se défendent !",
     "{jump} face à un muret : tu passes par-dessus.",
     "{jump} au bord de l'eau : tu plonges.",
     "Approche-toi d'un passant et parle-lui avec {act}.",
@@ -122,7 +127,7 @@ export class Dashboard {
   /** Driver's seat or outside view, while driving a car. */
   private readonly viewButton = el("button", { class: "glass", hidden: true });
   private readonly modeButtons: [Mode, HTMLButtonElement][];
-  private readonly thumbs: Record<"gas" | "brake" | "handbrake" | "hop" | "bell" | "flash", HTMLButtonElement>;
+  private readonly thumbs: Record<"gas" | "brake" | "handbrake" | "hop" | "strike" | "bell" | "flash", HTMLButtonElement>;
   private readonly street = el("strong");
   /** Under the street: the district, or the distance left when the GPS is on. */
   private readonly under = el("span");
@@ -182,6 +187,7 @@ export class Dashboard {
       flash: holding("Appel de phares", "beam", "flash", actions.flash),
       bell: holding("Sonnette ou klaxon", "bell", "bell", actions.ringBell),
       hop: button("Sauter", "jump", actions.hop, { class: "glass hop" }),
+      strike: button("Frapper", "fist", actions.strike, { class: "glass strike" }),
       brake: pedal("Freiner ou reculer", "brake", "brake"),
       gas: pedal("Accélérer", "gas", "gas"),
     };
@@ -232,6 +238,7 @@ export class Dashboard {
     this.thumbs.gas.parentElement!.hidden = !touch;
     for (const name of ["gas", "brake", "handbrake", "flash"] as const) this.thumbs[name].hidden = !driving;
     this.thumbs.hop.hidden = driving;
+    this.thumbs.strike.hidden = mode !== "foot";
     this.thumbs.bell.hidden = mode === "foot";
     if (mode === "flyover") this.contextButton.hidden = true;
     this.viewButton.hidden = !driving;
