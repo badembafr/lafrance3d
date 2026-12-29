@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Shop } from "../../src/world/street/shopfronts.ts";
+import { type Enclosure, sensible } from "../../tools/zone/enclosures.ts";
+import { ledges } from "../../tools/zone/ledges.ts";
+import { shopBehind } from "../../tools/zone/proof.ts";
+
+const bakery = { q: [0, 0], out: [0, 1], width: 4, sign: { name: "La Miche" } } as unknown as Shop;
+
+test("a wall across the front of a shop is caught, one on the other side of the street is not", () => {
+  assert.equal(shopBehind([-4, 2], [4, 2.5], [bakery]), bakery);
+  assert.equal(shopBehind([-4, 12], [4, 12], [bakery]), undefined);
+  assert.equal(shopBehind([-4, -3], [4, -3], [bakery]), undefined);
+});
+
+test("a guessed fence stops where a facade begins, and keeps its gate", () => {
+  const guess: Enclosure = {
+    plot: "A1",
+    kind: "house",
+    a: [0, 0],
+    b: [20, 0],
+    gates: [{ at: [5, 0], w: 1.2, foot: true, mapped: false }],
+    seen: 0.4,
+  };
+  // Centimeters, as in city.json: a facade from x = 10 to x = 20, one meter behind the line.
+  const panel = [0, 1000, 100, 2000, 100, 0, 800, 800, 0, 1000, 0, 0];
+  const [left, ...others] = sensible([guess], [panel], []);
+  assert.equal(others.length, 0);
+  assert.ok(Math.abs(left.b[0] - 10) < 0.6, `it ends at ${left.b[0]}`);
+  assert.equal(left.gates.length, 1);
+  assert.deepEqual(sensible([{ ...guess, checked: true }], [panel], []), [{ ...guess, checked: true }]);
+});
+
+const square = { xmin: 0, xmax: 60, ymin: 0, ymax: 60 };
+const nothing = { taken: [], lines: [], ways: [] };
+test("a step in the terrain is a straight wall of the right height", () => {
+  // The model spreads a wall over a meter and a half.
+  const [wall, ...others] = ledges((x) => 30 + 2 * Math.min(1, Math.max(0, (x - 29.5) / 1.5)), square, nothing);
+  assert.equal(others.length, 0);
+  assert.ok(Math.abs(wall.h - 2) < 0.2, `${wall.h} m high`);
+  assert.equal(wall.pts.length, 2);
+  for (const [x] of wall.pts) assert.ok(Math.abs(x - 30.25) < 0.4, `it stands at ${x}`);
+});
+test("a hill is not a wall, and nothing is built across a street", () => {
+  assert.equal(ledges((x) => 30 + x * 0.45, square, nothing).length, 0);
+  const street = { pts: [[0, 30] as [number, number], [60, 30] as [number, number]], half: 2 };
+  const found = ledges((x) => 30 + 2 * Math.min(1, Math.max(0, (x - 29.5) / 1.5)), square, { ...nothing, ways: [street] });
+  assert.equal(found.length, 2);
+  for (const { pts } of found) for (const [, z] of pts) assert.ok(Math.abs(z - 30) > 1.4, `a wall closes the street at ${z}`);
+});

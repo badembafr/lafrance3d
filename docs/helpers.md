@@ -1,6 +1,6 @@
 # Helpers: they prepare, you decide
 
-`access`, `brief`, `next`, `compare`, `overhead`, `years`, `plots`, `views`, `shops`, `drive`, `moved` and `before-after` save time, above all for a small model. None is compulsory, and they are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
+`access`, `brief`, `next`, `compare`, `overhead`, `years`, `plots`, `walls`, `closures`, `views`, `shops`, `drive`, `moved` and `before-after` save time, above all for a small model. None is compulsory, and they are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
 
 **Trust nothing, check everything.** A helper can be wrong, and so can you.
 
@@ -26,6 +26,8 @@
 | know what else your change moved | `moved` |
 | know which sites are closed to you | `access` |
 | find walls, gates and yards that are missing between private land and the street | `plots`, then `plots -- --write` once you have looked |
+| see each wall, fence and gate as it really is: free photo of the street on the left, game on the right | `walls -- --zone <id>`, or `--near x,z` |
+| see from above what closes a yard or a street for nothing | `closures` |
 | judge 24 doubtful walls in one look | `plots -- --doubts` |
 | see which building to do next, with its photos | `next`, `compare` |
 | know if every street can be driven and every door reached, and what floats, repeats or blocks | `drive`, `inspect` |
@@ -48,7 +50,9 @@ Roofs lean on an aerial photo: judge the ground, not what stands beside a tall b
 | `compare`, picture | nine free photos | the same crossing, fronts and trees can be judged at a glance | kept |
 | `compare`, score | each photo must match its own view among nine | 5 out of 9 first, luck 1; but good views only reach 30 to 50 | never shown as a mark, only warns of a wrong or old photo |
 | `overhead`, `plots` | one boulevard surveyed with them, then judged from the street | bus lanes, islands, lawns, ramps and gates found that no photo showed; two false crossings and three false walls removed | kept |
-| dropping every laser wall that follows no property line | 101 walls of a district, twelve looked at from above | real walls among them, in the shade or on public land | refused: shown with `--doubts`, a person or an AI decides |
+| dropping every laser wall that follows no property line | 101 walls of a district, twelve looked at from above | real walls among them, in the shade or on public land | refused alone; kept on 29 December with other proofs: a step of the ground, a hedge on the infrared photo |
+| walls that prove themselves, `zone/proof.ts` | three districts, every wall kept or dropped looked at from above, then forty from the street | the walls that players had reported are gone, none of the gates and hedges seen on photos is lost | kept, with the look from the street |
+| staircases read on the laser, `zone/stairs.ts` | the two of a square by the canal, laid over the photo at 5 cm a pixel | first and last steps within 0.3 m, 15 and 16 steps for about as many on the photo | kept |
 | sunken doors, in `drive` | 212 doors of two districts | 0 after the repair, up to 1.7 m of earth before | kept |
 | `drive`, trees, cars and shops out of place | ten trees and ten cars moved on purpose in each of two districts | 28 out of 28; it also found 5 trees on the road, 28 cars astride a curb and 4 shops without a door, all repaired | kept |
 | `years`, latest flight in `overhead` | a boulevard surveyed at night on the sharpest photo alone, then again with every year | red lanes gone since, a crossing that had been removed by mistake, an island 20 m too short, 70 m of lane separators forgotten | kept: the undated photo never decides alone |

@@ -5,7 +5,7 @@ import { type Frame, inFrame, type Origin, type V2 } from "../../shared/coordina
 import { inPolygon } from "../../shared/geometry.ts";
 import type { Pace } from "../../shared/pacing.ts";
 import { cutOut, lightAt } from "./materials.ts";
-import { cornerOf, type Rebuilt, SIDE, Square } from "./square.ts";
+import { cornerOf, ON_DECK, type Rebuilt, SIDE, Square } from "./square.ts";
 
 /** How far one sees around the player, in meters: the haze hides the rest. */
 const REACH = { computer: 500, phone: 400 };
@@ -24,8 +24,6 @@ const JUMP = 60;
 const NEARBY = { computer: 55, phone: 14 };
 /** Rails stop this far from the end of what is loaded, in meters. */
 const SHY = 4;
-/** Someone this close under a deck, in meters, walks on it. */
-const ON_DECK = 1.8;
 /** After a failure, seconds before trying again. */
 const AGAIN = 20;
 

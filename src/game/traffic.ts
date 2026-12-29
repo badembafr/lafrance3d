@@ -52,8 +52,8 @@ const FLEET_SIZE = { phone: 5, computer: SUBURB.length };
 /** Meters of street per moving car: more of them would only make a traffic jam. */
 const METERS_PER_CAR = 140;
 const CYCLISTS: [string, number][] = [
-  ["man2", 0x2d4a78],
-  ["woman3", 0x8c2f2a],
+  ["courier", 0x2d4a78],
+  ["jacket", 0x8c2f2a],
 ];
 /** Cruising speed in town, in m/s, comfortable braking in m/s², and gap kept when stopped, in meters. */
 const CRUISE = 9;

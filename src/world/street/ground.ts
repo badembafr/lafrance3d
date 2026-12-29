@@ -7,6 +7,7 @@ import type { Work } from "../../shared/pacing.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
 import type { Support } from "../structures.ts";
 import { closing, roomBehind } from "./car-parks.ts";
+import { clearUnder, type Flight } from "./flights.ts";
 import { closest, streets as network, tramTracks } from "./network.ts";
 import { cutCells, drawRamps, rampCollar, streetAt, withRamps } from "./ramps.ts";
 import { headroom, holdGround, inRamp, layGround, type RampSurvey, rampFrom, readRelief } from "./relief.ts";
@@ -25,6 +26,8 @@ export interface Terrain {
 export interface Surveys {
   surfaces: { s: string; poly: V2[] }[];
   supports: Support[];
+  /** Staircases: those that rest on the ground replace it. */
+  flights?: Flight[];
   /** Walls drawn by hand. */
   drawn: V2[][];
   carriageways: { poly: V2[] }[];
@@ -300,7 +303,7 @@ function* plans(zone: Zone, T: Terrain, px: number, rel: Surveys, lawns: V2[][])
   for (const s of rel.supports) line(A.x, s.p, BAND * 2, "rgb(0,0,255)");
   A.x.lineCap = "round";
   A.x.globalCompositeOperation = "source-over";
-  A.x.globalCompositeOperation = "source-over";
+  for (const f of rel.flights ?? []) if (!f.open) area(A.x, [f.quad], "rgb(0,0,255)");
   for (const poly of zone.water.flat()) area(A.x, poly, "rgb(0,0,255)");
   // Foot of facades and walls: 75 cm gradient, where dust and damp gather
   A.x.globalCompositeOperation = "lighter";
@@ -387,10 +390,12 @@ const SLICE = 30_000;
 export function* buildGround(zone: Zone, T: Terrain, photo: THREE.Texture, px: number, rel: Surveys) {
   const { X0, Z0, L, H, l, h, alt } = T;
   yield* holdGround(T, rel.supports);
+  clearUnder(rel.flights ?? [], T);
   layGround(T, rel.slopes ?? []);
   // Whatever was drawn by hand, dug or flooded is not guessed.
   const dug = [
     ...rel.supports.flatMap((s) => s.p),
+    ...(rel.flights ?? []).flatMap((f) => f.quad),
     ...zone.water.flat(2).flat(),
     ...rel.drawn.flat(),
     ...zone.roads.filter((r) => r.level < 0).flatMap((r) => r.pts),

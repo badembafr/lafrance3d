@@ -8,6 +8,7 @@ import { type Atmosphere, applyLighting, type TimeOfDay } from "../rendering/atm
 import { LampMap } from "../rendering/lamps.ts";
 import type { PlaceLight } from "../rendering/lighting.ts";
 import { type Frame, inFrame, type V2 } from "../shared/coordinates.ts";
+import { d2, projected } from "../shared/geometry.ts";
 import { type Pace, painted } from "../shared/pacing.ts";
 import { type City, loadCity } from "./city.ts";
 import type { Pose } from "./helpers3d.ts";
@@ -67,6 +68,8 @@ export interface Scenery {
 }
 
 const QUAY_LIGHT = 0xffdcb8;
+/** A parked car stays this far from the gate of a yard, in meters. */
+const CLEAR_OF_GATES = 3.6;
 /** Calls to `step` below. */
 const STEPS = 12 + MATERIAL_FILES;
 const rectangle = (c: Frame): [number, number, number, number] => [c.x0, c.z0, c.x1, c.z1];
@@ -158,13 +161,15 @@ export async function buildScenery(
   const fences = buildFences(city.fences, city.ground);
   // The door of a car park is hung once the facade above it lets people through.
   const rooms = new Rooms(city.rooms, walls, mobile, (room) => (room.parking ? furnishCarPark(room, room.parking) : furnishWorkshop(room)));
-  const gates = new Gates([...(city.structures?.doors ?? []), ...city.closings], walls, city.ground);
+  const doors = [...(city.structures?.doors ?? []), ...city.closings];
+  const gates = new Gates(doors, walls, city.ground);
   stage.add(gates.group, rooms.group);
   const water = buildWater(city, walls);
   if (water) stage.add(water.group);
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
-  city.cars = city.cars.filter(([x, z]) => offRails(x, z));
+  // The laser flew over on some morning: a car that stood in front of a gate that day would shut it for ever.
+  city.cars = city.cars.filter(([x, z]) => offRails(x, z) && !doors.some(({ a, b }) => d2(a, b) > 2.2 && projected([x, z], a, b).d < CLEAR_OF_GATES));
   plants.trees = plants.trees.filter(([x, , z]) => offRails(x, z));
   // A shrub planted by hand, with its own radius, may grow right behind the wall of a ramp.
   plants.bushes = plants.bushes.filter(([x, , z, , r]) => (r ? !city.ramps.some((ramp) => inRamp(ramp, x, z, 0.3)) : offRails(x, z)));
@@ -205,8 +210,7 @@ export async function buildScenery(
     true,
   );
   const wood = await step(plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.nearby(zone.frame) ?? []) }, mobile));
-  const deck = city.structures?.deck;
-  const grass = (x: number, z: number) => (outside(x, z) || (deck && !Number.isNaN(deck(x, z))) ? 0 : city.grass(x, z));
+  const grass = (x: number, z: number) => (outside(x, z) || city.stairs.some((deck) => !Number.isNaN(deck.height(x, z))) ? 0 : city.grass(x, z));
   const carpet = await step(buildGrass(grass, groundEverywhere, plants.trees, mobile, city.grassed));
   stage.add(wood.group, carpet.group);
   lamps.finalize(city.ground);
@@ -279,20 +283,19 @@ function buildWater(city: City, walls: Obstacles): Water | null {
 }
 
 /** Ground of the detailed district, then of its surroundings. */
-const groundOf = (city: City, surroundings: Surroundings | null, outside: (x: number, z: number) => boolean) => (x: number, z: number) =>
-  surroundings && outside(x, z) ? surroundings.level(x, z, city.localFrame.y) : city.ground(x, z);
+const groundOf = (city: City, surroundings: Surroundings | null, outside: (x: number, z: number) => boolean) => (x: number, z: number) => {
+  if (!surroundings || !outside(x, z)) return city.ground(x, z);
+  const deck = city.carried(x, z);
+  return Number.isNaN(deck) ? surroundings.level(x, z, city.localFrame.y) : deck;
+};
 
 function obstaclesOf(zone: Zone, city: City) {
   const walls = new Obstacles(city.panels, zone, city.quays);
   walls.addWalls(segments(city.lowWalls), (i) => city.lowWalls[i][4]);
   walls.addWalls(city.rampWalls);
-  const { structures } = city;
-  if (!structures) return walls;
-  walls.addWalls(structures.obstacles);
-  if (structures.bridge.length > 1) {
-    walls.open(structures.passage, city.localFrame.threshold, structures.bridge);
-  }
-  walls.addDiscs(structures.discs);
+  walls.addWalls(city.structures?.obstacles ?? []);
+  for (const { quad, bar, sides } of city.stairs) walls.open(quad, bar, sides);
+  walls.addDiscs(city.structures?.discs ?? []);
   return walls;
 }
 

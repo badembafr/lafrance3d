@@ -65,7 +65,7 @@ test("relief: the pit of an underpass does not spill over its retaining wall", (
     [12, 5, 30, 25],
     [12, 30, 30, 25],
   ];
-  holdGround(terrain, [{ p: wall, side: 1 }]);
+  holdGround(terrain, [{ p: wall, side: 1, pit: true }]);
   assert.equal(alt[15 * SIDE + 10], 30);
   assert.equal(alt[15 * SIDE + 16], 25);
 });

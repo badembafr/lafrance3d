@@ -98,7 +98,7 @@ export interface Zone {
   photos: Photo[];
 }
 /** The zone.json file: same fields, positions in Lambert-93. */
-type MapZone = Omit<Zone, "frame"> & { bounds: Bounds };
+export type MapZone = Omit<Zone, "frame"> & { bounds: Bounds };
 
 /** A district in the list of the home page. */
 export interface Entry {
@@ -122,10 +122,8 @@ export const zoneFolder = (id: string) => `zones/${/^[a-z0-9-]+\/[a-z0-9-]+\/[a-
 /** What a district needs to open, whatever the time of day. */
 export const zoneFiles = (id: string) => ["zone.json", "city.json", "trees.json", "ground.webp", "ortho.webp"].map((file) => zoneFolder(id) + file);
 
-/** Reads a zone and converts its positions, once and for all, into scene coordinates. */
-export async function loadZone(id: string): Promise<Zone | null> {
-  const map = await readOptionalJSON<MapZone>(`${zoneFolder(id)}zone.json`);
-  if (!map) return null;
+/** The same zone, with every position in scene coordinates. */
+export function inScene(map: MapZone): Zone {
   const { bounds, ...rest } = map;
   const { origin } = rest;
   const s = (p: MapPoint): V2 => toScene(origin, p);
@@ -142,6 +140,11 @@ export async function loadZone(id: string): Promise<Zone | null> {
     facades: map.facades.map((f) => ({ ...f, a: s(f.a), b: s(f.b), from: f.from && s(f.from) })),
     photos: map.photos.map((q) => ({ ...q, p: s(q.p) })),
   };
+}
+/** Reads a zone and converts its positions, once and for all. */
+export async function loadZone(id: string): Promise<Zone | null> {
+  const map = await readOptionalJSON<MapZone>(`${zoneFolder(id)}zone.json`);
+  return map && inScene(map);
 }
 
 /** Rectangle of a district of a chain, as the list of the home page gives it. */

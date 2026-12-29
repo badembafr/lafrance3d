@@ -9,13 +9,13 @@
  */
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { openGame } from "../game-page.ts";
 import { type P, toL93 } from "../zone/geo.ts";
 import { throughProxy } from "../zone/sources/cache.ts";
 import { wfs } from "../zone/sources/ign.ts";
 import { aerial, dated, latest } from "./aerial.ts";
+import { parseArgs } from "./arguments.ts";
 import { inGame, openDistrict, streetAt } from "./district.ts";
 import { grid } from "./grid.ts";
 import { boundaries, followed, type Piece, UNLIKELY } from "./property-lines.ts";

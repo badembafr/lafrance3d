@@ -23,7 +23,7 @@ const VIEW = { width: 480, height: 270 };
 const BUDGET = { calls: 900, triangles: 6e6 };
 const VIEWS = 12;
 
-const { page, errors, close } = await openGame(id, VIEW);
+const { page, errors, close } = await openGame(id, VIEW, undefined, false);
 try {
   const defects = await cross(page);
   console.log(summary(defects));

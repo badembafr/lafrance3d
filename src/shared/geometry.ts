@@ -46,3 +46,52 @@ export function miters(l: number[][]) {
     return { n: [d[1] * k, -d[0] * k], d2 };
   });
 }
+
+/**
+ * Closest point of a line: its distance `d`, the rank `i` of the stretch that holds it, how far along this stretch it is, `f`, from 0 to 1, and the side of the line where
+ * `p` stands: 1 on its left, -1 on its right. `past`: how far `p` is beyond an end of the line, along it.
+ */
+export function besideLine(p: V2, line: number[][]) {
+  let found = { d: Infinity, side: 1, i: 0, f: 0, past: 0 };
+  const last = line.length - 1;
+  /** Left of a stretch, as a unit vector. */
+  const left = (i: number): V2 => {
+    const [dx, dz] = [line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]];
+    const l = Math.hypot(dx, dz) || 1;
+    return [dz / l, -dx / l];
+  };
+  for (let i = 1; i <= last; i++) {
+    const [ax, az] = line[i - 1];
+    const [dx, dz] = [line[i][0] - ax, line[i][1] - az];
+    const l2 = dx * dx + dz * dz || 1;
+    const t = ((p[0] - ax) * dx + (p[1] - az) * dz) / l2;
+    const f = clamp(t, 0, 1);
+    const [ox, oz] = [p[0] - ax - f * dx, p[1] - az - f * dz];
+    const d = Math.hypot(ox, oz);
+    if (d >= found.d) continue;
+    // At a corner, one stretch alone may see the point on the wrong side: both decide.
+    const n = left(i);
+    const other = t < 0 && i > 1 ? left(i - 1) : t > 1 && i < last ? left(i + 1) : [0, 0];
+    const past = (t < 0 && i === 1 ? -t : t > 1 && i === last ? t - 1 : 0) * Math.sqrt(l2);
+    found = { d, side: ox * (n[0] + other[0]) + oz * (n[1] + other[1]) > 0 ? 1 : -1, i, f, past };
+  }
+  return found;
+}
+
+/** Smallest convex outline that holds every point. */
+export function hull(points: V2[]): V2[] {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (l: V2[]) => {
+    const kept: V2[] = [];
+    for (const p of l) {
+      for (let n = kept.length; n > 1; n = kept.length) {
+        const [a, b] = [kept[n - 2], kept[n - 1]];
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        kept.pop();
+      }
+      kept.push(p);
+    }
+    return kept.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}

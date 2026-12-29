@@ -324,7 +324,7 @@ export class Session {
           return country.zone;
         },
         walls,
-        ground,
+        ground: country.street,
         lights: country.trafficLights,
         lightColor: country.lightColor,
         tramsets: () => tram.tramsets,
@@ -335,7 +335,7 @@ export class Session {
       },
       mobile,
     );
-    this.crowd = new Crowd(zone, scene, { walls, road: country.road, ground, trams: tram.lines, mobile }, here.spots, {
+    this.crowd = new Crowd(zone, scene, { walls, road: country.road, ground: country.street, trams: tram.lines, mobile }, here.spots, {
       bodies: () => this.bodies(),
       vehicles: () => this.traffic.vehicles(),
       rush: () => this.rush(),

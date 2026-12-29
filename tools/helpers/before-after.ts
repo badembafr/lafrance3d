@@ -8,13 +8,13 @@
  */
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { openGame } from "../game-page.ts";
 import type { P } from "../zone/geo.ts";
 import { slugify } from "../zone/naming.ts";
 import { throughProxy } from "../zone/sources/cache.ts";
 import { aerial, dated, latest } from "./aerial.ts";
+import { parseArgs } from "./arguments.ts";
 import { openDistrict, streetAt } from "./district.ts";
 import { asItWas } from "./earlier.ts";
 import { share } from "./share-picture.ts";

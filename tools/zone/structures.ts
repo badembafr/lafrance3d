@@ -12,6 +12,8 @@ export interface RetainingWall {
   gate?: boolean;
   top?: number[];
   bottom?: number[];
+  /** Around the pit of an underpass or of a metro entrance: the laser saw its floor too wide, the ground behind the wall is at its top. */
+  pit?: boolean;
 }
 /** One leaf that turns: its hinge, and where its other end is when it is closed, then open. */
 export interface LockGate {
@@ -163,6 +165,7 @@ export interface Wall {
   tint: string;
   keep?: string;
   gate?: boolean;
+  pit?: boolean;
 }
 /** Retaining walls: at each meter, soil level at the top and at the bottom. `side`: 1 if the bottom is on the left. */
 export function supports(alt: (x: number, y: number) => number, structures: Structures, o: O2): Wall[] {
@@ -225,23 +228,7 @@ export function supports(alt: (x: number, y: number) => number, structures: Stru
       tint: s.tint,
       keep: s.keep,
       gate: s.gate,
+      pit: s.pit,
     };
   });
-}
-/** Position of a point relative to a wall: distance and side (1 = on the left). */
-export function nearWall(x: number, z: number, m: Wall): { d: number; g: number; i: number; f: number } {
-  let r = { d: Infinity, g: 1, i: 0, f: 0 };
-  for (let i = 1; i < m.p.length; i++) {
-    const [ax, az] = m.p[i - 1];
-    const [bx, bz] = m.p[i];
-    const dx = bx - ax;
-    const dz = bz - az;
-    const l2 = dx * dx + dz * dz || 1;
-    const t = ((x - ax) * dx + (z - az) * dz) / l2;
-    const f = Math.max(0, Math.min(1, t));
-    if ((t < -0.02 && i === 1) || (t > 1.02 && i === m.p.length - 1)) continue;
-    const d = Math.hypot(x - ax - f * dx, z - az - f * dz);
-    if (d < r.d) r = { d, g: (x - ax) * dz - (z - az) * dx > 0 ? 1 : -1, i, f };
-  }
-  return r;
 }

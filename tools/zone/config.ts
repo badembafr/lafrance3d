@@ -42,6 +42,8 @@ export const RASTER_LAYERS = {
   ortho: "HR.ORTHOIMAGERY.ORTHOPHOTOS",
   /** 5 to 10 cm a pixel instead of 20, where a city had it made: most of Greater Paris. Blank elsewhere. */
   sharp: "THR.ORTHOIMAGERY.ORTHOPHOTOS",
+  /** Colors of the infrared: it shows every plant, even in the shade. */
+  infrared: "ORTHOIMAGERY.ORTHOPHOTOS.IRC",
 };
 
 /** Shared bikes, in GBFS format. Add your city's network here, with its license. */

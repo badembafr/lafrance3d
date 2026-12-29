@@ -11,6 +11,7 @@ import { materialMaps, WALL } from "./material-maps.ts";
 import { CURTAIN, hedgeMaterial, hedgeShape } from "./nature/hedges.ts";
 import type { LockSurvey } from "./nature/lock.ts";
 import { GIVES_WAY } from "./street/breakables.ts";
+import type { Deck } from "./street/flights.ts";
 import type { Door } from "./street/gates.ts";
 import { erect, type Signal } from "./street/signs.ts";
 import type { ShopSurvey } from "./street/trades.ts";
@@ -24,6 +25,8 @@ export interface Support {
   tint: string;
   keep?: string;
   gate?: boolean;
+  /** Around the pit of an underpass: the ground behind it is at its top, whatever the laser saw. */
+  pit?: boolean;
 }
 interface Line2 {
   name?: string;
@@ -50,6 +53,8 @@ export interface Structures {
     de: V2;
     a: V2;
     h: number;
+    /** Altitude of its foot, where it does not stand on the street. */
+    bottom?: number;
     iron: number;
     solids: [number, number, string, string][];
     doors: [number, number, string][];
@@ -100,13 +105,14 @@ export interface Step {
 }
 type Ground = (x: number, z: number) => number;
 type Part = [THREE.BufferGeometry, number];
-const hexa = (s: string) => parseInt(s.slice(1), 16);
-const oct = (t: number, m: number) => [(t >> 16) & 255, (t >> 8) & 255, t & 255, m * 16 + 8];
-const MAT: Record<string, number> = {
+export const hexa = (s: string) => parseInt(s.slice(1), 16);
+export const oct = (t: number, m: number) => [(t >> 16) & 255, (t >> 8) & 255, t & 255, m * 16 + 8];
+export const MAT: Record<string, number> = {
   stone: WALL.stone,
   concrete: WALL.concrete,
   formwork: WALL.formwork,
   millstone: WALL.millstone,
+  rubble: WALL.rubble,
   brick: WALL.brick,
   plaster: WALL.plaster,
 };
@@ -119,7 +125,7 @@ function random(seed: number) {
 }
 
 /** Quad turned the right way round from its normal. */
-function face(T: Heap, P: number[][], N: number[], uv: number[][], o: number[]) {
+export function face(T: Heap, P: number[][], N: number[], uv: number[][], o: number[]) {
   const a = P[0];
   const u = [0, 1, 2].map((k) => P[1][k] - a[k]);
   const v = [0, 1, 2].map((k) => P[2][k] - a[k]);
@@ -209,7 +215,7 @@ export function ribbon(T: Heap, q: number[][], e0: number, e1: number, o: number
     }
 }
 /** Openwork fence along a line: patterns of grilleMaterial. */
-function enclosure(T: Heap, q: number[][], h: number, pattern: number, tint: number, e = 0) {
+export function enclosure(T: Heap, q: number[][], h: number, pattern: number, tint: number, e = 0) {
   const on = miters(q);
   let u = 0;
   let L = 0;
@@ -233,7 +239,7 @@ function enclosure(T: Heap, q: number[][], h: number, pattern: number, tint: num
   }
 }
 /** Round bar between two points. */
-function bar(a: number[], b: number[], r: number, n = 6, r2 = r) {
+export function bar(a: number[], b: number[], r: number, n = 6, r2 = r) {
   const A = new THREE.Vector3(...(a as [number, number, number]));
   const B = new THREE.Vector3(...(b as [number, number, number]));
   const d = B.clone().sub(A);
@@ -386,12 +392,10 @@ export interface Built {
   /** What is too low to stop anyone: the ground simply rises there. */
   steps: Step[];
   discs: Disc[];
-  deck: ((x: number, z: number) => number) | null;
-  bridge: [V2, V2][];
   /** Gates that open by themselves. */
   doors: Door[];
-  /** Outline walked across, landings included: walls are open there. */
-  passage: V2[];
+  /** Footbridge surveyed by hand, landings included. */
+  deck: Deck | null;
   lamps: { x: number; z: number; r: number; h: number }[];
 }
 export function buildStructures(structures: Structures, supports: Support[], rawGround: Ground): Built {
@@ -407,8 +411,6 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   const discs: Disc[] = [];
   const lamps: Built["lamps"] = [];
   let deck: Built["deck"] = null;
-  const bridge: [V2, V2][] = [];
-  const passage: V2[] = [];
   const follow = (l: V2[]) => {
     for (let i = 1; i < l.length; i++) obstacles.push([l[i - 1], l[i]]);
   };
@@ -536,7 +538,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   for (const g of structures.gates ?? []) {
     const L = Math.hypot(g.a[0] - g.de[0], g.a[1] - g.de[1]);
     const P = (t: number): V2 => [g.de[0] + ((g.a[0] - g.de[0]) * t) / L, g.de[1] + ((g.a[1] - g.de[1]) * t) / L];
-    const bottom = Math.max(...[0, 0.5, 1].map((k) => rawGround(...P(L * k))));
+    const bottom = g.bottom ?? Math.max(...[0, 0.5, 1].map((k) => rawGround(...P(L * k))));
     for (const [t0, t1, mat, tint] of g.solids) {
       const q = [t0, (t0 + t1) / 2, t1].map(P);
       ribbon(
@@ -888,7 +890,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   if (mat.length) pose(parts(mat), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })), "structures-mats");
   if (glass.length)
     pose(parts(glass), applyLighting(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.1 })), "structures-glass");
-  return { group, walls, grilles, dirt, obstacles, steps, discs, deck, bridge, passage, lamps, doors };
+  return { group, walls, grilles, dirt, obstacles, steps, discs, deck, lamps, doors };
 
   function face3(T: Heap, P: number[][], N: number[], u0: number, u1: number, H: number, f: number) {
     const uv = [
@@ -1147,6 +1149,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
     wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
     pose(geometry, applyLighting(new THREE.MeshStandardMaterial({ map: wood, roughness: 0.82, side: THREE.DoubleSide })), "footbridge");
     const white = 0xe4e4de;
+    const sides: [V2, V2][] = [];
     const side = [
       [a, b, -1],
       [c, d, 1],
@@ -1181,7 +1184,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
       for (let i = 0; i < N; i++)
         metal.push([bar([gc[i][0], gc[i][2] + 1.14, gc[i][1]], [gc[i + 1][0], gc[i + 1][2] + 1.14, gc[i + 1][1]], 0.032, 6), 0xc9ccca]);
       for (let i = 0; i <= N; i += 2) metal.push([cylinder(0.03, 0.03, 1.12, gc[i][0], gc[i][2], gc[i][1], 6), white]);
-      bridge.push([l[0], l[1]]);
+      sides.push([l[0], l[1]]);
       // Brackets and anchor tube of the cables, one meter from the edge
       const an = Array.from({ length: p.anchors }, (_, k) => 0.16 + (0.62 * k) / (p.anchors - 1) + 0.06);
       const T = p.mat.head;
@@ -1216,7 +1219,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
       discs.push([r[0], r[1], 0.8]);
     }
     const over = LANDING / L;
-    passage.push(m(a, b, -over), m(a, b, 1 + over), m(c, d, 1 + over), m(c, d, -over));
+    const passage = [m(a, b, -over), m(a, b, 1 + over), m(c, d, 1 + over), m(c, d, -over)];
     const inside = (x: number, z: number) => {
       let r = false;
       for (let i = 0, j = 3; i < 4; j = i++)
@@ -1233,7 +1236,12 @@ export function buildStructures(structures: Structures, supports: Support[], raw
     const middle = (t: number) => m(m(a, b, t), m(c, d, t), 0.5);
     const shore = [-over, 1 + over].map((t) => rawGround(...middle(t)));
     const height = (t: number) => (t < 0 ? y + ((shore[0] - y) * -t) / over : t > 1 ? y + ((shore[1] - y) * (t - 1)) / over : bulge(t));
-    deck = (x, z) => (inside(x, z) ? height(Math.max(-over, Math.min(1 + over, ((x - a[0]) * ux + (z - a[1]) * uz) / L))) : NaN);
+    deck = {
+      quad: passage,
+      height: (x, z) => (inside(x, z) ? height(Math.max(-over, Math.min(1 + over, ((x - a[0]) * ux + (z - a[1]) * uz) / L))) : NaN),
+      bar: y - 2,
+      sides,
+    };
     for (const [t0, t1] of [
       [-over, 0],
       [1, 1 + over],

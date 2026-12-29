@@ -1,18 +1,6 @@
 [
   { "plot": "AH0102", "kind": "empty", "a": [-776.44, 98.69], "b": [-773.17, 98.57], "gates": [], "seen": 2.89 },
   { "plot": "AH0104", "kind": "residence", "a": [-743.03, 133.33], "b": [-755.29, 120.62], "gates": [], "seen": 1.14 },
-  {
-    "plot": "AH0104",
-    "kind": "residence",
-    "a": [-766.61, 98.3],
-    "b": [-751.31, 97.6],
-    "gates": [{ "at": [-765.51, 98.25], "w": 1.2, "foot": true, "mapped": false }],
-    "seen": 7.12,
-    "look": "piers",
-    "h": 2.0,
-    "tint": "#a2957f",
-    "checked": true
-  },
   { "plot": "AJ0130", "kind": "empty", "a": [-662.12, 217.35], "b": [-673.61, 205.62], "gates": [], "seen": 4.29 },
   {
     "plot": "AH0134",
@@ -37,7 +25,7 @@
     "kind": "residence",
     "a": [-743.43, 97.23],
     "b": [-728.59, 96.53],
-    "gates": [],
+    "gates": [{ "at": [-739.2, 97.03], "w": 4.2, "foot": false, "mapped": false }],
     "seen": 1.37,
     "look": "mesh",
     "h": 1.9,
@@ -81,7 +69,7 @@
     "plot": "AJ0049",
     "kind": "house",
     "a": [-666.69, 142.5],
-    "b": [-662.11, 142.33],
+    "b": [-653.6, 141.9],
     "gates": [{ "at": [-663.59, 142.39], "w": 1.2, "foot": true, "mapped": false }],
     "seen": 0.45
   },
@@ -157,29 +145,14 @@
     "tint": "#a2957f",
     "checked": true
   },
-  {
-    "plot": "AH0082",
-    "kind": "residence",
-    "a": [-723.02, 96.26],
-    "b": [-716.02, 95.93],
-    "gates": [],
-    "seen": 2.69,
-    "look": "piers",
-    "h": 2.0,
-    "tint": "#a2957f",
-    "checked": true
-  },
+  { "plot": "AH0082", "kind": "residence", "a": [-723.02, 96.26], "b": [-716.02, 95.93], "gates": [], "seen": 2.69 },
   {
     "plot": "AH0082",
     "kind": "residence",
     "a": [-728.59, 96.53],
     "b": [-723.02, 96.26],
     "gates": [{ "at": [-727.49, 96.48], "w": 1.2, "foot": true, "mapped": false }],
-    "seen": 5.5,
-    "look": "piers",
-    "h": 2.0,
-    "tint": "#a2957f",
-    "checked": true
+    "seen": 5.5
   },
   {
     "plot": "AH0088",
@@ -189,7 +162,14 @@
     "gates": [{ "at": [-700.81, 218.47], "w": 1.2, "foot": true, "mapped": false }],
     "seen": 10.99
   },
-  { "plot": "AH0088", "kind": "residence", "a": [-700.59, 224.19], "b": [-700.42, 227.01], "gates": [], "seen": 1.94 },
+  {
+    "plot": "AH0088",
+    "kind": "residence",
+    "a": [-700.59, 224.19],
+    "b": [-700.42, 227.01],
+    "gates": [{ "at": [-700.5, 225.6], "w": 2.4, "foot": false, "mapped": false }],
+    "seen": 1.94
+  },
   { "plot": "AH0088", "kind": "residence", "a": [-700.4, 227.76], "b": [-699.65, 239.39], "gates": [], "seen": 2.75 },
   { "plot": "AH0088", "kind": "residence", "a": [-699.65, 239.39], "b": [-699.02, 250.5], "gates": [], "seen": 0.54 },
   {

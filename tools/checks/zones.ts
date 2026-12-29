@@ -1,7 +1,11 @@
+import { inScene, type MapZone } from "../../src/data/zone.ts";
+import type { Structures } from "../../src/world/structures.ts";
 import { ALLOWED_SIDES, OFF_GRID } from "../zone/config.ts";
+import type { P } from "../zone/geo.ts";
 import { slugify, ZONE_ID } from "../zone/naming.ts";
 import { type Detailed, GOALS, LANDMARK_MINIMUM, progressOf, type Surveys } from "../zone/progress.ts";
 import { districtList, progressPage } from "../zone/progress-page.ts";
+import { shopBehind, shopsIn } from "../zone/proof.ts";
 import { offRoad, FILE as ROAD, readRoad } from "../zone/road.ts";
 import { discreetIn, refusedIn } from "../zone/sensitive.ts";
 import { touching } from "../zone/zone-index.ts";
@@ -51,6 +55,30 @@ function checkRecord(z: Zone, id: string, all: Zone[]): string[] {
     !z.credits.some((c) => /IGN|BD TOPO/.test(c.source)) && "IGN credit missing",
     !z.credits.some((c) => /OpenStreetMap/.test(c.source)) && "OpenStreetMap credit missing",
   ].filter((m): m is string => Boolean(m));
+}
+
+/** A fence as close to a window as this closes the shop; farther, it may be the one of a yard or of a terrace. */
+const SHOP_FRONT = 4;
+/** Walls, fences and gates that a player would find in front of a shop. */
+function closedShops(record: MapZone, city: { panels: number[][]; lowWalls?: number[][]; structures?: Structures }): string[] {
+  const { walls = [], grilles = [], gates = [], shops = [] } = city.structures ?? {};
+  const lines: [P, P][] = [
+    ...(city.lowWalls ?? []).map(([x0, z0, x1, z1]): [P, P] => [
+      [x0, z0],
+      [x1, z1],
+    ]),
+    ...[...walls.filter((w) => w.h > 0.5 || w.wireFence), ...grilles].flatMap(({ pts }) => pts.slice(1).map((b, i): [P, P] => [pts[i], b])),
+    ...gates.map((g): [P, P] => [g.de, g.a]),
+  ];
+  const open = shopsIn(inScene(record), city.panels, shops);
+  return lines.flatMap(([a, b]) => {
+    const shop = shopBehind(a, b, open, SHOP_FRONT);
+    return shop
+      ? [
+          `a wall or a fence closes the shop "${shop.sign.name}", from ${a.join(",")} to ${b.join(",")}: look at the place, then correct structures.json`,
+        ]
+      : [];
+  });
 }
 
 /** Every district is complete, in its place, credited, and light enough for a phone. */
@@ -105,6 +133,10 @@ export const zones: Check = (files) => {
           filePath: factSheet.filePath,
           message: `${l.place}: a monument must be very detailed, ${Math.round(l.done)}% out of ${LANDMARK_MINIMUM}% (docs/quality.md)`,
         });
+    const city = list.find((f) => f.filePath === `${path}city.json`);
+    if (city)
+      for (const message of closedShops(record as unknown as MapZone, JSON.parse(city.bytes.toString("utf8"))))
+        defects.push({ filePath: city.filePath, message });
     if (OFF_GRID.has(id)) continue;
     const e = record.bounds;
     for (const [other, o] of squares)

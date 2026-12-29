@@ -2963,5 +2963,168 @@
       "note": "photos du 17/07/2022"
     }
   ],
-  "notWalls": [[-634.99, 478.18, -643.65, 469.52]]
+  "notWalls": [
+    [-634.99, 478.18, -643.65, 469.52],
+    [-531.77, 273.01, -538.48, 266.29],
+    [-461.72, 210.51, -453.1, 208.99],
+    [-471.07, 416.45, -477.18, 409.17],
+    [-468.09, 329.96, -468.09, 323.38],
+    [-469.81, 491.57, -476.56, 483.53],
+    [-590.12, 201.03, -584.62, 201.03],
+    [-547.76, 529.07, -543.22, 526.45],
+    [-528.55, 335.64, -530.7, 331.04],
+    [-643.19, 334.7, -648.5, 333.28],
+    [-511.83, 546.29, -507.89, 545.59],
+    [-634.77, 331.94, -631.49, 329.64],
+    [-422.38, 553.6, -418.27, 551.23],
+    [-389.65, 466.03, -387.71, 464.09],
+    [-632.69, 345.67, -627.05, 343.61],
+    [-426.76, 564.71, -422.89, 563.67]
+  ],
+  "flights": [
+    {
+      "name": "petites marches de la place : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-643.4, 516.1], [-646.2, 510.5], [-647.15, 511.0], [-644.45, 516.4]],
+      "foot": 36.1,
+      "head": 36.72,
+      "steps": 4,
+      "mat": "concrete",
+      "tint": "#66615f",
+      "nosing": "#d9d5cb",
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "palier au-dessus du quai : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-644.45, 516.4], [-647.15, 511.0], [-649.2, 512.75], [-647.3, 516.85]],
+      "foot": 36.72,
+      "head": 36.8,
+      "steps": 0,
+      "mat": "concrete",
+      "tint": "#66615f",
+      "open": true,
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "grande volée est : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-647.3, 516.85], [-649.2, 512.75], [-652.35, 514.55], [-650.5, 518.2]],
+      "foot": 36.8,
+      "head": 38.76,
+      "steps": 12,
+      "mat": "concrete",
+      "tint": "#66615f",
+      "nosing": "#d9d5cb",
+      "open": true,
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "palier est : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-650.5, 518.2], [-652.35, 514.55], [-654.1, 516.95], [-653.3, 518.6]],
+      "foot": 38.76,
+      "head": 38.85,
+      "steps": 0,
+      "mat": "concrete",
+      "tint": "#66615f",
+      "open": true,
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "tablier, moitié est : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-653.3, 518.6], [-654.1, 516.95], [-668.9, 524.55], [-668.1, 526.2]],
+      "foot": 38.85,
+      "head": 39.35,
+      "steps": 0,
+      "mat": "concrete",
+      "tint": "#8a706b",
+      "open": true,
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "tablier, moitié ouest : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-668.1, 526.2], [-668.9, 524.55], [-683.4, 531.95], [-682.4, 533.6]],
+      "foot": 39.35,
+      "head": 38.85,
+      "steps": 0,
+      "mat": "concrete",
+      "tint": "#8a706b",
+      "open": true,
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "palier ouest : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-685.8, 532.25], [-684.25, 535.5], [-682.4, 533.6], [-683.4, 531.95]],
+      "foot": 38.76,
+      "head": 38.85,
+      "steps": 0,
+      "mat": "concrete",
+      "tint": "#a39d93",
+      "open": true,
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "volée haute, rive ouest : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-690.3, 534.2], [-688.45, 537.85], [-684.25, 535.5], [-685.8, 532.25]],
+      "foot": 36.72,
+      "head": 38.76,
+      "steps": 13,
+      "mat": "concrete",
+      "tint": "#a39d93",
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "palier entre les deux volées, rive ouest : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-691.65, 534.8], [-689.75, 538.85], [-688.45, 537.85], [-690.3, 534.2]],
+      "foot": 36.7,
+      "head": 36.72,
+      "steps": 0,
+      "mat": "concrete",
+      "tint": "#a39d93",
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "volée basse, rive ouest : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-695.5, 536.6], [-693.5, 541.0], [-689.75, 538.85], [-691.65, 534.8]],
+      "foot": 34.93,
+      "head": 36.7,
+      "steps": 11,
+      "mat": "concrete",
+      "tint": "#a39d93",
+      "rail": "#c9d6cc",
+      "rails": [true, true]
+    },
+    {
+      "name": "dalle en haut de l'escalier métallique : passerelle Thiers, tracé sur la photo aérienne de l'IGN à 5 cm par pixel, hauteurs du modèle de surface LiDAR HD",
+      "quad": [[-644.75, 505.2], [-642.95, 507.0], [-640.4, 503.8], [-642.4, 500.2]],
+      "foot": 35.98,
+      "head": 35.98,
+      "steps": 0,
+      "mat": "concrete",
+      "tint": "#cdc4b2",
+      "rail": "#c9d6cc",
+      "rails": [true, false]
+    }
+  ],
+  "retainingWalls": [
+    {
+      "name": "mur de la place et de sa rampe, au-dessus du quai : photo aérienne de l'IGN à 5 cm par pixel, hauteurs du LiDAR HD",
+      "pts": [[-643.4, 516.15], [-640.75, 515.95], [-637.4, 522.5], [-636.95, 522.3]],
+      "mat": "concrete",
+      "tint": "#c4beb2",
+      "keep": "rails"
+    },
+    {
+      "name": "mur de la place, sous le palier de la passerelle Thiers : photo aérienne de l'IGN à 5 cm par pixel, hauteurs du LiDAR HD",
+      "pts": [[-647.2, 510.95], [-644.4, 516.45]],
+      "mat": "concrete",
+      "tint": "#b1aca1"
+    }
+  ]
 }

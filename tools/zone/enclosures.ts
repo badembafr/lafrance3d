@@ -1,5 +1,6 @@
 import type { V2 } from "../../src/shared/coordinates.ts";
 import type { Structures } from "../../src/world/structures.ts";
+import { alongside, facadesOf } from "./proof.ts";
 
 /** One line of `zones/<id>/enclosures.json`, written by `npm run plots -- --write`. */
 export interface Enclosure {
@@ -94,6 +95,37 @@ export function enclose(list: Enclosure[]): Added {
   }
   return out;
 }
+
+/** Under this length, in meters, what is left of a fence closes nothing. */
+const SHORTEST = 1.5;
+/** A second fence is not built this close to the first one, in meters. */
+const TWICE = 2.2;
+/** What `npm run plots` guessed, cut where a facade or a known wall already closes the place. What somebody has checked on a photo stays whole. */
+export const sensible = (list: Enclosure[], panels: number[][], walls: number[][]): Enclosure[] => {
+  const facades = facadesOf(panels);
+  return list.flatMap((e) => {
+    if (e.checked) return [e];
+    const l = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
+    const u: V2 = [(e.b[0] - e.a[0]) / l, (e.b[1] - e.a[1]) / l];
+    const n = Math.max(3, Math.round(l * 2));
+    const at = (k: number): V2 => [e.a[0] + (u[0] * l * k) / n, e.a[1] + (u[1] * l * k) / n];
+    const free = Array.from({ length: n }, (_, k) => !alongside(at(k + 0.5), u, facades) && !alongside(at(k + 0.5), u, walls, TWICE));
+    const parts: Enclosure[] = [];
+    for (let from = 0; from < n; from++) {
+      if (!free[from]) continue;
+      let to = from;
+      while (to < n && free[to]) to++;
+      const [s0, s1] = [(from * l) / n, (to * l) / n];
+      const gates = e.gates.filter((g) => {
+        const s = (g.at[0] - e.a[0]) * u[0] + (g.at[1] - e.a[1]) * u[1];
+        return s > s0 && s < s1;
+      });
+      if (s1 - s0 > SHORTEST) parts.push({ ...e, a: at(from), b: at(to), gates });
+      from = to;
+    }
+    return parts;
+  });
+};
 
 /** Laser walls, without those that somebody recognized as something else on a photo: `notWalls` in `structures.json`. */
 export const withoutMistakes = (walls: number[][], mistakes: number[][] = []) => {

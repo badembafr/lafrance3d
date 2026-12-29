@@ -37,6 +37,8 @@
     "moved": "tsx tools/helpers/moved.ts",
     "access": "tsx tools/helpers/access.ts",
     "plots": "tsx tools/helpers/plots.ts",
+    "closures": "tsx tools/helpers/closures.ts",
+    "walls": "tsx tools/helpers/walls.ts",
     "unroll": "tsx tools/helpers/unroll.ts",
     "surroundings": "tsx tools/surroundings/tile.ts",
     "temperature": "tsx tools/helpers/temperature.ts",

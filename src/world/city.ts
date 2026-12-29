@@ -10,11 +10,13 @@ import { buildDetails, potFoliage } from "./buildings/details.ts";
 import { buildPhotoFacades, type PhotoFacade } from "./buildings/photo-facades.ts";
 import { type Chimney, roofEdges } from "./buildings/roof-edges.ts";
 import { bayMaterial, dirtMaterial, grilleMaterial, roofMaterial, SLATE, wallMaterial } from "./buildings/walls.ts";
+import { parts } from "./helpers3d.ts";
 import type { Attitude } from "./life/human.ts";
 import { WALL } from "./material-maps.ts";
 import type { LockSurvey } from "./nature/lock.ts";
 import { Waterway } from "./nature/waterway.ts";
 import type { FenceSurvey } from "./street/fences.ts";
+import type { Deck, Flight } from "./street/flights.ts";
 import type { LampSurvey } from "./street/furniture.ts";
 import type { Door } from "./street/gates.ts";
 import { buildGround } from "./street/ground.ts";
@@ -28,9 +30,13 @@ import { headroom, type Ramp, type RampSurvey } from "./street/relief.ts";
 import { above, type Room } from "./street/rooms.ts";
 import { buildSeparators, type SeparatorSurvey } from "./street/separators.ts";
 import { atItsDoor, type Storefront, shopsOf } from "./street/shopfronts.ts";
+import { buildStairs } from "./street/stairs.ts";
 import { steps } from "./street/steps.ts";
 import type { WorkshopSurvey } from "./street/workshops.ts";
 import { type Built, buildStructures, type Structures, type Support } from "./structures.ts";
+
+/** Lower than any footbridge: whoever is there walks in the street. */
+const UNDER = -50;
 
 /** Written by tools/zone/build.ts: lengths in whole centimeters, stored as successive differences. */
 interface Data {
@@ -50,9 +56,13 @@ interface Data {
   /** LiDAR surveys: parked cars [x, z, heading, height], walls and fences [ax, az, bx, bz, height]. */
   cars?: number[][];
   lowWalls?: number[][];
+  /** The same, where leaves grow all along: x, z, x, z, height. */
+  lowHedges?: number[][];
   /** Basin edges [ax, az, bx, bz, water, trim, lowest water if it moves], retaining walls, hand-surveyed structures, roads that became paths. */
   quays?: number[][];
   supports?: Support[];
+  /** Staircases and footbridges. */
+  flights?: Flight[];
   structures?: Structures &
     Paint & {
       /** Chimneys surveyed on photos. */ chimneys?: Chimney[] /** People seen on photos, without face or identity: silhouettes sitting or leaning in the same places. */;
@@ -66,6 +76,8 @@ interface Data {
       cobbleBond?: { west: number; south: number; scale: number };
       tram?: { destSigns: string[]; masts?: V2[] };
       fences?: FenceSurvey[];
+      /** Where the curb goes down to let cars in, although nothing closes the way: from one side of the entry to the other. */
+      entries?: [V2, V2][];
       /** Ways down to underground car parks, and ground laid by hand where the laser saw something else: corners `[x, z, height]`. */
       carParks?: RampSurvey[];
       slopes?: [number, number, number][][];
@@ -79,6 +91,7 @@ interface Data {
     };
   pedestrianAreas?: number[];
   marks?: number[][];
+  crossings?: Paint["crossings"];
   pits?: number[][];
   /** [style, floor height, bay width, seed, wall, accent] */
   compositions?: Record<string, Composition[]> /** Surveyed roof tints: first vertex, last vertex excluded, color. */;
@@ -101,8 +114,9 @@ export interface City {
   road: (x: number, z: number) => number;
   grass: (x: number, z: number) => number;
   quays: number[][] | null;
-  structures: Built | null /** Altitude of the player, and threshold below which they pass under the footbridge. */;
-  localFrame: { y: number; threshold: number };
+  structures: Built | null;
+  /** Altitude of the player: they walk on a bridge, or under it. */
+  localFrame: { y: number };
   /** Side walls of the car park ramps. */
   rampWalls: [V2, V2][];
   ramps: Ramp[];
@@ -125,6 +139,12 @@ export interface City {
   waterway: Waterway;
   /** What carries walkers over the water, added by whoever builds it: a height, or not a number elsewhere. */
   decks: ((x: number, z: number) => number)[];
+  /** Staircases and footbridges. */
+  stairs: Deck[];
+  /** Height of the staircase or the footbridge that carries somebody at the altitude `y`, by default the player, or not a number. */
+  carried: (x: number, z: number, y?: number) => number;
+  /** Ground of the street, for those who never climb on a footbridge: passers-by, traffic. */
+  street: (x: number, z: number) => number;
   lock: LockSurvey | null;
   /** Barge waiting in the lock, from its stern to its bow. */
   barge: Structures["barge"] | null;
@@ -205,7 +225,7 @@ function* assemble(
       if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) r = !r;
     return r;
   };
-  const O = v.structures;
+  let O = v.structures;
   const traces = [...(O?.walls ?? []), ...(O?.hedges ?? []), ...(O?.grilles ?? [])]
     .map((q) => off(q.pts, 1.7))
     .concat(
@@ -215,9 +235,19 @@ function* assemble(
           1.9,
         ),
       ),
-    );
+    )
+    .concat((v.flights ?? []).map(({ quad }) => off([...quad, quad[0]], 1.2)));
   const surf = (O?.surfaces ?? []).map((s) => s.poly).concat(O?.lock ? [O.lock.pier] : []);
   const isFree = (x: number, y: number) => traces.every((f) => f(x, y)) && !surf.some((p) => inPoly(p, x, y));
+  const laser = (v.lowHedges ?? []).filter(([ax, az, bx, bz]) => [0.2, 0.5, 0.8].every((k) => isFree(ax + (bx - ax) * k, az + (bz - az) * k)));
+  if (laser.length)
+    O = {
+      ...O,
+      hedges: [
+        ...(O?.hedges ?? []),
+        ...laser.map(([ax, az, bx, bz, h]) => ({ pts: [[ax, az] as V2, [bx, bz] as V2], l: 0.8, h, bottom: 0, type: h > 1.5 ? "thuja" : "boxwood" })),
+      ],
+    };
   yield;
   const shops = shopsOf(
     zone,
@@ -236,9 +266,13 @@ function* assemble(
     carParks: v.structures?.carParks,
     slopes: v.structures?.slopes,
     workshops: v.structures?.workshops,
-    gateways: (v.structures?.doors ?? []).filter((d) => Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) > 2.2).map((d): [V2, V2] => [d.a, d.b]),
+    gateways: [
+      ...(v.structures?.doors ?? []).filter((d) => Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) > 2.2).map((d): [V2, V2] => [d.a, d.b]),
+      ...(v.structures?.entries ?? []),
+    ],
     surfaces: v.structures?.surfaces ?? [],
     supports: v.supports ?? [],
+    flights: v.flights ?? [],
     drawn: (v.structures?.walls ?? []).map((m) => m.pts as V2[]),
     carriageways: v.structures?.carriageways ?? [],
     parking: strips.map((s) => ({ poly: outline(s, 0, s.edge.L, -0.3, s.depth), cobbles: s.cobbles })),
@@ -404,27 +438,38 @@ function* assemble(
           [0, 0.9],
           [0, -0.9],
         ].some(([a, b]) => grounds.road(x + a, y + b) > 0.6);
-      }) &&
-      (!O ||
-        (isFree((m[0] + m[2]) / 2, (m[1] + m[3]) / 2) &&
-          isFree(m[0] * 0.8 + m[2] * 0.2, m[1] * 0.8 + m[3] * 0.2) &&
-          isFree(m[0] * 0.2 + m[2] * 0.8, m[1] * 0.2 + m[3] * 0.8))),
+      }) && [0.2, 0.5, 0.8].every((k) => isFree(m[0] + (m[2] - m[0]) * k, m[1] + (m[3] - m[1]) * k)),
   );
   yield;
-  const opening = O ? buildStructures(O, v.supports ?? [], grounds.ground) : null;
-  const deck = opening?.deck;
+  const opening = O || v.supports ? buildStructures(O ?? {}, v.supports ?? [], grounds.ground) : null;
+  const stairs = buildStairs(v.flights ?? [], grounds.ground);
+  if (opening?.deck) stairs.decks.push(opening.deck);
   /** What carries walkers over the water; each one says its height, or not a number elsewhere. */
   const decks: ((x: number, z: number) => number)[] = [];
-  const localFrame = { y: 99, threshold: (O?.footbridge?.level ?? 0) - 2 };
+  const localFrame = { y: 99 };
   const raised = steps(opening?.steps ?? []);
   const low = (x: number, y: number) => grounds.ground(x, y) + raised(x, y);
+  const carried = (x: number, z: number, y = localFrame.y) => {
+    let found = Number.NaN;
+    for (const { height, bar } of stairs.decks) {
+      if (y < bar) continue;
+      const t = height(x, z);
+      // Where two flights meet, a foot reaches the lower one first.
+      if (!Number.isNaN(t) && !(t >= found)) found = t;
+    }
+    return found;
+  };
+  const street = (x: number, z: number) => {
+    const t = carried(x, z, UNDER);
+    return Number.isNaN(t) ? low(x, z) : t;
+  };
   const groundHeight = (x: number, y: number) => {
     for (const d of decks) {
       const t = d(x, y);
       if (!Number.isNaN(t)) return t;
     }
-    const t = deck ? deck(x, y) : Number.NaN;
-    return Number.isNaN(t) || localFrame.y < localFrame.threshold ? low(x, y) : t;
+    const t = carried(x, y);
+    return Number.isNaN(t) ? low(x, y) : t;
   };
   for (const l of buildLowWalls(lowWalls, groundHeight)) {
     if (l.walls.nb) group.add(meshData(l.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "lowWalls"));
@@ -581,6 +626,12 @@ function* assemble(
       group.add(mesh);
     }
   }
+  if (stairs.walls.nb) group.add(meshData(stairs.walls.geo([["uvm", 2]], [["tint", 4]]), mWall, true, "stairs"));
+  if (stairs.grilles.nb) group.add(meshData(stairs.grilles.geo([["what", 4]], [["tint", 4]]), mGrille, true, "stairs-rails"));
+  if (stairs.metal.length)
+    group.add(
+      meshData(parts(stairs.metal), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 }), true, "stairs-rails"),
+    );
   if (quay.nb) {
     const geometry = quay.geo([["uvm", 2]], [["tint", 4]]);
     group.add(meshData(geometry, mWall, false, "quays"));
@@ -589,7 +640,7 @@ function* assemble(
   const separators = buildSeparators(O?.separators ?? [], grounds.ground);
   if (separators) group.add(separators);
   {
-    const p: Paint = { ...v.structures, marks: v.marks };
+    const p: Paint = { ...v.structures, marks: v.marks, crossings: v.crossings };
     group.add(
       buildMarkings(
         strokes(
@@ -615,6 +666,9 @@ function* assemble(
     bins: v.structures?.bins ?? [],
     waterway,
     decks,
+    stairs: stairs.decks,
+    carried,
+    street,
     lock: O?.lock ?? null,
     barge: O?.barge ?? null,
     people: v.structures?.people ?? [],

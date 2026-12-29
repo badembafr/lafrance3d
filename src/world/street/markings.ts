@@ -19,6 +19,8 @@ export interface Stroke {
 export interface Paint {
   /** Read on the aerial photo by tools/zone/markings.ts: [ax, az, bx, bz, width, kind]. */ marks?: number[][];
   passages?: { de: V2; a: V2; l: number }[];
+  /** Crossings whose bands were read one by one on the sharpest aerial photo by tools/zone/crossings.ts: the two ends of each. */
+  crossings?: { at: V2; bands: [number, number, number, number][] }[];
   hatching?: { poly: V2[]; stride: number; heading: number }[];
   lines?: { pts: V2[]; w: number; dashes?: number[]; c?: number }[];
   checkers?: { de: V2; a: V2; l: number }[];
@@ -108,7 +110,7 @@ function tiles(poly: V2[]): V2[][] {
   return r;
 }
 
-/** Pedestrian crossings read on the aerial photo: trees and cars hide parts of them. Each group keeps its place, direction and length, but its bands are redrawn at the regulation spacing. */
+/** Crossings that the map does not know, seen on an ordinary aerial photo where a band is two pixels wide: only their place and their direction are sure. Their bands are redrawn by the rule, square with the street. */
 function regularizers(l: Stroke[], on: (p: V2) => boolean): Stroke[] {
   const r: Stroke[] = [];
   const seen = new Set<Stroke>();
@@ -142,19 +144,13 @@ function regularizers(l: Stroke[], on: (p: V2) => boolean): Stroke[] {
       return [m[0] * n[0] + m[1] * n[1], m[0] * d[0] + m[1] * d[1], lg(t)];
     });
     const W = q.reduce((s, e) => s + e[2], 0);
-    const mu = q.reduce((s, e) => s + e[0] * e[2], 0) / W;
-    const mv = q.reduce((s, e) => s + e[1] * e[2], 0) / W;
-    const pe = Math.max(
-      -0.5,
-      Math.min(0.5, q.reduce((s, e) => s + (e[0] - mu) * (e[1] - mv) * e[2], 0) / (q.reduce((s, e) => s + (e[0] - mu) ** 2 * e[2], 0) || 1)),
-    );
+    const v = q.reduce((s, e) => s + e[1] * e[2], 0) / W;
     const L = Math.max(2.4, Math.min(4.2, q.map((e) => e[2]).sort((a, b) => b - a)[Math.floor(q.length * 0.25)]));
     const u0 = Math.min(...q.map((e) => e[0])) - 0.25;
     const u1 = Math.max(...q.map((e) => e[0])) + 0.25;
     const nb = Math.max(2, Math.round((u1 - u0) / 1.02));
     for (let i = 0; i < nb; i++) {
       const u = u0 + ((i + 0.5) * (u1 - u0)) / nb;
-      const v = mv + pe * (u - mu);
       const m: V2 = [n[0] * u + d[0] * v, n[1] * u + d[1] * v];
       if (on(m)) r.push({ a: [m[0] - (d[0] * L) / 2, m[1] - (d[1] * L) / 2], b: [m[0] + (d[0] * L) / 2, m[1] + (d[1] * L) / 2], w: 0.5, c: 0 });
     }
@@ -169,6 +165,11 @@ export function strokes(zone: Zone, P: Paint, RC: Street[], road: (x: number, z:
   for (const q of P.passages ?? []) {
     r.push(...bands(q.de, q.a, q.l, on));
     stride.push({ p: [(q.de[0] + q.a[0]) / 2, (q.de[1] + q.a[1]) / 2], r: d2(q.de, q.a) / 2 + 1 });
+  }
+  for (const { at, bands } of P.crossings ?? []) {
+    if (stride.some((q) => d2(q.p, at) < q.r + 3)) continue;
+    r.push(...bands.map(([ax, az, bx, bz]): Stroke => ({ a: [ax, az], b: [bx, bz], w: 0.5, c: 0 })).filter((band) => on(midpoint(band))));
+    stride.push({ p: at, r: Math.max(...bands.map(([ax, az, bx, bz]) => d2(at, [(ax + bx) / 2, (az + bz) / 2]))) + 1.5 });
   }
   for (const h of P.hatching ?? []) {
     const n = h.poly.length;

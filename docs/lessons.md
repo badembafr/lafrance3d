@@ -10,7 +10,7 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | A dock or a refuge blocked the street | what is mapped as a point has a size | size and direction are checked before placing. `street/placing.ts` |
 | Bus shelters at a tram stop | one shelter for everything | tram shelters stand on the mapped platforms. `street/tram-stop.ts` |
 | A garage ramp looked like a hole, then a door that never opened | the laser sees the bottom, not the walls | small hollows are filled, those a car can reach become a ramp with walls, a door that opens and a car park behind it. `street/relief.ts`, `street/rooms.ts` |
-| A pit in the street beside an underpass | the measured ground spills over the wall | behind a retaining wall, the ground is at its top. `holdGround` in `street/relief.ts` |
+| A pit in the street beside an underpass | the measured ground spills over the wall | behind the wall of such a `pit`, the ground is at its top. `holdGround` in `street/relief.ts` |
 | A railway was a tarmac lot | only streets were read | tracks, ballast, wires and a fence wherever the map has rails. `life/railway.ts` |
 | A footbridge nobody could cross | the parapet of the quay ran across its ends | walls open over the landings too; `inspect` walks across |
 | Trees on the tram track | a crown seen by the laser hides the trunk | no trunk within 3.7 m of a track, one lawn from end to end. `scenery.ts`, `ground.ts` |
@@ -34,6 +34,12 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Stop signs seen from their back, three signs on one post | signs were placed at a point, without a side | a sign stands on the right, faces who arrives, and its reason is beside it. `street/road-signs.ts` |
 | A fence nobody had ever seen, too high, of the wrong kind | it was invented because "there must be one" | no fence, wall or gate without the land registry and a photo; a plain one when only its line is known. `helpers/plots.ts` |
 | A wall in front of a garage | the laser took an awning for a wall | `plots --doubts` shows such walls on one sheet; `notWalls` drops them |
+| Walls that follow nothing, one across the window of a shop, seen four times by the same player | the laser draws a line wherever something long and low stands: a terrace, vans, a hedge. They were judged from above only | a wall proves itself, by a property line, a step of the ground or a photo, or it is not built: `zone/proof.ts`. One less than 4 m in front of a shop refuses the district: `checks/zones.ts`. Then `npm run walls` puts the photo of the street beside the game, wall by wall: that look decides |
+| Dunes of sand and cones along a quay | the terrain only knows heights, so a wall is a steep slope for it; at a corner of the wall, the ground went to the wrong side | a step of the terrain becomes a straight retaining wall, `zone/ledges.ts`; at a corner, both stretches decide the side, `besideLine` |
+| Not one staircase in the whole game, a footbridge without its steps | the map calls them `steps`, and nothing read them | their ends, height and width are read on the laser, `zone/stairs.ts`; people, bikes and cars go up and down, and every wall opens for them, `street/stairs.ts` |
+| Crossings laid askew | the map only gives a point, their direction was deduced | each white band is read on the sharpest photo, and laid where it is. `zone/crossings.ts` |
+| A gate taken away to leave a way through | a closed gate looked like a wall | a gate stays where a photo shows it, and opens for whoever comes near |
+| Textures that work here and would have stayed black online | the security policy of the site refuses a worker made in memory; the development server has no such policy | a worker is a file of the site, `data/texture-worker.ts`; tools open the built site with its policy, `tools/game-page.ts` |
 | Bumps at the entry of a car park | bushes and parked cars were taken for ground | `slopes` lays the ground between known corners |
 | A curb across every gate for cars | the sidewalk was the same everywhere | it goes down in front of a gate wide enough for a car. `ground.ts`, `driveways` |
 | Yards in the shade drawn as tarmac | grass was read by its green, and shade is blue | a surveyed lawn is green whatever the photo says |

@@ -3,30 +3,41 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import sharp from "sharp";
+import { inScene } from "../../src/data/zone.ts";
 import { HOURS } from "../../src/rendering/times-of-day.ts";
+import { besideLine } from "../../src/shared/geometry.ts";
+import type { Flight } from "../../src/world/street/flights.ts";
+import type { RampSurvey } from "../../src/world/street/relief.ts";
+import type { ShopSurvey } from "../../src/world/street/trades.ts";
 import type { Shapes } from "../../src/world/surroundings/square.ts";
 import { FOLDERS } from "./config.ts";
+import { crossingsOf } from "./crossings.ts";
 import { withoutMistakes } from "./enclosures.ts";
 import { evidence, proofShares } from "./evidence.ts";
 import { distSegment, inPolygon, type P } from "./geo.ts";
+import { plantsOf } from "./greenery.ts";
 import { bareGround } from "./ground-photo.ts";
+import { ledges } from "./ledges.ts";
 import { AROUND, type Around, lighting } from "./lighting.ts";
 import { lowObjects } from "./low-objects.ts";
 import { markings } from "./markings.ts";
 import { PointCloud, readPointCloud } from "./point-cloud.ts";
+import { judge } from "./proof.ts";
 import { withRecipes } from "./recipes.ts";
 import { regionOf } from "./regions.ts";
 import { type Building3D, hollowOut, modelRoof, type Panel } from "./roofs.ts";
 import { download, throughProxy } from "./sources/cache.ts";
 import { altitudes, read } from "./sources/ign.ts";
-import { erase, nearWall, type Reach, reaches, type Structures, supports, toMap } from "./structures.ts";
+import { staircases } from "./stairs.ts";
+import { erase, type Reach, type RetainingWall, reaches, type Structures, supports, toMap } from "./structures.ts";
 import { balconies, near, type Style, sharedWall, styleOf } from "./style.ts";
 import { canopies, detectBushes, detectTrees, shrubsOf, type Tree } from "./trees.ts";
 import { centimeters, waterOf } from "./water.ts";
 import { findZone } from "./zone-index.ts";
 
 throughProxy();
-const { values: a } = parseArgs({ options: { zone: { type: "string" } } });
+/** `--walls`: only reads the walls again, in half a minute, and leaves the rest of the district as it is. */
+const { values: a } = parseArgs({ options: { zone: { type: "string" }, walls: { type: "boolean", default: false } } });
 const id = findZone(FOLDERS.output, a.zone);
 const folder = path.join(FOLDERS.output, id);
 const z = JSON.parse(await readFile(path.join(folder, "zone.json"), "utf8"));
@@ -87,7 +98,35 @@ const basins: Reach[] = structures?.lock
     return v.length ? v.reduce((p, q) => p + q) / v.length : NaN;
   };
   const alt = structures ? erase(raw, structures, ORIGIN, [0.45, 0.893]) : raw;
-  const support = structures ? supports(alt, structures, ORIGIN) : [];
+  const surface = await altitudes("dsm", e).catch(() => null);
+  const surveyed = (structures?.flights ?? []) as Flight[];
+  const flights = [
+    ...surveyed,
+    ...staircases(
+      z.osm
+        .filter((o: any) => o.tags.highway === "steps" && o.pts.length > 1)
+        .map((o: any) => ({ pts: o.pts.map(([x, y]: P): P => [x - ORIGIN.x, ORIGIN.y - y]), tags: o.tags })),
+      (x, z2) => raw(x + ORIGIN.x, ORIGIN.y - z2),
+      surface && ((x, z2) => read(surface, x + ORIGIN.x, ORIGIN.y - z2)),
+      surveyed,
+    ),
+  ];
+  output.flights = flights;
+  dit(`${flights.length} flights of steps and footbridges, ${surveyed.length} of them surveyed by hand`);
+  const support = supports(
+    alt,
+    { ...structures, retainingWalls: [...(structures?.retainingWalls ?? []), ...held(alt, flights)] } as Structures,
+    ORIGIN,
+  );
+  /** Points of the terrain less than `m` meters from a wall. */
+  const beside = (wall: (typeof support)[number], m: number) => {
+    const [xs, ys] = [wall.p.map((p) => p[0] + ORIGIN.x), wall.p.map((p) => ORIGIN.y - p[1])];
+    const [i0, i1] = [Math.max(0, Math.floor(Math.min(...xs) - m - e.xmin)), Math.min(l - 1, Math.ceil(Math.max(...xs) + m - e.xmin))];
+    const [j0, j1] = [Math.max(0, Math.floor(e.ymax - Math.max(...ys) - m)), Math.min(h - 1, Math.ceil(e.ymax - Math.min(...ys) + m))];
+    const list: [number, number][] = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) list.push([i, j]);
+    return list;
+  };
   const A = new Float32Array(l * h);
   const roofEdges = basins
     .flatMap((b) => b.poly.flatMap((an) => an.slice(1).map((q, i) => [an[i], q] as const)))
@@ -154,26 +193,24 @@ const basins: Reach[] = structures?.lock
   }
   // At the foot of a retaining wall, nothing rises back toward the upper level.
   for (const m of support)
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < l; i++) {
-        const k = nearWall(e.xmin + i - ORIGIN.x, ORIGIN.y - e.ymax + j, m);
-        if (k.d > 7 || k.g !== m.side) continue;
-        const p = m.p[k.i - 1];
-        const q = m.p[k.i];
-        const bottom = p[3] + (q[3] - p[3]) * k.f;
-        A[j * l + i] = Math.min(A[j * l + i], bottom + 0.12 + k.d * 0.05);
-      }
+    for (const [i, j] of beside(m, 7)) {
+      const k = besideLine([e.xmin + i - ORIGIN.x, ORIGIN.y - e.ymax + j], m.p);
+      if (k.d > 7 || k.side !== m.side || k.past > 0.02) continue;
+      const p = m.p[k.i - 1];
+      const q = m.p[k.i];
+      const bottom = p[3] + (q[3] - p[3]) * k.f;
+      A[j * l + i] = Math.min(A[j * l + i], bottom + 0.12 + k.d * 0.05);
+    }
   // On each side of a retaining wall, the soil is flat at its own level.
   for (const m of support)
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < l; i++) {
-        const k = nearWall(e.xmin + i - ORIGIN.x, ORIGIN.y - e.ymax + j, m);
-        if (k.d > 1.75) continue;
-        const p = m.p[k.i - 1];
-        const q = m.p[k.i];
-        const c = k.g === m.side ? 3 : 2;
-        A[j * l + i] = p[c] + (q[c] - p[c]) * k.f;
-      }
+    for (const [i, j] of beside(m, 2)) {
+      const k = besideLine([e.xmin + i - ORIGIN.x, ORIGIN.y - e.ymax + j], m.p);
+      if (k.d > 1.75 || k.past > 0.02) continue;
+      const p = m.p[k.i - 1];
+      const q = m.p[k.i];
+      const c = k.side === m.side ? 3 : 2;
+      A[j * l + i] = p[c] + (q[c] - p[c]) * k.f;
+    }
   if (support.length) {
     output.supports = support;
     dit(`${support.length} retaining walls, ${support.map((m) => `${m.name} ${Math.max(...m.p.map((p) => p[2] - p[3])).toFixed(1)} m`).join(", ")}`);
@@ -182,10 +219,11 @@ const basins: Reach[] = structures?.lock
 }
 Object.assign(output, waterOf(basins, structures, ORIGIN, e));
 if (structures) {
-  const { _note, earthworks, retainingWalls, annexes, ...rest } = structures;
+  const { _note, earthworks, retainingWalls, annexes, flights, ...rest } = structures;
   void _note;
   void earthworks;
   void retainingWalls;
+  void flights;
   output.structures = rest;
   // A path surveyed as slabs or cobbles is not a carriageway: it loses its tarmac and curbs.
   const S = (structures.surfaces ?? []).map((s) => [toMap(s.poly, ORIGIN)]);
@@ -491,26 +529,39 @@ dit(
       }
       return l;
     });
-  // A lone stretch is not a fence: it must be long, or attached to a building or another wall.
+  // Each of them must prove itself: a wall that stands there for no reason spoils a street more than one that is missing.
   {
-    const M = output.lowWalls as number[][];
-    const stuck = (x: number, y: number, k: number) =>
-      [0, 1, 2, 3, 4, 5, 6, 7].some((q) => built(x + ORIGIN.x + Math.cos(q * 0.785) * 1.1, ORIGIN.y - y + Math.sin(q * 0.785) * 1.1)) ||
-      M.some(
-        (m, i) =>
-          i !== k && Math.min(Math.hypot(m[0] - x, m[1] - y), Math.hypot(m[2] - x, m[3] - y), distSegment([x, y], [m[0], m[1]], [m[2], m[3]])) < 1.1,
-      );
-    output.lowWalls = M.filter((m, k) => {
-      const L = Math.hypot(m[0] - m[2], m[1] - m[3]);
-      const n = (stuck(m[0], m[1], k) ? 1 : 0) + (stuck(m[2], m[3], k) ? 1 : 0);
-      const p: P = [(m[0] + m[2]) / 2 + ORIGIN.x, ORIGIN.y - (m[1] + m[3]) / 2];
-      return !shelters.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 8) && (L > 9 || (n === 1 && L > 4) || (n === 2 && L > 2));
+    const found = (output.lowWalls as number[][]).filter(
+      (m) => !shelters.some((q) => Math.hypot(q[0] - ORIGIN.x - (m[0] + m[2]) / 2, ORIGIN.y - q[1] - (m[1] + m[3]) / 2) < 8),
+    );
+    const plants = await plantsOf(
+      e,
+      z.roads.map((r: any) => r.pts),
+    );
+    const verdicts = await judge(found, {
+      zone: inScene(z),
+      bounds: e,
+      panels,
+      shops: ((structures as any)?.shops ?? []) as ShopSurvey[],
+      ground: (x, z2) => ground(x + ORIGIN.x, ORIGIN.y - z2),
+      plants: plants && ((x, z2) => plants(x + ORIGIN.x, ORIGIN.y - z2)),
     });
-    output.lowWalls = withoutMistakes(output.lowWalls as number[][], (structures as any)?.notWalls);
+    const kept = (hedge: boolean) =>
+      withoutMistakes(
+        found.filter((_, k) => !verdicts[k].no && !!verdicts[k].hedge === hedge),
+        (structures as any)?.notWalls,
+      );
+    output.lowWalls = kept(false);
+    output.lowHedges = kept(true);
+    dit(`${found.length} lines seen by the laser: ${kept(false).length} walls and ${kept(true).length} hedges proved themselves`);
   }
-  dit(
-    `${(output.cars as any[]).length} parked cars and ${(output.lowWalls as any[]).length} walls or fences read from the LiDAR (${r.moving.length} cars were moving that day, not kept)`,
-  );
+  if (a.walls) {
+    const file = path.join(folder, "city.json");
+    const { lowWalls, lowHedges } = output;
+    await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), lowWalls, lowHedges }));
+    process.exit(0);
+  }
+  dit(`${(output.cars as any[]).length} parked cars and ${r.moving.length} moving ones that are not kept`);
 }
 
 // Photo of the bare ground and real road markings, taken from the aerial photo.
@@ -527,6 +578,9 @@ dit(
   dit(
     `${m.filter((t) => t[5] === 2).length} pedestrian crossing stripes and ${m.filter((t) => t[5] !== 2).length} paint lines read from the aerial photo`,
   );
+  const crossings = await crossingsOf(inScene(z)).catch(() => []);
+  output.crossings = crossings;
+  dit(`${crossings.length} pedestrian crossings read band by band on the sharpest photo`);
   if (dsm) {
     const s = await bareGround(
       path.join(folder, "ortho.webp"),
@@ -535,6 +589,10 @@ dit(
       (x, y) => read(dtm, x, y),
       lanes,
       (p) => basins.some((b) => inPolygon(p, b.poly)),
+      await plantsOf(
+        e,
+        lanes.map((l: { pts: P[] }) => l.pts),
+      ),
       path.join(folder, "ground.webp"),
     );
     dit(`ground photo without shadows or cars: sun found at ${s.azimuth}°, ${s.height}° above the horizon (${(s.bytes / 1024).toFixed(0)} KB)`);
@@ -650,6 +708,48 @@ dit(
     folder,
     dit,
   );
+}
+
+/** Walls that hold the ground, where nobody surveyed one: without them, the terrain draws a dune of sand. */
+function held(ground: (x: number, y: number) => number, flights: Flight[]): RetainingWall[] {
+  const game = ([x, y]: P): P => [x - ORIGIN.x, ORIGIN.y - y];
+  const s = structures as (Structures & { carParks?: RampSurvey[]; walls?: { pts: P[] }[] }) | null;
+  const ramps = (s?.carParks ?? []).map(({ from, to, width }): P[] => {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const [u, v] = [((to[0] - from[0]) / length) * (width / 2), ((to[1] - from[1]) / length) * (width / 2)];
+    return [
+      [from[0] - v, from[1] + u],
+      [from[0] + v, from[1] - u],
+      [to[0] + v, to[1] - u],
+      [to[0] - v, to[1] + u],
+    ];
+  });
+  const found = ledges(
+    (x, z2) => ground(x + ORIGIN.x, ORIGIN.y - z2),
+    { xmin: e.xmin - ORIGIN.x, xmax: e.xmax - ORIGIN.x, ymin: ORIGIN.y - e.ymax, ymax: ORIGIN.y - e.ymin },
+    {
+      taken: [
+        ...z.buildings.flatMap((b: any) => b.polys.map((p: P[][]) => p[0].map(game))),
+        ...(z.water ?? []).flat().map((p: P[][]) => p[0].map(game)),
+        ...(s?.lock ? [s.lock.pier as P[]] : []),
+        ...ramps,
+        ...flights.filter((f) => !f.open).map((f) => f.quad as P[]),
+      ],
+      lines: [...(s?.retainingWalls ?? []), ...(s?.walls ?? [])].map((w) => w.pts as P[]),
+      ways: [
+        ...z.roads.filter((r: any) => r.level === 0).map((r: any) => ({ pts: r.pts.map(game), half: 1.5 })),
+        ...z.osm
+          .filter(
+            (o: any) =>
+              o.pts.length > 1 && /^(footway|path|steps|cycleway|pedestrian|service)$/.test(o.tags.highway ?? "") && !o.tags.bridge && !o.tags.tunnel,
+          )
+          .map((o: any) => ({ pts: o.pts.map(game), half: o.tags.highway === "steps" ? 1.6 : 1.1 })),
+      ],
+    },
+  );
+  const kept = found.filter(({ pts }) => withoutMistakes([[...pts[0], ...pts[pts.length - 1]]], (structures as any)?.notWalls).length);
+  dit(`${kept.length} walls hold the ground, found on the terrain, up to ${Math.max(0, ...kept.map((k) => k.h))} m`);
+  return kept.map(({ pts, h }) => ({ name: "found on the terrain", pts, mat: "concrete", tint: "#b1aca1", keep: h > 0.9 ? "rails" : undefined }));
 }
 
 /** The simple shapes around the district, once `npm run surroundings` has made its squares. */

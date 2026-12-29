@@ -11,13 +11,15 @@ export interface View {
   /** Horizontal angle seen, in degrees. */
   angle?: number;
   time?: string;
+  /** Images drawn before the picture is taken: the edges get smooth from the third one, and each costs seconds without a graphics card. */
+  images?: number;
 }
 export const BARE = ".scene > *:not(canvas.view3d) { display: none }";
 
 /** Takes a picture from any spot, nobody in front of the camera, and says what it cost to draw. */
-export async function photograph(page: Page, { at, to, eye = 1.7, aim = 6, angle = 75, time = "day" }: View) {
+export async function photograph(page: Page, { at, to, eye = 1.7, aim = 6, angle = 75, time = "day", images = 5 }: View) {
   const cost = await page.evaluate(
-    async ({ at, to, eye, aim, angle, time }) => {
+    async ({ at, to, eye, aim, angle, time, images }) => {
       // biome-ignore lint/suspicious/noExplicitAny: the session is only exposed to tests
       const game = (window as any).lafrance3d;
       game.paused = true;
@@ -32,7 +34,7 @@ export async function photograph(page: Page, { at, to, eye = 1.7, aim = 6, angle
       game.image.cut();
       const { info } = game.renderer;
       let ms = 0;
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < images; i++) {
         info.autoReset = false;
         info.reset();
         const start = performance.now();
@@ -41,7 +43,7 @@ export async function photograph(page: Page, { at, to, eye = 1.7, aim = 6, angle
       }
       return { calls: info.render.calls as number, triangles: info.render.triangles as number, ms };
     },
-    { at, to, eye, aim, angle, time },
+    { at, to, eye, aim, angle, time, images },
   );
   return { picture: await page.screenshot({ timeout: 120_000 }), ...cost };
 }

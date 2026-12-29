@@ -8,8 +8,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { layGround } from "../../src/world/street/relief.ts";
+import { closeSlits } from "./closures.ts";
 import { FOLDERS } from "./config.ts";
-import { enclose, withoutMistakes } from "./enclosures.ts";
+import { enclose, sensible, withoutMistakes } from "./enclosures.ts";
 import { evidence } from "./evidence.ts";
 import { inRing, type P } from "./geo.ts";
 import { withRecipes } from "./recipes.ts";
@@ -33,8 +34,17 @@ const [city, zone, facades, structures] = [
   await read(FOLDERS.surveys, id, "facades.json"),
   await read(FOLDERS.surveys, id, "structures.json"),
 ];
+for (const k of ["lowWalls", "lowHedges"] as const) city[k] = withoutMistakes(city[k] ?? [], structures?.notWalls);
+const segments = (l: { pts: P[] }[] = []) => l.flatMap(({ pts }) => pts.slice(1).map((b, i) => [...pts[i], ...b]));
 /** What `npm run plots` found: a missing file only means that nobody asked yet. */
-const enclosures = enclose((await read(FOLDERS.surveys, id, "enclosures.json")) ?? []);
+const enclosures = enclose(
+  sensible((await read(FOLDERS.surveys, id, "enclosures.json")) ?? [], city.panels, [
+    ...segments(structures?.walls),
+    ...segments(structures?.grilles),
+    ...((structures?.gates ?? []) as { de: P; a: P }[]).map((g) => [...g.de, ...g.a]),
+    ...city.lowWalls.map((w: number[]) => w.slice(0, 4)),
+  ]),
+);
 const surveys: Record<string, Survey> = withRecipes(facades ?? {});
 const { buildings, osm } = zone as {
   buildings: Parameters<typeof styleOf>[0][];
@@ -85,7 +95,16 @@ if (structures || enclosures.doors.length || enclosures.walls.length) {
 // Nobody parks in a bus lane: what the laser saw there was driving.
 const busLanes = ((structures?.aplats ?? []) as { c: number; poly: P[] }[]).filter((a) => a.c === BUS_LANE);
 city.cars = ((city.cars ?? []) as number[][]).filter(([x, z]) => !busLanes.some((a) => inRing([x, z], a.poly)));
-city.lowWalls = withoutMistakes(city.lowWalls, structures?.notWalls);
+/** Every line that people follow; the tram and its lawn are crossed nowhere else. */
+const ways = (osm as { tags: Record<string, string>; pts: P[] }[]).filter((o) => o.tags.highway && o.pts.length > 1).map((o) => o.pts);
+const slits = city.structures
+  ? closeSlits({
+      structures: city.structures,
+      lowWalls: city.lowWalls,
+      buildings: (buildings as unknown as { polys: P[][][] }[]).flatMap((b) => b.polys.map((rings) => rings[0])),
+      ways,
+    })
+  : 0;
 await writeFile(file, JSON.stringify(city));
 // Flower beds and clipped hedges are planted again; what a photo no longer shows goes away.
 const green = (await read(FOLDERS.output, id, "trees.json")) as { trees: number[][]; bushes: number[][] } | null;
@@ -124,4 +143,6 @@ if (green && structures) {
   green.bushes = [...green.bushes.filter((b) => b.length === 4 && !near(b[0], b[2], gone, 1.1) && !near(b[0], b[2], planted, 1)), ...shrubs];
   await writeFile(path.join(FOLDERS.output, id, "trees.json"), JSON.stringify(green));
 }
-console.log(`${id}: ${changed.length} facades changed (${changed.join(", ") || "none"}), ${before} -> ${balcony.length} balconies.`);
+console.log(
+  `${id}: ${changed.length} facades changed (${changed.join(", ") || "none"}), ${before} -> ${balcony.length} balconies, ${slits} slits closed between walls.`,
+);

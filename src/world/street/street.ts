@@ -670,6 +670,8 @@ export function buildStreet(
     }
   for (const o of nodeList)
     if (o.t.barrier === "lift_gate") {
+      // On a path, it only keeps cars out: the player keeps this way through.
+      if (zone.osm.some((w) => /^(footway|path|cycleway|pedestrian)$/.test(w.tags.highway ?? "") && w.pts.some((q) => d2(q, o.p) < 0.5))) continue;
       const k = closest(o.p, R);
       const p = placing.offRoad([k.q[0] - Math.sin(k.heading) * (k.r.l / 2 + 0.3), k.q[1] + Math.cos(k.heading) * (k.r.l / 2 + 0.3)]);
       if (onRoad(p)) continue;

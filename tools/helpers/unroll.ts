@@ -11,12 +11,12 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { Line, tramTracks } from "../../src/world/street/network.ts";
 import type { P } from "../zone/geo.ts";
 import { throughProxy } from "../zone/sources/cache.ts";
 import { aerial, dated, latest } from "./aerial.ts";
+import { parseArgs } from "./arguments.ts";
 import { inGame, openDistrict } from "./district.ts";
 
 const { values } = parseArgs({

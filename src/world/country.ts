@@ -69,8 +69,13 @@ export class Country {
 
   readonly ground = (x: number, z: number) => {
     const district = this.at(x, z);
-    return district || !this.around ? (district ?? this.here).ground(x, z) : this.around.level(x, z, this.y);
+    if (district || !this.around) return (district ?? this.here).ground(x, z);
+    // A footbridge goes on to the other bank, past the side of its district.
+    const deck = this.districts.map((d) => d.city.carried(x, z)).find((y) => !Number.isNaN(y));
+    return deck ?? this.around.level(x, z, this.y);
   };
+  /** The same for those who never climb on a footbridge, wherever the player is. */
+  readonly street = (x: number, z: number) => this.at(x, z)?.city.street(x, z) ?? this.ground(x, z);
   readonly road = (x: number, z: number) => this.holder(x, z).city.road(x, z);
   readonly leafy = (x: number, y: number, z: number) => this.holder(x, z).leafy(x, y, z);
   /** 1 on a lawn, 0 elsewhere. */
@@ -87,6 +92,7 @@ export class Country {
   level(y: number) {
     this.y = y;
     for (const { walls, city } of this.districts) walls.y = city.localFrame.y = y;
+    for (const walls of this.around?.walls ?? []) walls.y = y;
   }
 
   sky(timeOfDay: TimeOfDay) {
@@ -130,7 +136,14 @@ export class Country {
     const frames: Frame[] = districts.map((d) => d.zone.frame);
     this.zone = joined(districts.map((d) => d.zone));
     this.limits.reset(frames, EDGE);
-    around?.clear(districts.map(({ zone, city }) => ({ frame: zone.frame, outlines: zone.buildings.flatMap((b) => b.polys), ground: city.ground })));
+    around?.clear(
+      districts.map(({ zone, city }) => ({
+        frame: zone.frame,
+        outlines: zone.buildings.flatMap((b) => b.polys),
+        ground: city.street,
+        stairs: city.stairs,
+      })),
+    );
     this.walls.outside = around?.walls ?? [];
     this.owners.clear();
     for (const d of districts) for (const light of d.street.lights) this.owners.set(light, d);

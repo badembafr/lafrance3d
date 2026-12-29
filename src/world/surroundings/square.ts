@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { readJSON } from "../../data/reading.ts";
 import { type Disc, Obstacles } from "../../game/obstacles.ts";
 import { type Frame, inFrame, type Origin, type V2 } from "../../shared/coordinates.ts";
-import { inRing } from "../../shared/geometry.ts";
+import { hull, inRing } from "../../shared/geometry.ts";
 import { between, type Pace, type Work } from "../../shared/pacing.ts";
+import type { Deck } from "../street/flights.ts";
 import { distantCars } from "./distant-cars.ts";
 import { distantTrees } from "./distant-trees.ts";
 import { type DistantLight, distantWater, groundMaterial, HOLES, JOIN, lightDistant } from "./materials.ts";
@@ -11,6 +12,8 @@ import type { Repeated } from "./repeated.ts";
 import { Volumes } from "./volumes.ts";
 
 type Height = (x: number, z: number) => number;
+/** Someone this close under a deck, in meters, walks on it. */
+export const ON_DECK = 1.8;
 
 /** `shapes.json` of a square, written by tools/surroundings, in meters from its north-west corner. */
 export interface Shapes {
@@ -36,6 +39,8 @@ export interface Rebuilt {
   /** Its buildings, some of which cross its sides. */
   outlines: V2[][][];
   ground: Height;
+  /** Its staircases and footbridges, some of which end on the other bank. */
+  stairs: Deck[];
 }
 
 /** Side of a square, and where its name says it is: the kilometers of its west and north sides on the national grid. */
@@ -132,6 +137,7 @@ export class Square {
     yield;
     this.fill();
     for (const ring of this.water) walls.addWalls(ring.map((p, i): [V2, V2] => [p, ring[(i + 1) % ring.length]]));
+    for (const { outline, height } of this.volumes.decks) walls.open(hull(outline), Math.min(...outline.map(([x, z]) => height(x, z))) - ON_DECK, []);
     yield;
     this.crowns = distantTrees(lite ? this.trees.filter((_, i) => i % 2 === 0) : this.trees, leaf, light, lite);
     yield;
@@ -229,15 +235,19 @@ export class Square {
 
   /** Takes out what the open districts draw themselves, and joins the ground to theirs. `planted`: trees that one of them has planted. */
   clear(open: Rebuilt[], planted: (tree: number[]) => boolean) {
-    const crossing = open.flatMap(({ frame, outlines }) =>
-      outlines.filter(([outer]) => outer.some((p) => inFrame(p, this.frame) && !inFrame(p, frame))),
-    );
+    const beyond = (frame: Frame, outer: V2[]) => outer.some((p) => inFrame(p, this.frame) && !inFrame(p, frame));
+    const decks = open.flatMap(({ frame, stairs }) => stairs.filter(({ quad }) => beyond(frame, quad)));
+    for (const deck of decks) this.bridge(deck);
+    const crossing = [
+      ...open.flatMap(({ frame, outlines }) => outlines.filter(([outer]) => beyond(frame, outer))),
+      ...decks.map(({ quad }) => [quad]),
+    ];
     const boxes = crossing.map(([outer]) => new THREE.Box2().setFromPoints(outer.map(([x, z]) => new THREE.Vector2(x, z))));
     const P = new THREE.Vector2();
     const inside = (p: V2) => open.some(({ frame }) => inFrame(p, frame));
     const taken = (p: V2) => inside(p) || crossing.some(([outer], k) => boxes[k].containsPoint(P.set(...p)) && inRing(p, outer));
     this.volumes.clear(taken);
-    const free = ([x, , z]: number[]) => !inside([x, z]);
+    const free = ([x, , z]: number[]) => !taken([x, z]);
     for (const cell of this.crowns) cell.keep((t) => free(t) && !planted(t));
     for (const cell of this.parked) cell.keep(free);
     this.walls.setDiscs([
@@ -249,6 +259,14 @@ export class Square {
         ),
     ]);
     this.join(open);
+  }
+
+  private readonly bridged = new WeakSet<Deck>();
+  /** Lets those who are high enough cross what a bridge goes over: a bank, a wall. */
+  private bridge(deck: Deck) {
+    if (this.bridged.has(deck)) return;
+    this.bridged.add(deck);
+    this.walls.open(deck.quad, deck.bar, deck.sides);
   }
 
   /** A strip of ground around each open district, from the height of its own ground to that of the simple one. */

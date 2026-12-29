@@ -1,6 +1,111 @@
 import sharp from "sharp";
 import type { Bounds, P } from "./geo.ts";
 
+/** Color of a lawn in linear light, and how far its brightness follows the photo. */
+const LAWN = [0.06, 0.094, 0.03];
+/** Above the ground by this much, a plant is a bush or a tree: it says nothing of what grows under it, nor a little further, because the photo leans. */
+const LOW = 0.5;
+const LEAN = 1.6;
+/** Nobody mows less than this, in square meters: a smaller patch is a leaf on the photo. */
+const SMALLEST_LAWN = 10;
+
+/** Fills the holes of an image, in place, with the average of what is known around them. `known`: how sure each point is, from 0 to 1. */
+function fillHoles(image: Float32Array, known: Float32Array, W: number, H: number) {
+  const channels = image.length / known.length;
+  const levels: { w: number; h: number; c: Float32Array; p: Float32Array }[] = [{ w: W, h: H, c: image, p: known }];
+  while (Math.min(levels[levels.length - 1].w, levels[levels.length - 1].h) > 4) {
+    const A = levels[levels.length - 1];
+    const w = A.w >> 1;
+    const h = A.h >> 1;
+    const c = new Float32Array(w * h * channels);
+    const p = new Float32Array(w * h);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        let s = 0;
+        const k = j * w + i;
+        for (const [a, b] of [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ]) {
+          const q = (j * 2 + b) * A.w + i * 2 + a;
+          const v = A.p[q];
+          s += v;
+          for (let d = 0; d < channels; d++) c[k * channels + d] += A.c[q * channels + d] * v;
+        }
+        if (s) for (let d = 0; d < channels; d++) c[k * channels + d] /= s;
+        p[k] = Math.min(1, s);
+      }
+    levels.push({ w, h, c, p });
+  }
+  for (let l = levels.length - 2; l >= 0; l--) {
+    const A = levels[l];
+    const B = levels[l + 1];
+    for (let j = 0; j < A.h; j++)
+      for (let i = 0; i < A.w; i++) {
+        const k = j * A.w + i;
+        const p = Math.min(1, A.p[k]);
+        if (p > 0.98) continue;
+        const x = Math.max(0, Math.min(B.w - 1.001, (i - 0.5) / 2));
+        const y = Math.max(0, Math.min(B.h - 1.001, (j - 0.5) / 2));
+        const a = x | 0;
+        const b = y | 0;
+        const f = x - a;
+        const g = y - b;
+        const a1 = Math.min(B.w - 1, a + 1);
+        const b1 = Math.min(B.h - 1, b + 1);
+        for (let d = 0; d < channels; d++) {
+          const at = (q: number) => B.c[q * channels + d];
+          const v = (at(b * B.w + a) * (1 - f) + at(b * B.w + a1) * f) * (1 - g) + (at(b1 * B.w + a) * (1 - f) + at(b1 * B.w + a1) * f) * g;
+          A.c[k * channels + d] = A.c[k * channels + d] * p + v * (1 - p);
+        }
+        A.p[k] = 1;
+      }
+  }
+}
+
+/** Widens a mask by `r` points, in place. */
+function widen(mask: Uint8Array, W: number, H: number, r: number) {
+  for (const [step, line, length, lines] of [
+    [1, W, W, H],
+    [W, 1, H, W],
+  ])
+    for (let l = 0; l < lines; l++) {
+      const row = Array.from({ length }, (_, i) => mask[l * line + i * step]);
+      for (let i = 0, last = -1e9, next = row.indexOf(1); i < length; i++) {
+        if (row[i]) last = i;
+        if (next >= 0 && next < i) next = row.indexOf(1, i);
+        if (i - last <= r || (next >= 0 && next - i <= r)) mask[l * line + i * step] = 1;
+      }
+    }
+}
+
+/** Empties, in place, every patch of `field` above 0.5 that holds fewer than `least` points. */
+function withoutCrumbs(field: Float32Array, W: number, H: number, least: number) {
+  const seen = new Uint8Array(field.length);
+  for (let start = 0; start < field.length; start++) {
+    if (seen[start] || field[start] < 0.5) continue;
+    const patch = [start];
+    seen[start] = 1;
+    for (let q = 0; q < patch.length; q++) {
+      const [i, j] = [patch[q] % W, (patch[q] / W) | 0];
+      for (const [a, b] of [
+        [i - 1, j],
+        [i + 1, j],
+        [i, j - 1],
+        [i, j + 1],
+      ]) {
+        const k = b * W + a;
+        if (a < 0 || b < 0 || a >= W || b >= H || seen[k] || field[k] < 0.5) continue;
+        seen[k] = 1;
+        patch.push(k);
+      }
+    }
+    if (patch.length < least) for (const k of patch) field[k] = 0;
+  }
+}
+
 /** Aerial photo of the bare ground, 2.5 points per meter: cast shadows lifted, roofs, trees and cars erased then filled with the ground around them. The shadow is computed on the LiDAR surface model, for the sun that best explains the photo. */
 export async function bareGround(
   photo: string,
@@ -9,6 +114,8 @@ export async function bareGround(
   dtm: (x: number, y: number) => number,
   carriageways: { pts: P[]; width: number }[],
   water: (p: P) => boolean,
+  /** Above 0.5 where a plant grows: see `plantsOf`. Without it, a lawn in the shade looks like a sidewalk. */
+  plants: ((x: number, y: number) => number) | null,
   output: string,
 ) {
   const px = 2.5;
@@ -215,58 +322,35 @@ export async function bareGround(
       for (let c = 0; c < 3; c++) Q[k * 3 + c] /= s;
       PQ[k] = P0[k] || 0.12;
     }
-  // Pyramid filling: holes take the average of the nearest grounds
-  const lvl: { w: number; h: number; c: Float32Array; p: Float32Array }[] = [{ w: W, h: H, c: Q, p: PQ }];
-  while (Math.min(lvl[lvl.length - 1].w, lvl[lvl.length - 1].h) > 4) {
-    const A = lvl[lvl.length - 1];
-    const w = A.w >> 1;
-    const h = A.h >> 1;
-    const c = new Float32Array(w * h * 3);
-    const p = new Float32Array(w * h);
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        let s = 0;
-        const k = j * w + i;
-        for (const [a, b] of [
-          [0, 0],
-          [1, 0],
-          [0, 1],
-          [1, 1],
-        ]) {
-          const q = (j * 2 + b) * A.w + i * 2 + a;
-          const v = A.p[q];
-          s += v;
-          for (let d = 0; d < 3; d++) c[k * 3 + d] += A.c[q * 3 + d] * v;
-        }
-        if (s) for (let d = 0; d < 3; d++) c[k * 3 + d] /= s;
-        p[k] = Math.min(1, s);
+  fillHoles(Q, PQ, W, H);
+  if (plants) {
+    const lawn = new Float32Array(n);
+    const sure = new Float32Array(n);
+    const light = (k: number) => 0.3 * Q[k * 3] + 0.6 * Q[k * 3 + 1] + 0.1 * Q[k * 3 + 2];
+    const under = Uint8Array.from({ length: n }, (_, k) => +(S[k] - T[k] > LOW));
+    widen(under, W, H, Math.round(LEAN * px));
+    let [total, points] = [0, 1e-6];
+    for (let k = 0; k < n; k++) {
+      if (!road[k] && under[k]) continue;
+      sure[k] = 1;
+      lawn[k] = road[k]
+        ? 0
+        : Math.min(1, Math.max(0, (plants(bounds.xmin + ((k % W) + 0.5) / px, bounds.ymax - (((k / W) | 0) + 0.5) / px) - 0.3) / 0.4));
+      if (lawn[k] > 0.9) {
+        total += light(k);
+        points++;
       }
-    lvl.push({ w, h, c, p });
-  }
-  for (let l = lvl.length - 2; l >= 0; l--) {
-    const A = lvl[l];
-    const B = lvl[l + 1];
-    for (let j = 0; j < A.h; j++)
-      for (let i = 0; i < A.w; i++) {
-        const k = j * A.w + i;
-        const p = Math.min(1, A.p[k]);
-        if (p > 0.98) continue;
-        const x = Math.max(0, Math.min(B.w - 1.001, (i - 0.5) / 2));
-        const y = Math.max(0, Math.min(B.h - 1.001, (j - 0.5) / 2));
-        const a = x | 0;
-        const b = y | 0;
-        const f = x - a;
-        const g = y - b;
-        const a1 = Math.min(B.w - 1, a + 1);
-        const b1 = Math.min(B.h - 1, b + 1);
-        for (let d = 0; d < 3; d++) {
-          const v =
-            (B.c[(b * B.w + a) * 3 + d] * (1 - f) + B.c[(b * B.w + a1) * 3 + d] * f) * (1 - g) +
-            (B.c[(b1 * B.w + a) * 3 + d] * (1 - f) + B.c[(b1 * B.w + a1) * 3 + d] * f) * g;
-          A.c[k * 3 + d] = A.c[k * 3 + d] * p + v * (1 - p);
-        }
-        A.p[k] = 1;
-      }
+    }
+    // Under a tree or a roof, the ground goes on as it is around it.
+    fillHoles(lawn, sure, W, H);
+    withoutCrumbs(lawn, W, H, SMALLEST_LAWN * px * px);
+    for (let k = 0; k < n; k++) {
+      const share = Math.min(1, Math.max(0, (lawn[k] - 0.35) / 0.3));
+      const shine = Math.min(1.45, Math.max(0.65, light(k) / (total / points)));
+      for (let c = 0; c < 3; c++) Q[k * 3 + c] = Q[k * 3 + c] * (1 - share) + LAWN[c] * shine * share;
+      // Bare ground is never green, or the game would sow grass on it.
+      if (share < 0.5) Q[k * 3 + 1] = Math.min(Q[k * 3 + 1], Math.max(Q[k * 3], Q[k * 3 + 2] * 1.02));
+    }
   }
   const o = Buffer.alloc(n * 3);
   for (let k = 0; k < n * 3; k++) o[k] = Math.round(255 * Math.min(1, Math.max(0, Q[k])) ** (1 / 2.2));

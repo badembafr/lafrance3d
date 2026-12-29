@@ -1,6 +1,6 @@
 import type { Zone } from "../../data/zone.ts";
 import type { V2 } from "../../shared/coordinates.ts";
-import { clamp, inPolygon, projected } from "../../shared/geometry.ts";
+import { besideLine, clamp, inPolygon, projected } from "../../shared/geometry.ts";
 import type { Work } from "../../shared/pacing.ts";
 import type { Terrain } from "./ground.ts";
 
@@ -77,35 +77,44 @@ function* spread(a: Float32Array, l: number, h: number, r: number, pick: (x: num
   return yield* pass(wide, l, h, (k) => Math.floor(k / l));
 }
 
-/** Behind a retaining wall, the ground is held at the top of it: how far, and what is too low to be true, in meters. */
+/** Behind the wall of a pit, the ground is held at the top of it: how far, and what is too low to be true, in meters. */
 const HELD = { reach: 7, drop: 1.2, same: 0.3 };
 
 /**
  * The measured ground of an underpass spills over its walls and digs pits in the streets around it.
- * Behind each retaining wall, and past its ends, what is far below the top of the wall is raised to it. Changes `alt`.
+ * Behind each wall of such a pit, and past its ends, what is far below the top of the wall is raised to it. Changes `alt`.
  */
-export function* holdGround({ X0, Z0, l, h, alt }: Terrain, supports: { p: number[][]; side: number }[]): Work<void> {
-  const pieces = supports.flatMap(({ p, side }) => p.slice(1).map((b, k) => ({ a: p[k], b, side })));
-  if (!pieces.length) return;
-  const m = HELD.reach;
-  const [zMin, zMax] = [Math.min(...pieces.flatMap(({ a, b }) => [a[1], b[1]])) - m, Math.max(...pieces.flatMap(({ a, b }) => [a[1], b[1]])) + m];
-  const [xMin, xMax] = [Math.min(...pieces.flatMap(({ a, b }) => [a[0], b[0]])) - m, Math.max(...pieces.flatMap(({ a, b }) => [a[0], b[0]])) + m];
+export function* holdGround({ X0, Z0, l, h, alt }: Terrain, supports: { p: number[][]; side: number; pit?: boolean }[]): Work<void> {
+  const walls = supports
+    .filter((s) => s.pit)
+    .map(({ p, side }) => {
+      const [xs, zs] = [p.map((q) => q[0]), p.map((q) => q[1])];
+      return {
+        p,
+        side,
+        x0: Math.min(...xs) - HELD.reach,
+        x1: Math.max(...xs) + HELD.reach,
+        z0: Math.min(...zs) - HELD.reach,
+        z1: Math.max(...zs) + HELD.reach,
+      };
+    });
+  if (!walls.length) return;
   for (let j = 0; j < h; j++) {
-    if (Z0 + j < zMin || Z0 + j > zMax) continue;
+    const z = Z0 + j;
+    const row = walls.filter((w) => z > w.z0 && z < w.z1);
+    if (!row.length) continue;
     yield;
     for (let i = 0; i < l; i++) {
-      if (X0 + i < xMin || X0 + i > xMax) continue;
-      const p: V2 = [X0 + i, Z0 + j];
+      const x = X0 + i;
       let near = HELD.reach;
-      const around = pieces.flatMap(({ a, b, side }) => {
-        if (p[0] < Math.min(a[0], b[0]) - m || p[0] > Math.max(a[0], b[0]) + m || p[1] < Math.min(a[1], b[1]) - m || p[1] > Math.max(a[1], b[1]) + m)
-          return [];
-        const { d, t } = projected(p, [a[0], a[1]], [b[0], b[1]]);
-        near = Math.min(near, d);
-        const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-        return [{ d, top: a[2] + (b[2] - a[2]) * t, behind: ((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) * side < 0 }];
-      });
-      const top = Math.max(-Infinity, ...around.filter((w) => w.behind && w.d < near + HELD.same).map((w) => w.top));
+      const around: { d: number; top: number }[] = [];
+      for (const { p, side, x0, x1 } of row) {
+        if (x < x0 || x > x1) continue;
+        const b = besideLine([x, z], p);
+        near = Math.min(near, b.d);
+        if (b.side !== side) around.push({ d: b.d, top: p[b.i - 1][2] + (p[b.i][2] - p[b.i - 1][2]) * b.f });
+      }
+      const top = Math.max(-Infinity, ...around.filter((w) => w.d < near + HELD.same).map((w) => w.top));
       if (alt[j * l + i] < top - HELD.drop) alt[j * l + i] = top;
     }
   }

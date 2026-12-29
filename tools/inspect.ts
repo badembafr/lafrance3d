@@ -9,7 +9,7 @@ import { findZone } from "./zone/zone-index.ts";
 
 const { values } = parseArgs({ options: { zone: { type: "string" }, seconds: { type: "string", default: "90" } } });
 const id = findZone("public/zones", values.zone);
-const game = await openGame(id, { width: 320, height: 180 });
+const game = await openGame(id, { width: 320, height: 180 }, undefined, false);
 
 interface Finding {
   what: string;

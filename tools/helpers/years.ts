@@ -6,11 +6,11 @@
  */
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { parseArgs } from "node:util";
 import sharp from "sharp";
 import type { P } from "../zone/geo.ts";
 import { throughProxy } from "../zone/sources/cache.ts";
 import { aerial, dated, flights } from "./aerial.ts";
+import { parseArgs } from "./arguments.ts";
 import { openDistrict, streetAt } from "./district.ts";
 import { grid } from "./grid.ts";
 
