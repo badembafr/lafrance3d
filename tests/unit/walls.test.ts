@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Obstacles } from "../../src/game/obstacles.ts";
 import type { Shop } from "../../src/world/street/shopfronts.ts";
 import { type Enclosure, sensible } from "../../tools/zone/enclosures.ts";
 import { ledges } from "../../tools/zone/ledges.ts";
@@ -47,4 +48,16 @@ test("a hill is not a wall, and nothing is built across a street", () => {
   const found = ledges((x) => 30 + 2 * Math.min(1, Math.max(0, (x - 29.5) / 1.5)), square, { ...nothing, ways: [street] });
   assert.equal(found.length, 2);
   for (const { pts } of found) for (const [, z] of pts) assert.ok(Math.abs(z - 30) > 1.4, `a wall closes the street at ${z}`);
+});
+
+test("one walks and drives under the floors that pass above a street", () => {
+  // From (0, 0) to (10, 0): a wall that stands on the ground, then the same one six meters up.
+  const wall = [0, 0, 0, 1000, 0, 0, 2000, 2000, 0, 1000, 0, 0];
+  const standing = new Obstacles([wall], { water: [] });
+  const raised = new Obstacles([[...wall, 600]], { water: [] });
+  assert.equal(standing.isFree([5, -3], [5, 3]), false);
+  assert.equal(raised.isFree([5, -3], [5, 3]), true);
+  assert.equal(raised.pushOut({ x: 5, z: 0.1 }, 0.5).hit, false);
+  assert.equal(standing.hides([5, -3], [5, 3]), true);
+  assert.equal(raised.hides([5, -3], [5, 3]), false);
 });

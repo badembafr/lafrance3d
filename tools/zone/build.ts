@@ -3,6 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import sharp from "sharp";
+import { ShapeUtils, Vector2 } from "three";
 import { inScene } from "../../src/data/zone.ts";
 import { HOURS } from "../../src/rendering/times-of-day.ts";
 import { besideLine } from "../../src/shared/geometry.ts";
@@ -58,10 +59,10 @@ const output: Record<string, unknown> = { origin: ORIGIN, bounds: e };
 
 // Hand-surveyed structures: lock, footbridge, retaining walls, surfaces.
 const structures: Structures | null = JSON.parse(await readFile(path.join(FOLDERS.surveys, id, "structures.json"), "utf8").catch(() => "null"));
-for (const { name, like, height, poly } of structures?.annexes ?? []) {
+for (const { name, like, height, from, poly } of structures?.annexes ?? []) {
   const main = z.buildings.find((b: any) => b.id === like);
   if (!main) throw new Error(`annexes: no building ${like} for "${name}"`);
-  z.buildings.push({ ...main, id: like, height, lidar: null, polys: [[[...poly, poly[0]].map(([x, y]) => [z.origin.x + x, z.origin.y - y])]] });
+  z.buildings.push({ ...main, id: like, height, from, lidar: null, polys: [[[...poly, poly[0]].map(([x, y]) => [z.origin.x + x, z.origin.y - y])]] });
 }
 
 // Terrain at a 1 m step; hollowed out under water.
@@ -229,7 +230,7 @@ if (structures) {
   const S = (structures.surfaces ?? []).map((s) => [toMap(s.poly, ORIGIN)]);
   const within = (p: P) => S.some((q) => inPolygon(p, q) || q[0].some((c, i) => distSegment(p, c, q[0][(i + 1) % q[0].length]) < 1.6));
   // Nobody drives through a building: a road that the map draws under one, behind the door of a car park, is closed.
-  const closed = (annexes ?? []).map((a) => toMap(a.poly, ORIGIN));
+  const closed = (annexes ?? []).filter((a) => !a.from).map((a) => toMap(a.poly, ORIGIN));
   const under = ([a, b]: P[]) => Array.from({ length: 41 }, (_, k): P => [a[0] + ((b[0] - a[0]) * k) / 40, a[1] + ((b[1] - a[1]) * k) / 40]);
   output.pedestrianAreas = z.roads.flatMap((r: any, i: number) => {
     if (closed.some((c) => r.pts.some((p: P, k: number) => k && under([r.pts[k - 1], p]).some((q) => inPolygon(q, [c]))))) return [i];
@@ -238,7 +239,7 @@ if (structures) {
   });
 }
 
-const roofBatches: { b: number; n: number }[] = [];
+const roofBatches: { b: number; n: number; foot?: number }[] = [];
 const roofings: number[][] = [];
 const slates: number[][] = [];
 const region = regionOf(id);
@@ -284,7 +285,8 @@ const neighbors: { i: number; polys: P[][][]; h: number; box: number[] }[] = z.b
   return {
     i,
     polys: b.polys,
-    h: Math.max(0, ...models[i].map((m) => (m.source === "none" ? 0 : m.ridge - 1))),
+    // Floors above a passage hide nothing of the walls that line it.
+    h: b.from ? 0 : Math.max(0, ...models[i].map((m) => (m.source === "none" ? 0 : m.ridge - 1))),
     box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
   };
 });
@@ -329,7 +331,9 @@ z.buildings.forEach((b: any, i: number) => {
           if (Math.max(q[k + 1], q[k + 4], q[k + 7]) < c.under)
             roofings.push([(roofs.length + k) / 3, (roofs.length + k + 9) / 3, parseInt(c.tint.slice(1), 16)]);
     }
-    roofBatches.push({ b: i, n: r.roof.pos.length / 9 });
+    const foot = b.from && Math.min(...(r.panels as Panel[]).map((panel) => panel.ground)) + b.from;
+    if (foot) r.wall.pos.push(...ceiling(b.polys[0][0], foot, ORIGIN));
+    roofBatches.push({ b: i, n: r.roof.pos.length / 9, ...(foot && { foot }) });
     for (const v of r.roof.pos) roofs.push(v);
     for (const v of r.wall.pos) setbacks.push(v);
     batches.push([i, r.wall.pos.length / 3]);
@@ -350,7 +354,8 @@ z.buildings.forEach((b: any, i: number) => {
           sharedWall(panel, i, neighbors),
         ]
           .map((v, k) => (k ? Math.round(v * 100) : v))
-          .concat(shop ? 1 : 0),
+          .concat(shop && !b.from ? 1 : 0)
+          .concat(b.from ? Math.round(b.from * 100) : []),
       );
       if (sharedWall(panel, i, neighbors) < 1)
         for (const q of balconies(panel, style, surveys[b.id], ORIGIN, i)) balcony.push(q.map((v, k) => (k < 6 ? +v.toFixed(2) : v)));
@@ -708,6 +713,16 @@ dit(
     folder,
     dit,
   );
+}
+
+/** What one sees overhead in a passage under a building, as triangles that look down. */
+function ceiling(ring: P[], y: number, origin: { x: number; y: number }): number[] {
+  const flat = ring.slice(0, -1).map(([a, b]) => new Vector2(a - origin.x, origin.y - b));
+  return ShapeUtils.triangulateShape(flat, []).flatMap((three) => {
+    const [a, b, c] = three.map((k) => flat[k]);
+    const up = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) > 0;
+    return (up ? [a, c, b] : [a, b, c]).flatMap((p) => [p.x, y, p.y]);
+  });
 }
 
 /** Walls that hold the ground, where nobody surveyed one: without them, the terrain draws a dune of sand. */

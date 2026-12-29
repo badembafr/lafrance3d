@@ -9,10 +9,10 @@ export interface Scenery {
   l: number;
   h: number;
   ground: Float32Array;
-  /** Roofs: triangles [x, y, z]×3, then for each batch its building and its number of triangles. */
+  /** Roofs: triangles [x, y, z]×3, then for each batch its building, its number of triangles, and the altitude where the building starts if one passes under it. */
   roofs: number[];
   colors: ([number, number, number] | null)[];
-  batches: { b: number; n: number }[];
+  batches: { b: number; n: number; foot?: number }[];
   trees: number[][];
   bushes: number[][];
   brightness: (i: number, j: number) => [number, number, number];
@@ -42,12 +42,14 @@ export async function lighting(district: Scenery, timesOfDay: TimeOfDay[], mater
   const n1 = l * h;
   const roof = new Float32Array(n1).fill(-1e9);
   const qui = new Int16Array(n1).fill(-1);
+  /** Under this altitude, a passage goes through the building. */
+  const under = new Float32Array(n1).fill(-1e9);
   const crown = new Float32Array(n1).fill(-1e9);
   const base = new Float32Array(n1).fill(1e9);
   // Roofs at a 1 m step
   {
     let t = 0;
-    for (const { b, n } of D.batches)
+    for (const { b, n, foot } of D.batches)
       for (let k = 0; k < n; k++, t++) {
         const p = D.roofs.slice(t * 9, t * 9 + 9);
         const ax = p[0] - D.X0;
@@ -76,6 +78,7 @@ export async function lighting(district: Scenery, timesOfDay: TimeOfDay[], mater
               if (y > roof[q]) {
                 roof[q] = y;
                 qui[q] = b;
+                under[q] = foot ?? -1e9;
               }
             }
       }
@@ -298,7 +301,7 @@ export async function lighting(district: Scenery, timesOfDay: TimeOfDay[], mater
           const Z = margin + (j + 0.5) * dz;
           const Y = yDe(k);
           const q0 = (Z | 0) * l + (X | 0);
-          valid[id] = Y > ground[q0] + 0.25 && Y > roof[q0] + 0.3 ? 1 : 0;
+          valid[id] = Y > ground[q0] + 0.25 && (Y > roof[q0] + 0.3 || Y < under[q0] - 0.3) ? 1 : 0;
           if (!valid[id]) continue;
           acc.fill(0);
           for (let r = 0; r < N; r += jump) {
@@ -328,7 +331,7 @@ export async function lighting(district: Scenery, timesOfDay: TimeOfDay[], mater
               const v = z | 0;
               if (x < 0 || z < 0 || u >= l || v >= h || t > FAR || y > ymax + 1) break;
               const q = v * l + u;
-              if (y < roof[q]) {
+              if (y < roof[q] && y > under[q]) {
                 const to = qa === q || (roof[qa] > 0 && y + 0.6 > roof[q]);
                 const ib = qui[q];
                 const al = walls[ib] ?? walls[0];

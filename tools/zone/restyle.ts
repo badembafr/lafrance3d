@@ -16,7 +16,7 @@ import { inRing, type P } from "./geo.ts";
 import { withRecipes } from "./recipes.ts";
 import { regionOf } from "./regions.ts";
 import type { Panel } from "./roofs.ts";
-import { reaches } from "./structures.ts";
+import { type Annex, reaches } from "./structures.ts";
 import { balconies, type Style, type Survey, styleOf } from "./style.ts";
 import { shrubsOf } from "./trees.ts";
 import { waterOf } from "./water.ts";
@@ -46,10 +46,12 @@ const enclosures = enclose(
   ]),
 );
 const surveys: Record<string, Survey> = withRecipes(facades ?? {});
-const { buildings, osm } = zone as {
+const { buildings: mapped, osm } = zone as {
   buildings: Parameters<typeof styleOf>[0][];
   osm: Parameters<typeof evidence>[1];
 };
+/** Those of the map, then the parts that it leaves out, in the order of `build.ts`. */
+const buildings = [...mapped, ...((structures?.annexes ?? []) as Annex[]).flatMap((a) => mapped.filter((b) => b.id === a.like))];
 const found = evidence(buildings, osm, surveys);
 /** Panel of the browser file, back to the shape used by the tools; z grows to the south, y to the north. */
 const panelsOf = new Map<number, Panel[]>();
@@ -101,7 +103,7 @@ const slits = city.structures
   ? closeSlits({
       structures: city.structures,
       lowWalls: city.lowWalls,
-      buildings: (buildings as unknown as { polys: P[][][] }[]).flatMap((b) => b.polys.map((rings) => rings[0])),
+      buildings: (mapped as unknown as { polys: P[][][] }[]).flatMap((b) => b.polys.map((rings) => rings[0])),
       ways,
     })
   : 0;

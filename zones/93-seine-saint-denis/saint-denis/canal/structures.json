@@ -2496,11 +2496,11 @@
   },
   "shops": [
     {
-      "at": [-841, 31.6],
+      "at": [-839.9, 32.3],
       "name": "LE PANIER DU CANAL",
-      "board": "#d4491c",
+      "board": "#c3281d",
       "ink": "#ffb48c",
-      "note": "supérette, store orange vu sur la photo aérienne d'août 2024, juste en face du passage piéton de l'arrêt du tram ; place confirmée par un habitant ; nom inventé",
+      "note": "supérette : bandeau rouge, porte ouverte, vitrine couverte d'affiches, photos à 360° du 15/04/2025 ; nom inventé",
       "kind": "convenience"
     },
     {
@@ -2930,6 +2930,25 @@
           "line": [-1.95, -4.4],
           "bays": 16
         }
+      ]
+    }
+  ],
+  "annexes": [
+    {
+      "name": "étages au-dessus du porche de la résidence de 1994",
+      "like": "BATIMENT0000000243400719",
+      "height": 22.95,
+      "from": 8.6,
+      "poly": [
+        [-835.1, 37.3],
+        [-829.1, 43.4],
+        [-828.2, 42.4],
+        [-827.6, 41.7],
+        [-821.2, 41.2],
+        [-820.1, 42.4],
+        [-816.7, 39.2],
+        [-820.2, 34.6],
+        [-822.1, 36.4]
       ]
     }
   ]

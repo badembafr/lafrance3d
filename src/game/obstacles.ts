@@ -44,6 +44,9 @@ export interface Cellar {
   walls: Obstacles;
 }
 
+/** A wall that only starts above a passage: the last number of its panel is the height of its foot, in centimeters. */
+export const isRaised = (panel: number[]) => (panel[12] ?? 0) > 0;
+
 /** Walls and banks as segments, stored in 8 m cells. */
 export class Obstacles {
   private cells = new Map<string, number[]>();
@@ -53,8 +56,9 @@ export class Obstacles {
   /** The first walls are those of the buildings: here, whether each one hides the street behind it. */
   private readonly tall: boolean[];
   constructor(panels: number[][], zone: Pick<Zone, "water">, quays: number[][] | null = null) {
-    for (const p of panels) this.add([p[1] / 100, p[2] / 100], [p[3] / 100, p[4] / 100]);
-    this.tall = panels.map((p) => Math.min(p[6], p[7]) > TALL * 100);
+    // One walks under the floors that pass above a street: see `isRaised`.
+    for (const p of panels) this.add([p[1] / 100, p[2] / 100], [p[3] / 100, p[4] / 100], isRaised(p) ? LYING : EVERYBODY);
+    this.tall = panels.map((p) => !isRaised(p) && Math.min(p[6], p[7]) > TALL * 100);
     if (quays) for (const q of quays) this.add([q[0], q[1]], [q[2], q[3]], EVERYBODY, QUAY);
     else for (const poly of zone.water.flat()) for (const an of poly) for (let i = 1; i < an.length; i++) this.add(an[i - 1], an[i], EVERYBODY, QUAY);
   }

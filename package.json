@@ -32,6 +32,7 @@
     "before-after": "tsx tools/helpers/before-after.ts",
     "overhead": "tsx tools/helpers/overhead.ts",
     "years": "tsx tools/helpers/years.ts",
+    "overlay": "tsx tools/helpers/overlay.ts",
     "views": "tsx tools/helpers/views.ts",
     "shops": "tsx tools/helpers/shops.ts",
     "moved": "tsx tools/helpers/moved.ts",

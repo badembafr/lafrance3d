@@ -43,8 +43,16 @@ export interface Structures {
   retainingWalls?: RetainingWall[];
   surfaces?: { s: string; poly: V[] }[];
   /** Parts of buildings that the map leaves out, such as the floors above a covered passage: they look like the building they belong to. */
-  annexes?: { name: string; like: string; height: number; poly: V[] }[];
+  annexes?: Annex[];
   [k: string]: unknown;
+}
+/** `from`: height above the street where it starts, over a passage that stays open; its fronts are then described in the survey of the building it looks like. */
+export interface Annex {
+  name: string;
+  like: string;
+  height: number;
+  from?: number;
+  poly: V[];
 }
 export interface Reach {
   poly: P[][];

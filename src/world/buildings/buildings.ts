@@ -29,6 +29,8 @@ interface Seg {
   hB: number;
   partyWall: number;
   shop: number;
+  /** Where the wall starts, above the street: more than 0 over a passage. */
+  foot: number;
   k: number;
 }
 interface Rect {
@@ -136,7 +138,7 @@ export interface Composition {
   keep?: string;
   storeys?: number /** Facade replaced by a straightened photo. */;
   empty?: boolean;
-  /** Free survey, in laying order: [kind, u0, u1, y0, y1, ...], y above the path (`ground`: offset from the foot of the wall). m plaster, c concrete and q brick [depth, color], b block [d0, d1, color], g guard rail [depth, pattern, color], a window, w window with white frames and h glazed hall [depth, shutter]. */
+  /** Free survey, in laying order: [kind, u0, u1, y0, y1, ...], y above the path (`ground`: offset from the foot of the wall). m plaster, c concrete and q brick [depth, color], b block [d0, d1, color], g guard rail [depth, pattern, color], a window, w window with white frames and h glazed hall [depth, shutter], n nothing at all: the wall is open there, or, past one end of it, a recess goes on without a side. */
   rects?: [string, number, number, number, number, number, (number | string)?, string?][];
   ground?: number /** Height of the wall, parapet included. */;
   h?: number /** Set-back terraces of the top floor: [u0, u1, depth]. */;
@@ -169,6 +171,9 @@ export interface Built {
   dishes: number[][];
   plants: number[][];
 }
+
+/** Far away, a plain sheet casts the shadow of a wall: it stands this far behind it, in meters. In front of it, the whole front would be in its own shade. */
+const BEHIND = -0.32;
 
 /** How far along a facade a point of it is, if it looks the same way. */
 function facing(S: Seg[], q: [number, number], out: [number, number], beyond = 0) {
@@ -217,6 +222,7 @@ export function* buildBuildings(E: Entry): Work<Built> {
       hB: p[7] / 100,
       partyWall: p[10] / 100,
       shop: p[11],
+      foot: (p[12] ?? 0) / 100,
       k,
     };
     const g = groups[groups.length - 1];
@@ -352,6 +358,10 @@ export function* buildBuildings(E: Entry): Work<Built> {
         v1: top - s.ground,
       })),
     );
+    // Nor under the floors that pass above a street, nor where a survey says so.
+    if (S[0].foot) holes.push({ u0: 0, u1: L, v0: 0, v1: S[0].foot });
+    const offset = composition?.ground ?? 0;
+    for (const [kind, u0, u1, v0, v1] of freeR ?? []) if (kind === "n") holes.push({ u0, u1, v0: v0 + offset, v1: v1 + offset });
     const cellars = S.flatMap((s) =>
       (E.cellars?.(s.a, [s.a[0] + s.dx * s.L, s.a[1] + s.dz * s.L]) ?? []).map(({ part, top }) => ({
         u0: s.u0 + part[0] * s.L,
@@ -512,7 +522,7 @@ export function* buildBuildings(E: Entry): Work<Built> {
     const v4 = [[], [], [], []];
     const cache = (a: number[], b: number[], c: number[], d: number[]) => T.shadow.quad([a, b, c, d], [0, 1, 0], v4, []);
     for (const s of freeR ? [] : S)
-      cache(point(s, s.u0, -0.7, -0.32), point(s, s.u1, -0.7, -0.32), point(s, s.u1, s.hB, -0.32), point(s, s.u0, s.hA, -0.32));
+      cache(point(s, s.u0, -0.7, BEHIND), point(s, s.u1, -0.7, BEHIND), point(s, s.u1, s.hB, BEHIND), point(s, s.u0, s.hA, BEHIND));
     const pane = !composition && style > 0.5 && isFree && cw > 1.5 && L > 1.9 && G.L > 1.9;
     /** Height of the street above the foot of the facade. */
     const rise = (u: number) => {
@@ -1021,7 +1031,11 @@ export function* buildBuildings(E: Entry): Work<Built> {
       return r;
     };
     const U = plain([...S.flatMap((s) => [s.u0, s.u1]), ...[...R, ...holes, ...cellars].flatMap((r) => [Math.max(0, r.u0), Math.min(L, r.u1)])]);
-    const V = plain([...flats, ...R.flatMap((r) => [r.v0, r.v1]), ...[...holes, ...cellars].map((h) => h.v1)].filter((v) => v <= Hmax + 0.001));
+    const V = plain(
+      [...flats, ...R.flatMap((r) => [r.v0, r.v1]), ...[...holes, ...cellars].map((h) => h.v1), ...holes.flatMap((h) => (h.v0 ? [h.v0] : []))].filter(
+        (v) => v <= Hmax + 0.001,
+      ),
+    );
     const bare = U.length - 1;
     const nv = V.length - 1;
     if (bare < 1 || nv < 1) return;
@@ -1043,9 +1057,10 @@ export function* buildBuildings(E: Entry): Work<Built> {
       const d = rank(V, Math.min(Hmax, r.v1));
       for (let j = c; j < d; j++) for (let i = a; i < b; i++) C[j * bare + i] = k;
     });
-    for (const h of [...holes, ...cellars])
+    for (const h of [...holes, ...cellars.map((c) => ({ ...c, v0: 0 }))])
       for (let j = 0; j < nv; j++)
-        for (let i = 0; i < bare; i++) if (V[j + 1] < h.v1 + 0.004 && U[i] > h.u0 - 0.004 && U[i + 1] < h.u1 + 0.004) C[j * bare + i] = -2;
+        for (let i = 0; i < bare; i++)
+          if ((!h.v0 || V[j] > h.v0 - 0.004) && V[j + 1] < h.v1 + 0.004 && U[i] > h.u0 - 0.004 && U[i + 1] < h.u1 + 0.004) C[j * bare + i] = -2;
     const segFrom = Array.from({ length: bare }, (_, i) => S.indexOf(segA((U[i] + U[i + 1]) / 2)));
     for (let i = 0; i < bare; i++) for (let j = 0; j < nv; j++) if ((V[j] + V[j + 1]) / 2 > flats[segFrom[i]]) C[j * bare + i] = -2;
     const key = (k: number) => (k < 0 ? "x" : R[k].bay ? `b${k}` : `${R[k].d},${R[k].mat},${R[k].t}`);
@@ -1107,7 +1122,8 @@ export function* buildBuildings(E: Entry): Work<Built> {
       for (let j = 0; j < nv; ) {
         const A = depth(i - 1, j);
         const B = depth(i, j);
-        if (Math.abs(A.d - B.d) < 0.004 || (!A.r && !B.r)) {
+        const beyond = (i === 0 || i === bare) && holes.some((h) => (i ? h.u0 > L - 0.01 : h.u1 < 0.01) && V[j] > h.v0 - 0.01 && V[j] < h.v1);
+        if (Math.abs(A.d - B.d) < 0.004 || (!A.r && !B.r) || beyond) {
           j++;
           continue;
         }
@@ -1256,6 +1272,7 @@ export function* buildBuildings(E: Entry): Work<Built> {
           const v0 = y + o;
           const v1 = y2 + o;
           if (q === "h" && y < y2 - 1.7) sill((a + b) / 2, v0);
+          if (q === "n") continue;
           if (q === "m" || q === "q" || q === "c")
             add(a, b, v0, v1, d, (q === "q" ? WALL.brick : q === "c" ? WALL.concrete : WALL.plaster) + SHARP, hexa(x as string));
           else if (q === "b") {
@@ -1286,11 +1303,11 @@ export function* buildBuildings(E: Entry): Work<Built> {
             const [from, to, top] = [Math.max(u, part.u0), Math.min(a, part.u1), stepped ? Math.min(part.hA, part.hB) : H];
             if (to <= from) continue;
             cuboid(s, from, to, top - 0.4, top, -0.22, 0.004, WALL.plaster, 0xa5a29b);
-            screen(from, to, -0.7, top, 0.1);
+            screen(from, to, part.foot || -0.7, top, BEHIND);
           }
           if (b > a) {
             cuboid(s, a, b, H - 0.4, H, -p - 0.22, -p + 0.004, WALL.plaster, 0xa5a29b);
-            screen(a, b, -0.7, 10.8, 0.1);
+            screen(a, b, s.foot || -0.7, 10.8, BEHIND);
             screen(a, b, 10.8, H, -p - 0.3);
           }
           u = b;

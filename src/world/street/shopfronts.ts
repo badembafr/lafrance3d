@@ -1,4 +1,5 @@
 import type { Zone } from "../../data/zone.ts";
+import { isRaised } from "../../game/obstacles.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { d2, projected } from "../../shared/geometry.ts";
 import { closest, type Street } from "./network.ts";
@@ -40,6 +41,7 @@ const REACH = 24;
 /** The shops of the map, each on the closest facade that looks at a street. */
 export function shopsOf(zone: Zone, panels: number[][], streets: Street[], surveys: ShopSurvey[]): Shop[] {
   const facades = panels
+    .filter((q) => !isRaised(q))
     .map((q) => ({ a: [q[1] / 100, q[2] / 100] as V2, b: [q[3] / 100, q[4] / 100] as V2, high: Math.min(q[6], q[7]) / 100, partyWall: q[10] / 100 }))
     .filter((f) => d2(f.a, f.b) > 2.8 && f.high > 3.4 && f.partyWall < 1)
     .map((f) => ({ ...f, away: closest([(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], streets).d }));

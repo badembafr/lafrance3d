@@ -1,6 +1,6 @@
 # Helpers: they prepare, you decide
 
-`access`, `brief`, `next`, `compare`, `overhead`, `years`, `plots`, `walls`, `closures`, `views`, `shops`, `drive`, `moved` and `before-after` save time, above all for a small model. None is compulsory, and they are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
+`access`, `brief`, `next`, `compare`, `overhead`, `years`, `overlay`, `plots`, `walls`, `closures`, `views`, `shops`, `drive`, `moved` and `before-after` save time, above all for a small model. None is compulsory, and they are not the brain: whoever supervises, human or AI, looks at the pictures, may choose otherwise, and the maintainer has the last word on what is beautiful.
 
 **Trust nothing, check everything.** A helper can be wrong, and so can you.
 
@@ -21,6 +21,7 @@
 | see a real street from above, 5 cm a pixel, shade lifted, with a grid of coordinates | `overhead -- --at x,z --side 60 --shadows --photo-only` |
 | compare it with the game, same scale, and with the latest flight; in red, walls that follow nothing | `overhead -- --at x,z` |
 | know what changed there, and when: every aerial photo with its date | `years -- --at x,z` |
+| know which bay of a front is which, where a passage goes and how high a floor is: the walls of the game laid over a 360° photo | `overlay -- --at x,z`, then `--turn` and `--shift` until known buildings fit |
 | look at a repair from several points at once, or at up to twelve places before and after | `views -- "x,z,tx,tz" "x,z,tx,tz"`, then with `--since origin/main` |
 | see every shop with its sign, its door and its colors | `shops` |
 | know what else your change moved | `moved` |
@@ -49,6 +50,7 @@ Roofs lean on an aerial photo: judge the ground, not what stands beside a tall b
 | `drive`, road missing under the map | four places in Paris looked at from above | mostly a square rebuilt since the map | kept as a question, not as a defect |
 | `compare`, picture | nine free photos | the same crossing, fronts and trees can be judged at a glance | kept |
 | `compare`, score | each photo must match its own view among nine | 5 out of 9 first, luck 1; but good views only reach 30 to 50 | never shown as a mark, only warns of a wrong or old photo |
+| `overlay` | one residence of 1994, first with the direction of the photo as given, then corrected on a tower and a house whose place is known | as given, off by 13 degrees and wrong by a whole bay; corrected, within 2 m at 56 m. It showed that a front read three hours before was on the wrong bay | kept, never without the correction |
 | `overhead`, `plots` | one boulevard surveyed with them, then judged from the street | bus lanes, islands, lawns, ramps and gates found that no photo showed; two false crossings and three false walls removed | kept |
 | dropping every laser wall that follows no property line | 101 walls of a district, twelve looked at from above | real walls among them, in the shade or on public land | refused alone; kept on 29 December with other proofs: a step of the ground, a hedge on the infrared photo |
 | walls that prove themselves, `zone/proof.ts` | three districts, every wall kept or dropped looked at from above, then about twenty from the street | the walls that players had reported are gone, none of the gates and hedges seen on photos is lost | kept, with the look from the street |
