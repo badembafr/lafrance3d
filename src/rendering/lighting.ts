@@ -9,6 +9,9 @@ const empty = () => {
   texture.needsUpdate = true;
   return texture;
 };
+/** Light of the whole city, sent back by its clouds and its fronts. */
+const GLOW = "vec3(.17, .15, .143)";
+
 /** Settings shared by all materials: time of day, rain, night lighting, precomputed indirect light, occlusion of the previous frame. */
 export const shared = {
   night: { value: 0 },
@@ -598,7 +601,9 @@ export function applyLighting<T extends THREE.Material>(
             gS = clamp(dot(a0, vec3(.3, .6, .1)) / volP.w, 0., 1.);
             gB0 = b0;
             gB1 = b1;
-            eI = PI * (a0 * (1. - .45 * night) * max(.06, 1. + 2. * dot(a1, nM)) + b0 * max(.06, 1. + 2. * dot(b1, nM)));
+            eI = PI * (a0 * max(.06, 1. + 2. * dot(a1, nM)) + b0 * max(.06, 1. + 2. * dot(b1, nM)));
+            // No night is black in a city: the clouds and the fronts around send its own light back.
+            eI += ${GLOW} * night * (.4 + .6 * gS) * (.8 + .2 * nM.y);
           } else {
             gS = .75;
             gB0 = sunE * .04;
