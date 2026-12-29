@@ -15,6 +15,7 @@ import {
   pillar,
   toothedFrame,
 } from "./ornaments.ts";
+import { TRADE, tradeOf } from "./shop-interior.ts";
 
 /** Facades in real geometry: recessed bays, sills, string courses, cornices, shutters, balconies. A facade is a relief laid on a grid (u along the wall, v up). */
 type Style = [number, number, number, number, string, string, string?];
@@ -502,8 +503,9 @@ export function* buildBuildings(E: Entry): Work<Built> {
     };
 
     /** Painted woodwork from the pavement to the board, tall windows on a low wall, and the glass door that lets customers in. */
-    const storefront = (u0: number, u1: number, v: number, top: number, color: number, goods: number) => {
+    const storefront = (u0: number, u1: number, v: number, top: number, color: number, kind: string) => {
       const wood = blend(color, 0x1f2124, 0.35);
+      const shutter = tradeOf(kind) * TRADE;
       add(u0 - 0.12, u1 + 0.12, v + 0.01, v + top + 0.62, 0.05, WALL.plaster, wood);
       const n = Math.max(2, Math.round((u1 - u0) / 1.35));
       const each = (u1 - u0) / n;
@@ -512,8 +514,8 @@ export function* buildBuildings(E: Entry): Work<Built> {
         const [a, b] = [u0 + i * each + 0.05, u0 + (i + 1) * each - 0.05];
         if (i === door) {
           sill((a + b) / 2, v);
-          bay(a, b, v + 0.02, v + Math.min(top, 2.4), -0.12, { type: BAY.hall, hue: wood, part: 2 });
-        } else bay(a, b, v + 0.42, v + top, -0.02, { type: BAY.shopWindow, hue: wood, part: goods });
+          bay(a, b, v + 0.02, v + Math.min(top, 2.4), -0.12, { type: BAY.hall, hue: wood, part: 2, shutter });
+        } else bay(a, b, v + 0.42, v + top, -0.02, { type: BAY.shopWindow, hue: wood, part: 3, shutter });
       }
     };
     const sill = (u: number, v: number) => {
@@ -769,7 +771,7 @@ export function* buildBuildings(E: Entry): Work<Built> {
           if (!o) return;
           const { k, sign, kind } = waiting[n];
           for (let i = Math.floor(o.u0 / cw); i <= Math.floor(o.u1 / cw); i++) kept.add(i);
-          storefront(o.u0, o.u1, stepAt(o.u0), o.v1, sign.board, /bakery|pastry/.test(kind) ? 5 : 3);
+          storefront(o.u0, o.u1, stepAt(o.u0), o.v1, sign.board, kind);
           front(k, o, stepAt(o.u0), plainBoard(o));
         });
       }
@@ -1007,7 +1009,18 @@ export function* buildBuildings(E: Entry): Work<Built> {
     if (composition) {
       const others = shops.filter((q) => !garages.includes(q));
       shareOpenings(others, bays, rise).forEach((o, n) => {
-        if (o) front(others[n].k, o, 0, composition.rects ? surveyedBoard(o, surveyedRects, composition.ground ?? 0) : plainBoard(o));
+        if (!o) return;
+        front(others[n].k, o, 0, composition.rects ? surveyedBoard(o, surveyedRects, composition.ground ?? 0) : plainBoard(o));
+        // Every pane under its sign shows the same shop, not the curtains of a flat.
+        const { wide } = fronts[others[n].k]!.board;
+        const middle = (o.u0 + o.u1) / 2;
+        for (const { u0, u1, v0, bay: pane } of bays)
+          if (pane && v0 < o.v1 - 0.5 && Math.abs((u0 + u1) / 2 - middle) < Math.max(wide, o.u1 - o.u0) / 2)
+            Object.assign(pane, {
+              type: v0 - o.v0 > 0.25 ? BAY.shopWindow : BAY.hall,
+              shutter: tradeOf(others[n].kind) * TRADE,
+              hue: pane.hue ?? 0x2a2c2e,
+            });
       });
     }
     if (style === 6 && !composition && isFree && G.L > 7 && !shop) {

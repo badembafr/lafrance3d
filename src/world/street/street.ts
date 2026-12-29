@@ -18,6 +18,7 @@ import { placeShelters, type Shelter } from "./shelter.ts";
 import { shopSigns } from "./shop-signs.ts";
 import type { Storefront } from "./shopfronts.ts";
 import { erect, type Mat } from "./signs.ts";
+import { stalls } from "./stalls.ts";
 import { drawTramShelters, platforms, type ShelterSurvey, tramShelters } from "./tram-stop.ts";
 
 /** Two plans of the district are never closer than this, in meters. */
@@ -212,6 +213,10 @@ export function buildStreet(
     Math.max(f.ground, Math.min(...[0.7, 1.5].map((d) => ground(p[0] + Math.cos(n) * d, p[1] + Math.sin(n) * d))));
   /** Far enough from the wall to pass in front of its moldings. */
   const PLATE = 0.08;
+  /** A plate is screwed on a wall: not on a shop window, nor over a door. */
+  const glazed = (p: V2) =>
+    storefronts.some(({ front }) => front && d2([front.at[0], front.at[2]], p) < Math.max(front.width, front.board.wide) / 2 + 0.55) ||
+    sills.some((q) => d2([q[0], q[2]], p) < 1.6);
   const plates = new Map<string, Pose[]>();
   for (const o of nodes.values())
     if (o.n >= 3)
@@ -222,8 +227,12 @@ export function buildStreet(
           if (Math.abs(Math.sin(c - heading)) > 0.35) continue;
           const k = projected(o.p, f.a, f.b);
           const L = d2(f.a, f.b);
-          const s = Math.max(0.8, Math.min(L - 0.8, d2(f.a, k.q)));
-          const p: V2 = [f.a[0] + ((f.b[0] - f.a[0]) * s) / L, f.a[1] + ((f.b[1] - f.a[1]) * s) / L];
+          const closest = Math.max(0.6, Math.min(L - 0.6, d2(f.a, k.q)));
+          const spots = Array.from({ length: Math.ceil(L / 0.3) }, (_, i) => closest + (i % 2 ? 0.3 : -0.3) * Math.ceil(i / 2))
+            .filter((s) => s >= Math.min(0.6, L / 2) && s <= Math.max(L - 0.6, L / 2))
+            .map((s): V2 => [f.a[0] + ((f.b[0] - f.a[0]) * s) / L, f.a[1] + ((f.b[1] - f.a[1]) * s) / L]);
+          const p = spots.find((spot) => !glazed(spot));
+          if (!p) continue;
           const d = d2(o.p, p);
           const n = c + Math.PI / 2;
           if (d < 24 && (!m || d < m.d)) m = { d, p: [p[0] + Math.cos(n) * PLATE, p[1] + Math.sin(n) * PLATE], heading: n, y: footAt(f, p, n) };
@@ -422,6 +431,7 @@ export function buildStreet(
   const shopFronts = shopSigns(storefronts, lightSpots);
   group.add(shopFronts.group);
   const { shops } = shopFronts;
+  group.add(stalls(storefronts, placing, pose, std, mobile));
 
   // Parked cars: positions, directions and heights from the LiDAR survey; model and tint drawn at random.
   const poses: V2[] = [];

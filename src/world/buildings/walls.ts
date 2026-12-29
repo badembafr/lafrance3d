@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { applyLighting, shared } from "../../rendering/lighting.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
+import { GLSL_VOLUMES } from "./interior.ts";
+import { GLSL_SHOP } from "./shop-interior.ts";
 
 const uniWalls = (s: THREE.WebGLProgramParametersWithUniforms) => {
   s.uniforms.planC = materialMaps.wallsC;
@@ -188,6 +190,8 @@ export function bayMaterial() {
           uniform float time;
           uniform sampler2D wear;
           float h1(float n) { return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }
+          ${GLSL_VOLUMES}
+          ${GLSL_SHOP}
           vec3 tintS(vec3 c) { return pow(c, vec3(2.2)); }
           float bd(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }
           /** Leaves: xy = slope of the bevel, z = wood or metal (1) versus glass (0), w = pane number. */
@@ -345,10 +349,14 @@ export function bayMaterial() {
           if (ch.z > 1.3) cad *= .28;
           float wood = clamp(ch.z, 0., 1.);
           vec3 lightmap;
-          vec3 pi = part(q, D, rd, s2, qp, lightmap);
+          // The trade of a shop takes the place of a roller shutter, see \`TRADE\` in shop-interior.ts.
+          float trade = ty > 4.5 && ty < 6.5 ? floor(vo * 10. + .5) : 0., along = dot(vML, T);
+          vec3 pi = trade > .5 ? shop(vec3(along, q.y + (ty > 5.5 ? .4 : 0.), 0.), rd, trade, co, lightmap) : part(q, D, rd, s2, qp, lightmap);
           float all = step(qp > 2.5 ? .25 : .54, h1(s1 * 77. + s2 * 13.));
+          if (trade > .5) all = 1.;
           vec3 lamp = mix(vec3(1., .62, .30), mix(vec3(1., .80, .56), vec3(.62, .78, 1.), step(.9, s2)), step(.45, h1(s2 * 41.)));
-          if (h1(s1 * 19.) > .93) lamp = vec3(.35, .5, 1.) * (.7 + .5 * sin(time * 7. + s1 * 40.) * sin(time * 2.3));
+          if (trade > .5) lamp = vec3(.5);
+          else if (h1(s1 * 19.) > .93) lamp = vec3(.35, .5, 1.) * (.7 + .5 * sin(time * 7. + s1 * 40.) * sin(time * 2.3));
           float ri = 0.;
           if (qp < 2.5 && ty < 3.5 && s1 > .34) {
             float ou = s1 > .72 ? 1. : .22 + .5 * s2, x = abs(q.x / D.x * 2. - 1.);
@@ -369,6 +377,8 @@ export function bayMaterial() {
           // Shop fronts: frosted film, taped notices or visible display
           if (qp > 2.5 && ty > 5.5 && ty < 6.5) {
             float st = h1(s1 * 57.);
+            // Only a hairdresser or an office hides behind a frosted film.
+            if (trade > .5 && abs(trade - 4.5) > .6) st = .37 + st * .6;
             if (st < .36) {
               float f = smoothstep(-w.y, w.y, 1.72 + .4 * step(.18, st) - q.y) * .9;
               vec3 fi = vec3(.33, .34, .335) * (.92 + .16 * texture2D(wear, q * .4 + s1).g);

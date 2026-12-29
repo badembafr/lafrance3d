@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { V2 } from "../../shared/coordinates.ts";
 import { box, drawing, type Pose, parts, repeat, text } from "../helpers3d.ts";
 import type { Storefront } from "./shopfronts.ts";
@@ -159,6 +160,15 @@ export interface Signs {
   night: (t: number, night: number) => void;
 }
 
+/** Round sign, read the right way up from both sides; its edge has the color of its border. */
+function disc() {
+  const edge = new THREE.CylinderGeometry(0.38, 0.38, 0.08, 28, 1, true).rotateX(Math.PI / 2);
+  const { uv } = edge.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.985);
+  const face = () => new THREE.CircleGeometry(0.38, 28).translate(0, 0, 0.04);
+  return mergeGeometries([edge, face(), face().rotateY(Math.PI)]);
+}
+
 /** Signs and awnings of the shops, each with its own letters, its own board and its own colors. They hang above the door and the windows of the shop, never above a blank wall. */
 export function shopSigns(storefronts: Storefront[], lightSpots: (x: number, z: number, r: number, hue: number, force: number) => void): Signs {
   const group = new THREE.Group();
@@ -187,15 +197,14 @@ export function shopSigns(storefronts: Storefront[], lightSpots: (x: number, z: 
     panel.position.set(x + c * (out + 0.04), above, z + s * (out + 0.04));
     panel.rotation.y = -heading;
     group.add(panel);
-    lightSpots(x + c * 1.8, z + s * 1.8, 8, me.glow, 1);
+    // What falls on the sidewalk comes from the room more than from the letters.
+    lightSpots(x + c * 1.8, z + s * 1.8, 8, new THREE.Color(me.glow).lerp(new THREE.Color(0xffe6c4), 0.65).getHex(), 1);
 
     const cross = kind === "pharmacy";
     if (cross || (n >>> 14) % BARE) {
       const round = !cross && (n >>> 17) % 3 === 0;
       const face = drawing(0.8, 0.8, 200, (brush, W, H) => blade(brush, W, H, me, look, cross, round));
-      const shape = round
-        ? new THREE.CylinderGeometry(0.38, 0.38, 0.08, 28).rotateY(Math.PI / 2).rotateX(Math.PI / 2)
-        : new THREE.BoxGeometry(0.75, 0.75, 0.09);
+      const shape = round ? disc() : new THREE.BoxGeometry(0.75, 0.75, 0.09);
       const mesh = new THREE.Mesh(shape, shining(face, face, 0.35, 0.4));
       const along = (n >>> 20) % 2 ? 1 : -1;
       const u = (wide / 2 - 0.1) * along;

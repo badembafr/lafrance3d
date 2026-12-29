@@ -103,3 +103,5 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | A wall ended in the middle of a front door | doors are placed by chance along a front | `touching` in `buildings.ts`: the door opens further |
 | A row of dwarf trees grew along a yard | seen by the laser, the top of a tall hedge is a row of small trees | survey the hedge: `build.ts` then drops what is lower than 4.5 m in it |
 | The metal shields of a metro entrance stood two meters high | walls are measured from the ground, and that ground is the pit | `bottom` gives the altitude of the foot of a wall that stands at the edge of a pit |
+| Shops were dark empty rooms, some with the curtains of a flat | a shop borrowed the room of any window | one room per trade, `shop-interior.ts`, cut along the street so that all its windows show the same one |
+| The name of the street was stuck on a shop window | plates were hung at the corner of a front, whatever was there | `glazed` in `street.ts`: the closest piece of wall without a window |
