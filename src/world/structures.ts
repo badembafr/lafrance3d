@@ -52,7 +52,16 @@ export interface Structures {
   /** Car parks in yards. */
   lots?: LotSurvey[];
   playgrounds?: PlaygroundSurvey[];
-  walls?: (Line2 & { h: number; ep: number; mat: string; tint: string; wireFence?: number; coping?: string })[];
+  walls?: (Line2 & {
+    h: number;
+    ep: number;
+    mat: string;
+    tint: string;
+    wireFence?: number;
+    coping?: string;
+    /** Altitude of its foot, when it stands at the edge of a pit: the ground under it would say anything. */
+    bottom?: number;
+  })[];
   /** Low walls with ironwork: solid parts and gates in meters from the first point. */
   gates?: {
     de: V2;
@@ -505,7 +514,7 @@ export function buildStructures(structures: Structures, supports: Support[], raw
   // Low walls, fences, hedges
   const long = (l: V2[], stride = 2) => end(l, stride).map(([x, z]) => [x, z, rawGround(x, z)]);
   for (const m of structures.walls ?? []) {
-    const q = long(m.pts);
+    const q = long(m.pts).map(([x, z, y]) => [x, z, m.bottom ?? y]);
     const o = oct(hexa(m.tint), MAT[m.mat] ?? WALL.concrete);
     ribbon(
       walls,

@@ -2589,7 +2589,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[747.56, 6461.02], [747.59, 6461]],
-      "h": 2.62,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2597,7 +2598,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[747.96, 6461.54], [747.98, 6461.51]],
-      "h": 2.33,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2605,7 +2607,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[748.36, 6462.05], [748.38, 6462.03]],
-      "h": 2.04,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2613,7 +2616,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[748.76, 6462.56], [748.78, 6462.54]],
-      "h": 2.27,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2621,7 +2625,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[749.15, 6463.07], [749.18, 6463.05]],
-      "h": 1.46,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2629,7 +2634,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[749.55, 6463.59], [749.58, 6463.57]],
-      "h": 2.19,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2637,7 +2643,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[749.95, 6464.1], [749.98, 6464.08]],
-      "h": 0.97,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2645,7 +2652,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[750.19, 6458.97], [750.22, 6458.95]],
-      "h": 0.97,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2653,7 +2661,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[750.59, 6459.48], [750.62, 6459.46]],
-      "h": 2.1,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2661,7 +2670,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[750.99, 6460], [751.02, 6459.97]],
-      "h": 0.97,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2669,7 +2679,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[751.39, 6460.51], [751.42, 6460.49]],
-      "h": 2.42,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2677,7 +2688,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[751.79, 6461.02], [751.82, 6461]],
-      "h": 1.55,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2685,7 +2697,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[752.19, 6461.53], [752.22, 6461.51]],
-      "h": 2.48,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2693,7 +2706,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[752.59, 6462.05], [752.62, 6462.03]],
-      "h": 2.13,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2701,7 +2715,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[751.4, 6464.67], [751.42, 6464.7]],
-      "h": 1.87,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2709,7 +2724,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[752, 6464.47], [752.03, 6464.5]],
-      "h": 2.39,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2717,7 +2733,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[752.48, 6464.1], [752.5, 6464.13]],
-      "h": 2.1,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"
@@ -2725,7 +2742,8 @@
     {
       "name": "shield of the Guimard railing",
       "pts": [[752.82, 6463.57], [752.84, 6463.59]],
-      "h": 1.46,
+      "h": 0.94,
+      "bottom": 55.62,
       "ep": 0.4,
       "mat": "sharp",
       "tint": "#2f5d4a"

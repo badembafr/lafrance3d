@@ -102,3 +102,4 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Fences stopped one meter before the house | the rule that closes slits compared walls in game coordinates with buildings in map coordinates: it never saw one, and said nothing | same coordinates, `restyle.ts`; when a rule finds nothing at all in a whole district, doubt the rule |
 | A wall ended in the middle of a front door | doors are placed by chance along a front | `touching` in `buildings.ts`: the door opens further |
 | A row of dwarf trees grew along a yard | seen by the laser, the top of a tall hedge is a row of small trees | survey the hedge: `build.ts` then drops what is lower than 4.5 m in it |
+| The metal shields of a metro entrance stood two meters high | walls are measured from the ground, and that ground is the pit | `bottom` gives the altitude of the foot of a wall that stands at the edge of a pit |
