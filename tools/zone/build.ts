@@ -392,8 +392,12 @@ dit(
 
 // LiDAR trees that are gone from recent photos
 const missing = ((structures as any)?.missing ?? []) as { p: P; note: string }[];
+/** The top of a tall clipped hedge looks like a row of small trees to the laser. */
+const ofHedge = (x: number, z: number, h: number) =>
+  h < 4.5 && (structures?.hedges ?? []).some((q) => q.type !== "shrubs" && besideLine([x, z], q.pts).d < q.l / 2 + 0.8);
 const trees = detectTrees(pointCloud, ground).filter(
   (tree) =>
+    !ofHedge(tree.x - ORIGIN.x, ORIGIN.y - tree.y, tree.h) &&
     !missing.some((q) => Math.hypot(tree.x - ORIGIN.x - q.p[0], ORIGIN.y - tree.y - q.p[1]) < 1.5) &&
     !Number.isNaN(tree.ground) &&
     !z.buildings.some((b: any) => b.polys.some((p: P[][]) => inPolygon([tree.x, tree.y], p))),

@@ -93,6 +93,50 @@ function orientation(an: P[]) {
   return Math.atan2(s, c) / 4;
 }
 
+/** A straight wall of this many cells is real; shorter offsets, of a meter or so, are the laser hesitating over an overhanging roof. */
+const STRAIGHT = 6;
+/**
+ * A wall that rises above a lower roof is straight, while the laser gives back a staircase of half meters: each row of cells steps down one or two cells too early or too late.
+ * Follows such a wall row after row, finds the line most rows agree on, and moves the others onto it. `rise` is how much the first cell stands above the second.
+ */
+export function straighten(faces: Int32Array, nx: number, ny: number, rise: (k: number, q: number) => number) {
+  for (const [rows, columns, next, down] of [
+    [ny, nx, 1, nx],
+    [nx, ny, nx, 1],
+  ]) {
+    const walls: { side: number; first: number; at: number[] }[] = [];
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i + 1 < columns; i++) {
+        const k = j * down + i * next;
+        const step = faces[k] === faces[k + next] ? 0 : rise(k, k + next);
+        if (Math.abs(step) < 0.8) continue;
+        const side = Math.sign(step);
+        const wall = walls.find((w) => w.side === side && w.first + w.at.length === j && Math.abs(w.at[w.at.length - 1] - i) <= 3);
+        if (wall) wall.at.push(i);
+        else walls.push({ side, first: j, at: [i] });
+      }
+    for (const { first, at } of walls) {
+      if (at.length < STRAIGHT) continue;
+      const votes = new Map<number, number>();
+      for (const i of at) votes.set(i, (votes.get(i) ?? 0) + 1);
+      const [line, count] = [...votes].sort((p, q) => q[1] - p[1])[0];
+      if (count < at.length * 0.35) continue;
+      for (let r = 0; r < at.length; ) {
+        let end = r;
+        while (end < at.length && at[end] === at[r]) end++;
+        const off = Math.abs(at[r] - line);
+        if (off && off <= 3 && (off <= 2 || end - r < STRAIGHT))
+          for (let n = r; n < end; n++) {
+            const row = (first + n) * down;
+            const face = faces[row + (at[n] < line ? at[n] : at[n] + 1) * next];
+            for (let i = Math.min(at[n], line) + 1; i <= Math.max(at[n], line); i++) faces[row + i * next] = face;
+          }
+        r = end;
+      }
+    }
+  }
+}
+
 export function modelRoof(
   polyL93: P[][],
   pointCloud: PointCloud,
@@ -267,6 +311,11 @@ export function modelRoof(
       }
     }
   }
+
+  straighten(lab, nx, ny, (k, q) => {
+    const [u, v] = [(cu(k) + cu(q)) / 2, (cv(k) + cv(q)) / 2];
+    return inPolygon([u, v], poly) ? top(plans[lab[k]], u, v) - top(plans[lab[q]], u, v) : 0;
+  });
 
   // Two faces that cross near their limit form a ridge, a valley or a hip: they are cut on their true intersection.
   const edges = new Map<string, { n: number; nearby: number }>();
@@ -479,13 +528,23 @@ export function modelRoof(
         ],
       );
   };
-  for (let j = 0; j < ny; j++)
-    for (let i = 0; i < nx; i++) {
+  // One panel for as long as the same two faces stay side by side.
+  const alike = (k: number, q: number, m: number, n: number) => lab[k] === lab[m] && lab[q] === lab[n];
+  for (let i = 0; i + 1 < nx; i++)
+    for (let j = 0, end = 0; j < ny; j = end) {
       const k = j * nx + i;
-      const a = u0 + i * STRIDE;
-      const b = v0 + j * STRIDE;
-      if (i + 1 < nx) jump(k, k + 1, [a + STRIDE, b], [a + STRIDE, b + STRIDE]);
-      if (j + 1 < ny) jump(k, k + nx, [a + STRIDE, b + STRIDE], [a, b + STRIDE]);
+      end = j + 1;
+      const inside = (n: number) => inPolygon([u0 + (i + 1) * STRIDE, v0 + (n + 0.5) * STRIDE], poly);
+      if (inside(j)) while (end < ny && alike(k, k + 1, end * nx + i, end * nx + i + 1) && inside(end)) end++;
+      jump(k, k + 1, [u0 + (i + 1) * STRIDE, v0 + j * STRIDE], [u0 + (i + 1) * STRIDE, v0 + end * STRIDE]);
+    }
+  for (let j = 0; j + 1 < ny; j++)
+    for (let i = 0, end = 0; i < nx; i = end) {
+      const k = j * nx + i;
+      end = i + 1;
+      const inside = (n: number) => inPolygon([u0 + (n + 0.5) * STRIDE, v0 + (j + 1) * STRIDE], poly);
+      if (inside(i)) while (end < nx && alike(k, k + nx, j * nx + end, j * nx + end + nx) && inside(end)) end++;
+      jump(k, k + nx, [u0 + end * STRIDE, v0 + (j + 1) * STRIDE], [u0 + i * STRIDE, v0 + (j + 1) * STRIDE]);
     }
 
   // Outer walls: from the ground to the roof edge, with its height changes.

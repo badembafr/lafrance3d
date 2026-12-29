@@ -1,6 +1,6 @@
 # Progress: Canal Saint-Denis
 
-**49% detailed, and 79% of what is worth doing.**
+**50% detailed, and 79% of what is worth doing.**
 
 Computed wall by wall from the files of the district, by `npm run report -- --zone 93-seine-saint-denis/saint-denis/canal`. Nobody types these numbers: the checks compute them again and refuse a page that is out of date.
 
@@ -35,7 +35,7 @@ Open the game at `#93-seine-saint-denis/saint-denis/canal-plan` and click on a b
 | Impasse de Châteaudun | 347 m | ████░░░░░░ 41% | 45% | to improve |
 | Villa Danré | 135 m | ████░░░░░░ 44% | 45% | to improve |
 | Rue Ambroise Croizat | 281 m | ██████░░░░ 55% | 45% | enough |
-| Quai du Port | 198 m | ████████░░ 79% | 45% | enough |
+| Quai du Port | 198 m | ████████░░ 82% | 45% | enough |
 
 ## What the numbers mean
 

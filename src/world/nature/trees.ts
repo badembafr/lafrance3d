@@ -29,14 +29,14 @@ function leafMaterial(map: THREE.Texture) {
     s.uniforms.dirS = sunDir;
     s.uniforms.tWind = shared.time;
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\ninvariant gl_Position; varying float vGr; varying vec3 vCr;")
+      .replace("#include <common>", "#include <common>\ninvariant gl_Position; varying float vGr; varying float vYoung; varying vec3 vCr;")
       .replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\n vGr = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); vCr = position * vec3(1., .9, 1.);",
+        "#include <begin_vertex>\n vGr = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); vCr = position * vec3(1., .9, 1.); vYoung = 1. - smoothstep(.37, .5, length(instanceMatrix[0].xyz));",
       )
       .replace("#include <uv_vertex>", `#include <uv_vertex>\n ${HEDGE_CELL}`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vCr; varying float vGr; uniform vec3 dirS;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCr; varying float vGr; varying float vYoung; uniform vec3 dirS;")
       .replace(
         "#include <map_fragment>",
         `
@@ -46,6 +46,8 @@ function leafMaterial(map: THREE.Texture) {
           float rC = clamp(length(vCr), 0., 1.3), prf = mix(.34, 1., smoothstep(.25, 1., rC)) * mix(.72, 1.08, smoothstep(-1., .8, vCr.y));
           diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.86, .98, .80), vec3(1.22, 1.08, .70), vGr), .75) * prf * .62 *
                               mix(vec3(1.), vec3(.66, .76, .74), step(.7, fract(vGr * 7.3)) * .6);
+          // A low hedge clipped several times a year is all young shoots, of a fresh green.
+          diffuseColor.rgb *= mix(vec3(1.), vec3(1.55, 1.75, 1.15), vYoung);
         `,
       )
       .replace("#include <normal_fragment_maps>", NORMALE(true))

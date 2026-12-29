@@ -103,7 +103,9 @@ const slits = city.structures
   ? closeSlits({
       structures: city.structures,
       lowWalls: city.lowWalls,
-      buildings: (mapped as unknown as { polys: P[][][] }[]).flatMap((b) => b.polys.map((rings) => rings[0])),
+      buildings: (mapped as unknown as { polys: P[][][] }[]).flatMap((b) =>
+        b.polys.map((rings) => rings[0].map(([x, y]): P => [x - zone.origin.x, zone.origin.y - y])),
+      ),
       ways,
     })
   : 0;

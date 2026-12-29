@@ -11,7 +11,7 @@ interface Closing {
   structures: Record<string, any>;
   /** Walls read by the laser: x, z, x, z, height, then how each end looks (see `finishEnds`) and the wall it goes on. They are changed in place. */
   lowWalls: number[][];
-  /** Outlines of the buildings. */
+  /** Outlines of the buildings, in the same coordinates as the walls. */
   buildings: P[][];
   /** Streets and paths of the map: nothing is ever closed across them. */
   ways: P[][];
@@ -21,6 +21,9 @@ interface Closing {
 const HELD = 0.45;
 /** Wider than this, an opening was left on purpose: a car goes through. */
 const WIDEST = 3.4;
+/** The same beside a building, whose side gate is narrower. */
+const WIDEST_BESIDE = 2.6;
+const BUILDING = -1;
 /** Cosine of the sharpest turn that a fence takes to reach what it closes with. */
 const TURN = 0.3;
 
@@ -65,12 +68,12 @@ export function closeSlits({ structures, lowWalls, buildings, ways }: Closing) {
     })),
   ];
   const pieces = strips.flatMap(({ pts }, owner) => pts.slice(1).map((b, i) => ({ owner, a: pts[i], b })));
-  const facades = buildings.flatMap((ring) => ring.map((b, i) => ({ owner: -1, a: ring[(i || ring.length) - 1], b })));
+  const facades = buildings.flatMap((ring) => ring.map((b, i) => ({ owner: BUILDING, a: ring[(i || ring.length) - 1], b })));
   const near = (p: P, reach: number, owner: number) =>
     [...pieces, ...facades]
       .filter((q) => q.owner !== owner && Math.min(q.a[0], q.b[0]) - reach < p[0] && Math.max(q.a[0], q.b[0]) + reach > p[0])
-      .map((q) => ({ at: closest(p, q.a, q.b), d: distSegment(p, q.a, q.b) }))
-      .filter((q) => q.d < reach)
+      .map((q) => ({ owner: q.owner, at: closest(p, q.a, q.b), d: distSegment(p, q.a, q.b) }))
+      .filter((q) => q.d < (q.owner === BUILDING ? Math.min(reach, WIDEST_BESIDE) : reach))
       .sort((x, y) => x.d - y.d);
   let closed = 0;
   strips.forEach(({ pts, go }, owner) => {

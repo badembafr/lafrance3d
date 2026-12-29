@@ -31,6 +31,7 @@ export interface Chamber {
   up: LockGate;
 }
 export interface Structures {
+  hedges?: { pts: P[]; type: string; l: number }[];
   lock?: {
     trim: number;
     aval: number;

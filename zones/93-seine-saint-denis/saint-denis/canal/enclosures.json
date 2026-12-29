@@ -60,10 +60,12 @@
   {
     "plot": "AJ0048",
     "kind": "house",
-    "a": [-670.62, 142.65],
+    "a": [-672.05, 142.7],
     "b": [-666.69, 142.5],
-    "gates": [{ "at": [-669.52, 142.61], "w": 1.2, "foot": true, "mapped": false }],
-    "seen": 0.27
+    "gates": [{ "at": [-669.75, 142.62], "w": 3.4, "foot": false, "mapped": false }],
+    "seen": 0.27,
+    "note": "entrée des voitures de la cour : trois voitures garées derrière sur la photo aérienne de l'IGN à 5 cm par pixel",
+    "checked": true
   },
   {
     "plot": "AJ0049",

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { besideLine } from "../../shared/geometry.ts";
 import type { Work } from "../../shared/pacing.ts";
 import { SHARP, WALL } from "../material-maps.ts";
 import { type Front, type Opening, plainBoard, type Shop, shareOpenings, surveyedBoard } from "../street/shopfronts.ts";
@@ -158,6 +159,8 @@ export interface Entry {
   openings?: { q: [number, number]; out: [number, number]; width: number; top: number }[];
   /** Underground, walls stop above the ceiling of the car parks: the part of a segment that passes over one, from 0 to 1, and that height. */
   cellars?: (a: [number, number], b: [number, number]) => { part: [number, number]; top: number }[];
+  /** Walls and fences that end against a building: no door opens there. */
+  touching?: [[number, number], [number, number]][];
   /** Height of the ground: on a slope, a facade starts where one walks, not at the lowest corner of its building. */
   street?: (x: number, z: number) => number;
 }
@@ -554,12 +557,19 @@ export function* buildBuildings(E: Entry): Work<Built> {
     else rows(h0, Math.max(2.5, Math.min(3.6, left / Math.max(1, Math.round(left / fh)))));
     const last = storeys.filter((e) => e.v + e.h < Hmax + 0.5).length - 1;
     const wanted = Math.floor(random * nb);
+    /** A wall or a fence comes across the way in. */
+    const blocked = (i: number) => {
+      const c = (i + 0.5) * cw;
+      const [x, , z] = point(segA(c), c, 0, 0.7);
+      return !!E.touching?.some(([a, b]) => besideLine([x, z], [a, b]).d < 1);
+    };
     const fits = (i: number) => {
       const c = (i + 0.5) * cw;
+      if (blocked(i)) return false;
       return step(i) - foot + 2.3 < (storeys[0]?.h ?? 0) - 0.2 && possible(c - 0.8, c + 0.8, step(i) + 0.01, step(i) + 2.4);
     };
-    // Where the street has climbed too high for a door, it opens a little lower.
-    const doorI = climb.more.length ? (climb.more.map((_, k) => (wanted + k) % nb).find(fits) ?? wanted) : wanted;
+    // Where the street has climbed too high for a door, or a wall comes against it, it opens a little further.
+    const doorI = climb.more.length || blocked(wanted) ? (Array.from({ length: nb }, (_, k) => (wanted + k) % nb).find(fits) ?? wanted) : wanted;
     const doorOk = pane && style !== 6 && fits(doorI);
     // Base, floor string courses and cornice
     if (pane || (style > 0.5 && L > 3 && !freeR)) {
@@ -1372,11 +1382,16 @@ export function* buildBuildings(E: Entry): Work<Built> {
             add(u1, u1 + 0.13, b0, b1, 0.02, WALL.plaster, 0xf0efea);
             add(u0 - 0.13, u1 + 0.13, b1, b1 + 0.14, 0.02, WALL.plaster, 0xf0efea);
             add(u0 - 0.16, u1 + 0.16, b0 - 0.1, b0, 0.05, WALL.plaster, 0xe2e0d9);
-            grille(u0 - 0.03, u1 + 0.03, b0 + 0.02, b1 - 0.04, 0.045, 1, 0x20241f);
+            const bars = c.keep ? keep : 0x20241f;
+            grille(u0 - 0.03, u1 + 0.03, b0 + 0.02, b1 - 0.04, 0.045, 1, bars);
+            // Upstairs, a window down to the knees has a rail in front of it.
+            if (j && b1 - b0 > 1.7) grille(u0 - 0.1, u1 + 0.1, b0 - 0.02, b0 + 0.5, 0.17, 1, bars);
           } else if (t === "m" && j < 2) {
-            bay(u0, u1, v + 1.25, v + 2.2, -0.13, { type: BAY.pvc, part: 1 });
-            add(u0 - 0.07, u0, v + 1.18, v + 2.27, 0.018, WALL.plaster, 0xefeee9);
-            add(u1, u1 + 0.07, v + 1.18, v + 2.27, 0.018, WALL.plaster, 0xefeee9);
+            const b0 = v + (y0 || 1.25);
+            const b1 = b0 + (y1 || 0.95);
+            bay(u0, u1, b0, b1, -0.13, { type: BAY.pvc, part: 1 });
+            add(u0 - 0.07, u0, b0 - 0.07, b1 + 0.07, 0.018, WALL.plaster, 0xefeee9);
+            add(u1, u1 + 0.07, b0 - 0.07, b1 + 0.07, 0.018, WALL.plaster, 0xefeee9);
           } else if (t === "A" && !j) {
             const b0 = 0.55;
             const b1 = 2.65;

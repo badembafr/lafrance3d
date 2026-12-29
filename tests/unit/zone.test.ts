@@ -10,7 +10,7 @@ import { azimuth, space } from "../../tools/zone/photo-coverage.ts";
 import { PointCloud } from "../../tools/zone/point-cloud.ts";
 import { references } from "../../tools/zone/reference-photos.ts";
 import { PARIS, REGIONS, regionOf } from "../../tools/zone/regions.ts";
-import { hollowOut, modelRoof } from "../../tools/zone/roofs.ts";
+import { hollowOut, modelRoof, straighten } from "../../tools/zone/roofs.ts";
 import { readCommons } from "../../tools/zone/sources/commons.ts";
 import { withoutEmail } from "../../tools/zone/sources/panoramax.ts";
 import { styleOf } from "../../tools/zone/style.ts";
@@ -152,6 +152,21 @@ test("gable roof: ridge at the right height, no hole", () => {
   const p = m.roof.pos;
   for (let i = 0; i < p.length; i += 9) area += Math.abs((p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]) - (p[i + 5] - p[i + 2]) * (p[i + 6] - p[i])) / 2;
   assert.ok(Math.abs(area - 80) < 0.1, `ground area ${area}`);
+});
+
+test("a wall above a lower roof is straight, even when the laser hesitates; a real offset stays", () => {
+  const read = (rows: string[]) => Int32Array.from(rows.join(""), (c) => (c === "#" ? 1 : 0));
+  const straight = (rows: string[]) => {
+    const faces = read(rows);
+    straighten(faces, rows[0].length, rows.length, (k, q) => (faces[k] - faces[q]) * 4);
+    return faces;
+  };
+  const wall = (length: number, high: number) => Array(length).fill("#".repeat(high).padEnd(10, "."));
+  assert.deepEqual(straight([...wall(4, 5), ...wall(2, 6), ...wall(5, 5), ...wall(2, 3), ...wall(3, 5)]), read(wall(16, 5)));
+  const wing = [...wall(8, 2), ...wall(8, 7)];
+  assert.deepEqual(straight(wing), read(wing));
+  const slope = Array.from({ length: 9 }, (_, j) => "#".repeat(j + 1).padEnd(10, "."));
+  assert.deepEqual(straight(slope), read(slope));
 });
 
 test("set-back terrace: the roof stops at the wall, nothing else is lost", () => {

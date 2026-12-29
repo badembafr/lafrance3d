@@ -265,6 +265,34 @@
   ],
   "surfaces": [
     {
+      "s": "tarmac",
+      "name": "allée privée derrière la maison blanche : enrobé, sans marquage ni bordure, photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [
+        [-850.2, 98.5],
+        [-834, 98.3],
+        [-831, 97.4],
+        [-824.6, 97.3],
+        [-822.6, 94.2],
+        [-821.5, 93],
+        [-812.6, 102.3],
+        [-815, 106],
+        [-822, 101.6],
+        [-826, 101],
+        [-847, 101.3],
+        [-849, 102.2]
+      ]
+    },
+    {
+      "s": "plates",
+      "name": "terrasse de la maison blanche, photo aérienne de l'IGN à 5 cm par pixel",
+      "poly": [[-853.3, 94.2], [-834.6, 93.2], [-834.4, 96.5], [-845.6, 96.9], [-851.8, 97.2]]
+    },
+    {
+      "s": "soil",
+      "name": "massif entre deux murets de la maison blanche",
+      "poly": [[-845.6, 96.9], [-834.4, 96.5], [-834.2, 97.9], [-846.6, 98.3]]
+    },
+    {
       "s": "asphalt",
       "name": "parvis de la résidence, enrobé clair sans joints, photo aérienne de l'IGN à 5 cm par pixel",
       "poly": [[-758.2, 157.8], [-757.6, 155], [-755.4, 153.3], [-744.4, 164.3], [-747.3, 167.2], [-749.6, 163], [-752.75, 163.7], [-755.6, 161.6]]
@@ -753,6 +781,16 @@
   ],
   "walls": [
     {
+      "name": "murets blancs du jardin de la maison blanche, photo aérienne de l'IGN à 5 cm par pixel ; hauteur supposée",
+      "pts": [[-845.6, 96.9], [-834.4, 96.5]],
+      "h": 0.45,
+      "ep": 0.25,
+      "mat": "plaster",
+      "tint": "#cfc9bb",
+      "coping": "#e6e1d5"
+    },
+    { "pts": [[-834.2, 97.9], [-846.6, 98.3], [-845.6, 99.9]], "h": 0.45, "ep": 0.25, "mat": "plaster", "tint": "#cfc9bb", "coping": "#e6e1d5" },
+    {
       "name": "murette sous le garde-corps de la place",
       "pts": [[-879.62, 69.98], [-880.35, 69.3], [-881.08, 67.96], [-881.82, 66.62], [-882.55, 65.28], [-883.3, 63.94], [-884.5, 61.6]],
       "h": 0.2,
@@ -1058,6 +1096,14 @@
     }
   ],
   "hedges": [
+    {
+      "name": "thuyas au nord de la pelouse, photo aérienne de l'IGN à 5 cm par pixel ; hauteur du laser",
+      "pts": [[-845.2, 102.8], [-840, 102.6], [-828, 102.4], [-822.8, 104.6]],
+      "l": 2.3,
+      "h": 3.3,
+      "bottom": 0,
+      "type": "thuja"
+    },
     {
       "name": "thuyas de l'immeuble",
       "pts": [[-845.4, 103.4], [-833.4, 129.6], [-826.8, 141.8], [-818.6, 159.4], [-807.8, 179.8], [-800.9, 192.6]],
@@ -2356,6 +2402,17 @@
       "a": "wait",
       "name": "worker"
     }
+  ],
+  "graffiti": [
+    {
+      "a": [-848.33, 133.12],
+      "b": [-844.85, 131.37],
+      "y": 3.1,
+      "h": 1.95,
+      "look": 0,
+      "note": "pignon de la maison éclusière : deux grandes peintures à cet endroit et de ces couleurs sur les photos à 360° du 15/04/2025 ; mots inventés"
+    },
+    { "a": [-844.94, 131.41], "b": [-841.37, 129.61], "y": 3.1, "h": 2.0, "look": 1 }
   ],
   "chimneys": [
     {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Obstacles } from "../../src/game/obstacles.ts";
 import type { Shop } from "../../src/world/street/shopfronts.ts";
+import { closeSlits } from "../../tools/zone/closures.ts";
 import { type Enclosure, sensible } from "../../tools/zone/enclosures.ts";
 import { ledges } from "../../tools/zone/ledges.ts";
 import { shopBehind } from "../../tools/zone/proof.ts";
@@ -60,4 +61,40 @@ test("one walks and drives under the floors that pass above a street", () => {
   assert.equal(raised.pushOut({ x: 5, z: 0.1 }, 0.5).hit, false);
   assert.equal(standing.hides([5, -3], [5, 3]), true);
   assert.equal(raised.hides([5, -3], [5, 3]), false);
+});
+
+test("a wall that stops just before a building goes on to it; a way for a car stays open", () => {
+  const house = [
+    [10, -5],
+    [20, -5],
+    [20, 5],
+    [10, 5],
+    [10, -5],
+  ] as [number, number][];
+  const closed = (end: number, ways: [number, number][][] = []) => {
+    const structures: Record<string, { pts: number[][] }[]> = {
+      walls: [
+        {
+          pts: [
+            [0, 0],
+            [end, 0],
+          ],
+        },
+      ],
+    };
+    closeSlits({ structures, lowWalls: [], buildings: [house], ways });
+    return structures.walls.slice(1).map((w) => w.pts);
+  };
+  assert.deepEqual(closed(9), [
+    [
+      [9, 0],
+      [10, 0],
+    ],
+  ]);
+  assert.deepEqual(closed(7), [], "three meters let a car in");
+  const path: [number, number][] = [
+    [9.5, -3],
+    [9.5, 3],
+  ];
+  assert.deepEqual(closed(9, [path]), [], "nothing is closed across a path");
 });

@@ -19,6 +19,7 @@ import type { FenceSurvey } from "./street/fences.ts";
 import type { Deck, Flight } from "./street/flights.ts";
 import type { LampSurvey } from "./street/furniture.ts";
 import type { Door } from "./street/gates.ts";
+import { buildGraffiti, facingStreet, type PaintingSurvey, scribble } from "./street/graffiti.ts";
 import { buildGround } from "./street/ground.ts";
 import { groundOf, paintOf, parkInBays } from "./street/lots.ts";
 import { buildLowWalls } from "./street/low-walls.ts";
@@ -91,6 +92,8 @@ interface Data {
       widths?: Record<string, number>;
       streetLamps?: LampSurvey[];
       tramStops?: ShelterSurvey[];
+      /** Big letters seen on a photo, from left to right, `y` above the ground. */
+      graffiti?: PaintingSurvey[];
     };
   pedestrianAreas?: number[];
   marks?: number[][];
@@ -370,6 +373,14 @@ function* assemble(
     setbacks: meters(v.setbacks),
     batches: v.batches,
     street: grounds.ground,
+    touching: [
+      ...(v.lowWalls ?? []).map((m): [V2, V2] => [
+        [m[0], m[1]],
+        [m[2], m[3]],
+      ]),
+      ...[...(O?.walls ?? []), ...(O?.grilles ?? [])].flatMap(({ pts }) => pts.slice(1).map((b, i): [V2, V2] => [pts[i], b])),
+      ...(O?.gates ?? []).map((g): [V2, V2] => [g.de, g.a]),
+    ],
     shops,
     cellars: (a, b) =>
       grounds.rooms.flatMap((room) => {
@@ -657,6 +668,20 @@ function* assemble(
     group.add(meshData(geometry, mWall, false, "quays"));
   }
   yield;
+  const paintings = scribble(
+    facingStreet(
+      [
+        ...lowWalls.map((m) => ({ pts: [[m[0], m[1]] as V2, [m[2], m[3]] as V2], h: m[4], thick: 0.22 })),
+        ...(O?.walls ?? []).map((m) => ({ pts: m.pts, h: m.h, thick: m.ep })),
+      ],
+      v.supports ?? [],
+      grounds.ground,
+      grounds.road,
+    ),
+    (v.structures?.graffiti ?? []).map((g) => ({ ...g, y: g.y + grounds.ground((g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2) })),
+  );
+  const graffiti = buildGraffiti(paintings, lite);
+  if (graffiti) group.add(graffiti);
   const separators = buildSeparators(O?.separators ?? [], grounds.ground);
   if (separators) group.add(separators);
   {

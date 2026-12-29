@@ -2573,16 +2573,18 @@
     "style": 5,
     "wall": "#eeece6",
     "accent": "#7d9a86",
-    "note": "Maison éclusière à étage, enduit blanc, barreaux aux fenêtres : photo du 15/04/2025 côté chemin ; côté canal supposé.",
+    "note": "Maison éclusière à étage, enduit blanc, barreaux vert pâle aux fenêtres, dont l'étage à garde-corps, hauteurs lues sur les photos à 360° du 15/04/2025 côté chemin ; fenêtre grillagée de l'appentis lue sur la même ; côté canal supposé.",
     "compositions": [
       {
         "heading": 62,
-        "storeys": 3.35,
-        "cols": [["v", 5.2, 1.05], ["m", 8.2, 0.42], ["m", 9.3, 0.5], ["v", 12.3, 1.15]]
+        "storeys": 2.95,
+        "keep": "#8fa892",
+        "cols": [["v", 5.2, 1.05, 1.9, 2.0], ["m", 8.4, 0.62, 2.7, 0.95], ["m", 9.6, 0.5, 2.75, 0.9], ["v", 12.3, 1.15, 1.9, 2.0]]
       },
       {
         "heading": 242,
-        "storeys": 3.35,
+        "storeys": 2.95,
+        "keep": "#8fa892",
         "cols": [["v", 2.6, 1.1], ["v", 5.6, 1.1], ["v", 8.6, 1.1]]
       },
       {
@@ -2591,7 +2593,8 @@
       },
       {
         "heading": 152,
-        "cols": []
+        "keep": "#8fa892",
+        "cols": [["v", 3.9, 1.35, 1.2, 0.95]]
       }
     ],
     "materialMap": "sharp",
@@ -2658,12 +2661,44 @@
     "wall": "#e4e2dc",
     "accent": "#6c6f6e",
     "baySpan": 3.6,
-    "note": "Bâtiment de brique peinte en blanc : façade sur le chemin plaquée d'après la photo du 15/04/2025 (Licence Ouverte), redressée.",
+    "note": "Bâtiment de brique peinte en blanc : façade sur le chemin plaquée d'après la photo du 15/04/2025 (Licence Ouverte), redressée. Arrière sur le jardin : rez-de-chaussée d'enduit crème, portes-fenêtres sans volets et balcon filant du corps haut lus sur trois photos à 360° du même jour, rez-de-chaussée du corps haut supposé.",
     "compositions": [
       {
         "heading": 242,
         "cols": [],
         "empty": true
+      },
+      {
+        "heading": 177,
+        "length": 21.93,
+        "wall": "#e2ddd1",
+        "materialMap": "brick",
+        "rects": [
+          ["m", 0, 18.94, 0, 3.6, 0.02, "#d8cdb6"],
+          ["m", 0, 18.94, 3.6, 3.78, 0.07, "#c6bfb0"],
+          ["m", 18.94, 21.9, 0, 2.6, 0.02, "#d8cdb6"],
+          ["w", 1.4, 2.5, 1.0, 2.5, -0.16],
+          ["w", 3.6, 4.7, 0.95, 2.6, -0.16],
+          ["w", 6.3, 7.4, 0.95, 2.6, -0.16],
+          ["w", 12.2, 13.3, 0.1, 2.6, -0.16],
+          ["w", 14.5, 15.6, 0.95, 2.6, -0.16],
+          ["w", 16.7, 17.8, 0.95, 2.6, -0.16],
+          ["w", 3.55, 4.7, 4.9, 7.0, -0.18],
+          ["w", 6.25, 7.4, 4.9, 7.0, -0.18],
+          ["w", 9.0, 9.55, 5.6, 6.6, -0.14],
+          ["w", 12.15, 13.3, 4.0, 6.2, -0.18],
+          ["w", 14.4, 15.55, 4.0, 6.2, -0.18],
+          ["w", 16.65, 17.8, 4.0, 6.2, -0.18],
+          ["w", 12.15, 13.3, 7.2, 9.3, -0.18],
+          ["w", 14.4, 15.55, 7.2, 9.3, -0.18],
+          ["w", 16.65, 17.8, 7.2, 9.3, -0.18],
+          ["q", 3.4, 4.85, 7.0, 7.1, 0.025, "#a8644c"],
+          ["q", 6.1, 7.55, 7.0, 7.1, 0.025, "#a8644c"],
+          ["g", 3.5, 4.75, 4.92, 5.7, 0.05, 1, "#23282b"],
+          ["g", 6.2, 7.45, 4.92, 5.7, 0.05, 1, "#23282b"],
+          ["b", 10.45, 18.9, 7.02, 7.16, 0, 0.95, "#a9b0b4"],
+          ["g", 10.45, 18.9, 7.16, 8.1, 0.9, 1, "#2a2d2e"]
+        ]
       }
     ],
     "photos": [
