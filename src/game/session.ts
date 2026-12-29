@@ -344,6 +344,7 @@ export class Session {
         pedestrians: () => this.crowd.walkers.map((m) => m.human.group.position),
         player: () => this.footprint(),
         left: () => this.rides.left,
+        open: (x, z) => country.limits.has(x, z),
         road: country.road,
         honk: (car, length, atPlayer) => this.honked(car, length, atPlayer),
       },
@@ -864,7 +865,7 @@ export class Session {
     if (this.mode === "car") return this.rides.alight();
     const offer = this.offer();
     if (offer && !offer.talks) return offer.act();
-    if (this.encounters.aboard) return this.dashboard.announce("Attends l'arrêt pour descendre");
+    if (this.encounters.aboard || this.rides.bus) return this.dashboard.announce("Attends l'arrêt pour descendre");
     if (this.canal?.boat) return this.dashboard.announce("Ralentis près d'un quai bas ou d'une échelle, ou plonge avec Espace");
     if (this.canal?.wet) return this.dashboard.announce("Nage jusqu'à un bord bas ou une échelle");
     if (this.station()) return this.useStation();
@@ -972,7 +973,7 @@ export class Session {
   }
 
   strike() {
-    if (this.mode === "foot" && !this.rides.boarding && !this.rides.hanging && !this.encounters.aboard && !this.canal?.wet && !this.pedestrian.fallen)
+    if (this.mode === "foot" && !this.rides.boarding && !this.rides.carried && !this.encounters.aboard && !this.canal?.wet && !this.pedestrian.fallen)
       this.brawl.strike();
   }
 
@@ -1006,7 +1007,7 @@ export class Session {
       Object.assign(this.walker, { x, z, y: this.country.ground(x, z) });
       this.image.cut();
     };
-    if (this.rides.hanging) return this.rides.offer();
+    if (this.rides.carried) return this.rides.offer();
     return this.encounters.offer(this.walker, leave, () => onWater() ?? this.rides.offer());
   }
 
@@ -1195,7 +1196,7 @@ export class Session {
     this.marks.animate(mode === "car" ? this.driver : null, dt);
     const { aboard } = this.encounters;
     this.view.yaw += this.rides.hang(p);
-    const steps = mode === "foot" && !this.rides.boarding && !this.rides.hanging && !this.pedestrian.fallen ? this.controls.read() : null;
+    const steps = mode === "foot" && !this.rides.boarding && !this.rides.carried && !this.pedestrian.fallen ? this.controls.read() : null;
     this.canal?.flow(dt, this.time, steps);
     const carried = steps && !aboard && this.canal?.carry(p, steps, dt, this.view.yaw);
     if (steps && !aboard && !carried) walk(p, steps, dt, this.terrain, this.view.yaw);
@@ -1221,7 +1222,7 @@ export class Session {
     if (mode === "foot") this.encounters.advance(p);
     const { boarding } = this.rides;
     if (boarding && !this.controls.lookingManually) this.view.yaw += wrapAngle(boarding.shownFrom - this.view.yaw) * Math.min(1, dt * 3.5);
-    this.view.shot = aboard ? SHOTS.tram : boarding ? SHOTS.door : mode === "foot" ? this.onWater(dt) : null;
+    this.view.shot = aboard || this.rides.bus ? SHOTS.tram : boarding ? SHOTS.door : mode === "foot" ? this.onWater(dt) : null;
     for (const { railway } of country.districts) railway.advance(dt);
     const { target } = this.view.orbit;
     const focus: V2 = mode === "flyover" ? [target.x, target.z] : [x, z];
@@ -1249,7 +1250,7 @@ export class Session {
 
   /** Nobody meets the player on the pavement: they fly, ride the tram, sail or swim. */
   private get elsewhere() {
-    return this.mode === "flyover" || this.encounters.aboard || (this.mode === "foot" && !!this.canal?.wet);
+    return this.mode === "flyover" || this.encounters.aboard || !!this.rides.bus || (this.mode === "foot" && !!this.canal?.wet);
   }
 
   /** Bushes let the player through: they bend, rustle, lose leaves, and hold back. */

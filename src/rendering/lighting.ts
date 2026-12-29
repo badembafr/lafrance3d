@@ -744,7 +744,8 @@ export function applyLighting<T extends THREE.Material>(
     const lit = m.onBeforeCompile;
     m.onBeforeCompile = (s, renderer) => {
       lit.call(m, s, renderer);
-      s.fragmentShader = s.fragmentShader.replace(
+      s.uniforms.going = m.userData.going ?? { value: 0 };
+      s.fragmentShader = `uniform float going;\n${s.fragmentShader}`.replace(
         "#include <clipping_planes_fragment>",
         `${dissolve(fineness.lite)}\n#include <clipping_planes_fragment>`,
       );

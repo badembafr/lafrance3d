@@ -11,7 +11,7 @@ import { Boarding } from "./boarding.ts";
 import { type Driver, newDriver } from "./car-driving.ts";
 import type { Sounds } from "./sounds.ts";
 import type { Mobile, Mode } from "./state.ts";
-import type { DrivingCar, Traffic } from "./traffic.ts";
+import { type DrivingCar, TERMINUS, type Traffic } from "./traffic.ts";
 
 /** A car of the street can be taken from this close to its door, in meters; and one gets out of a car that is slower than this, in m/s. */
 const TAKES = { moving: 2.4, parked: 1.8 };
@@ -21,6 +21,8 @@ const STEP = { reach: 1.7, thrown: 2.4 };
 /** Districts whose parked cars are looked at, this far around the player, in meters. */
 const AROUND = 30;
 
+/** Floor of a bus above the street, in meters. */
+const FLOOR = 0.36;
 /** Rail in front of whoever stands on that step, in their own frame. */
 const RAIL = new THREE.Vector3(0.34, 1.28, 0);
 
@@ -58,17 +60,36 @@ export class Rides {
   /** Where the player stands, behind a refuse truck, and which way it was going at the last image. */
   hanging: THREE.Object3D | null = null;
   private was = 0;
+  /** The bus that carries the player. */
+  bus: DrivingCar | null = null;
+  /** That bus, or the truck of `hanging`; it has reached the end of its line. */
+  private carrier: DrivingCar | null = null;
+  private arrived = false;
 
   constructor(private readonly host: Host) {}
 
   /** Both hands on the rail of the truck. */
+  /** Something carries the player, who does not walk meanwhile. */
+  get carried() {
+    return !!(this.hanging || this.bus);
+  }
   get grip(): Posture | null {
+    if (this.bus) return { kind: "wheel", center: RAIL, radius: 0.24, turn: 0, on: this.bus.object };
     const on = this.hanging && truckOf(this.hanging);
     return on ? { kind: "wheel", center: RAIL, radius: 0.24, turn: 0, on } : null;
   }
   /** The truck carries the player. Returns how much it has turned, in radians. */
   hang(p: Mobile): number {
     const place = this.hanging;
+    if (this.bus) {
+      if (this.bus.halt === TERMINUS && !this.arrived) this.host.announce("Terminus, tout le monde descend.");
+      this.arrived = this.bus.halt === TERMINUS;
+      const { position, rotation } = this.bus.object;
+      const turned = wrapAngle(-rotation.y - this.was);
+      this.was = -rotation.y;
+      Object.assign(p, { x: position.x, y: position.y + FLOOR, z: position.z, heading: this.was, v: 0, h: 0, vh: 0 });
+      return turned;
+    }
     if (!place) return 0;
     const at = place.getWorldPosition(new THREE.Vector3());
     const heading = -truckOf(place).rotation.y;
@@ -81,12 +102,13 @@ export class Rides {
   private behindTruck(p: Mobile): { text: string; act: () => void } | null {
     const found = this.host.traffic.crewWithin([p.x, p.z], STEP.reach);
     if (!found) return null;
-    const { who } = found;
+    const { who, truck } = found;
     if (who.visible) return { text: "Faire tomber l'éboueur", act: () => this.throwOff(who) };
     return {
       text: "Monter derrière le camion",
       act: () => {
         this.hanging = who;
+        this.ridesOn(truck);
         this.was = p.heading = -truckOf(who).rotation.y;
       },
     };
@@ -113,7 +135,10 @@ export class Rides {
   offer(): { text: string; act: () => void } | null {
     const { driver: at, walker: p, car, traffic, country } = this.host;
     if (this.hanging) return { text: "Sauter du camion", act: () => this.jumpOff() };
+    if (this.bus) return (this.bus.model.doors?.opening.value ?? 0) > 0.6 ? { text: "Descendre du bus", act: () => this.leaveBus() } : null;
     const here: [number, number] = [p.x, p.z];
+    const bus = traffic.busWithin(here, 1.9);
+    if (bus) return { text: "Monter dans le bus", act: () => this.takeBus(bus) };
     const truck = this.behindTruck(p);
     if (truck) return truck;
     const near = Math.hypot(at.x - p.x, at.z - p.z) < car.dimensions.length / 2 + 1.2 && Math.abs(at.y - p.y) < 2;
@@ -209,17 +234,44 @@ export class Rides {
     this.boarding = new Boarding(car.group, car.dimensions.length / 2, door, "out", { noise: this.noise, done }, country.ground);
   }
 
+  private takeBus(bus: DrivingCar) {
+    this.bus = bus;
+    this.ridesOn(bus);
+    this.was = -bus.object.rotation.y;
+    this.host.announce("Dans le bus. Descends au prochain arrêt.");
+  }
+  /** Through the middle door, on the side of the sidewalk. */
+  private leaveBus() {
+    const { walker: p, country } = this.host;
+    const { object, model } = this.bus!;
+    const [c, s] = [Math.cos(object.rotation.y), -Math.sin(object.rotation.y)];
+    const [along, aside] = [0.74, model.wide + 0.75];
+    Object.assign(p, { x: object.position.x + c * along - s * aside, z: object.position.z + s * along + c * aside });
+    p.y = country.ground(p.x, p.z);
+    this.release();
+  }
+  private ridesOn(v: DrivingCar) {
+    this.carrier = v;
+    this.host.traffic.carry(v);
+    this.arrived = false;
+  }
+  /** The bus or the truck goes on without the player. */
+  private release() {
+    if (this.carrier) this.carrier.lineEnd = Infinity;
+    this.carrier = this.hanging = this.bus = null;
+  }
   private jumpOff() {
     const { walker: p } = this.host;
     p.x -= Math.cos(p.heading) * 0.9;
     p.z -= Math.sin(p.heading) * 0.9;
-    this.hanging = null;
+    this.release();
   }
 
   /** Something else was asked for in the middle of it: doors shut, and a car that was about to be taken stays there. */
   giveUp() {
     const { boarding, claimed } = this;
-    this.boarding = this.claimed = this.hanging = null;
+    this.boarding = this.claimed = null;
+    this.release();
     boarding?.cancel();
     this.drop(new THREE.Vector3());
     if (!claimed) return;

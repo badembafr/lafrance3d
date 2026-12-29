@@ -105,3 +105,5 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | The metal shields of a metro entrance stood two meters high | walls are measured from the ground, and that ground is the pit | `bottom` gives the altitude of the foot of a wall that stands at the edge of a pit |
 | Shops were dark empty rooms, some with the curtains of a flat | a shop borrowed the room of any window | one room per trade, `shop-interior.ts`, cut along the street so that all its windows show the same one |
 | The name of the street was stuck on a shop window | plates were hung at the corner of a front, whatever was there | `glazed` in `street.ts`: the closest piece of wall without a window |
+| Cars queued for ever at the last meter of the map | they left it only once nobody looked | they drive on and dissolve (`going`, `rendering/vanish.ts`), then come back elsewhere |
+| The player got off a bus and was thrown 95 m away | the bus drives further than people may walk | the line ends inside `limits`: `carry` in `traffic.ts` |

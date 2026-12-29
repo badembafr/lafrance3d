@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyLighting, shared } from "../../rendering/atmosphere.ts";
-import { GLSL_VOLUMES } from "../buildings/interior.ts";
+import { GLSL_PASSENGERS, GLSL_VOLUMES } from "../buildings/interior.ts";
 import { box, cylinder, drawing, parts, text } from "../helpers3d.ts";
 
 /** Modern low-floor tram, 32 m in five sections, simplified livery without a brand. Body profile: half-width by height. */
@@ -187,82 +187,7 @@ function paneMaterial() {
             return vec4(c, min(e, t));
           }
           ${GLSL_VOLUMES}
-          float hg(vec2 p) {
-            vec3 q = fract(vec3(p.xyx) * .1031);
-            q += dot(q, q.yzx + 33.33);
-            return fract((q.x + q.y) * q.z);
-          }
-          /** Passengers sitting (two rows) and standing in the aisle: volumetric silhouettes, drawn at random for each seat. */
-          void voyageurs(vec3 ro, vec3 rd, float mo, inout float t, inout vec3 c, inout vec3 n, inout bool yes) {
-            float iz = 1. / (abs(rd.z) < 1e-3 ? 1e-3 : rd.z), t1;
-            for (int i = 0; i < 2; i++) {
-              float z = i == 0 ? .64 : -.62, tt = (z - ro.z) * iz;
-              if (tt < 0.) continue;
-              float x = ro.x + rd.x * tt, k = floor(x / .86), g = hg(vec2(k + mo * 17., float(i) * 5. + 2.));
-              if (g < .46) continue;
-              float s = mod(k, 2.) * 2. - 1.;
-              vec3 b = vec3((k + .5) * .86 - s * .02, .88, z);
-              float g2 = fract(g * 13.7), g3 = fract(g * 41.3);
-              t1 = eli(ro, rd, b + vec3(-s * .02, .33, 0.), vec3(.135, .31, .20), n, t);
-              if (t1 < t) {
-                t = t1;
-                c = garment(g2);
-                yes = true;
-              }
-              t1 = eli(ro, rd, b + vec3(s * .20, .06, 0.), vec3(.24, .085, .15), n, t);
-              if (t1 < t) {
-                t = t1;
-                c = vec3(.030, .036, .055);
-                yes = true;
-              }
-              t1 = eli(ro, rd, b + vec3(s * .035, .73, 0.), vec3(.092, .122, .076), n, t);
-              if (t1 < t) {
-                t = t1;
-                c = skinG(g3);
-                yes = true;
-              }
-              t1 = eli(ro, rd, b + vec3(s * .002, .755, 0.), vec3(.097, .114, .086), n, t);
-              if (t1 < t) {
-                t = t1;
-                c = vec3(.020, .015, .012);
-                yes = true;
-              }
-            }
-            {
-              float tt = -ro.z * iz;
-              if (tt > 0.) {
-                float x = ro.x + rd.x * tt, k = floor(x / .78), g = hg(vec2(k + mo * 23., 9.));
-                if (g > .62) {
-                  float g2 = fract(g * 13.7), g3 = fract(g * 41.3), s = g2 > .5 ? 1. : -1.;
-                  vec3 b = vec3((k + .5) * .78, .38, (g3 - .5) * .24);
-                  t1 = eli(ro, rd, b + vec3(0., 1.17, 0.), vec3(.14, .34, .21), n, t);
-                  if (t1 < t) {
-                    t = t1;
-                    c = garment(g2);
-                    yes = true;
-                  }
-                  t1 = eli(ro, rd, b + vec3(0., .45, 0.), vec3(.13, .47, .17), n, t);
-                  if (t1 < t) {
-                    t = t1;
-                    c = vec3(.028, .032, .046);
-                    yes = true;
-                  }
-                  t1 = eli(ro, rd, b + vec3(s * .03, 1.61, 0.), vec3(.092, .122, .076), n, t);
-                  if (t1 < t) {
-                    t = t1;
-                    c = skinG(g3);
-                    yes = true;
-                  }
-                  t1 = eli(ro, rd, b + vec3(0., 1.635, 0.), vec3(.097, .114, .086), n, t);
-                  if (t1 < t) {
-                    t = t1;
-                    c = vec3(.022, .017, .013);
-                    yes = true;
-                  }
-                }
-              }
-            }
-          }
+          ${GLSL_PASSENGERS}
           vec3 within(vec3 ro, vec3 rd, float day, float door, float mo, out vec3 lightmap) {
             float side = rd.z > 0. ? 1. : -1., tz = (side * 1.12 - ro.z) / (abs(rd.z) < 1e-3 ? 1e-3 * side : rd.z),
                   ty = rd.y > 0. ? (2.42 - ro.y) / max(rd.y, 1e-3) : (.38 - ro.y) / min(rd.y, -1e-3), t = min(tz, ty);
@@ -317,7 +242,7 @@ function paneMaterial() {
             {
               bool yes = false;
               vec3 n = vec3(0., 1., 0.), cp = c;
-              voyageurs(ro, rd, mo, t, cp, n, yes);
+              passengers(ro, rd, mo, vec2(-99., 99.), t, cp, n, yes);
               if (yes) {
                 c = cp * (.45 + .55 * abs(n.z) + .35 * max(n.y, 0.)) * 1.25;
                 bright = 1.;

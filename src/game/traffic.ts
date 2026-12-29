@@ -86,6 +86,11 @@ const STUDY = 0.35;
 const NEARBY = 90;
 /** Out of the district, a car stops this far from the end of its road, in meters, until nobody looks. */
 const ROAD_END = 9;
+/** There it drives on and dissolves, over this many meters. */
+const GOES_OVER = 6.5;
+const NOWHERE = [1e6, 0, 1e6] as const;
+/** Seconds left at the end of the line, where the doors stay open. */
+export const TERMINUS = Infinity;
 /** From higher than this above the street, in meters, one sees over the roofs. */
 const OVER_THE_ROOFS = 3.2;
 /** Sideways, in meters: to pass a stopped obstacle, the closest first. */
@@ -119,6 +124,8 @@ export interface DrivingCar {
   stops: number[];
   halt: number;
   served: number;
+  /** The player rides with it: where its line ends, along its way, before it leaves the map. Without them, nowhere. */
+  lineEnd: number;
   /** Distance beside the itinerary, to the right, and the one aimed at to pass an obstacle. */
   side: number;
   aim: number;
@@ -168,6 +175,8 @@ export interface Street {
   player: () => Box;
   /** The car that the player has left in the street, if there is one. */
   left: () => Box | null;
+  /** Where people may walk: the map without its edges. */
+  open: (x: number, z: number) => boolean;
   /** 0 on the sidewalk, 1 on the carriageway. */
   road: (x: number, z: number) => number;
   /** A driver honks. `atPlayer`: because of the player. */
@@ -226,6 +235,7 @@ export class Traffic {
         stops: bus ? stopsOn(itinerary, stops, model.design.dimensions.length / 2 - 2) : heavy ? binsOn(itinerary) : [],
         halt: 0,
         served: -1,
+        lineEnd: Infinity,
         side: 0,
         aim: 0,
         stuck: 0,
@@ -383,6 +393,26 @@ export class Traffic {
     const open = this.cars.filter((v) => v.model.design.door && v.v < OPENS && door(v) < reach);
     return open.sort((a, b) => door(a) - door(b))[0] ?? null;
   }
+  /** A bus with its doors open, within reach of somebody on the sidewalk. */
+  busWithin([x, z]: V2, reach: number): DrivingCar | null {
+    const beside = ({ object, model }: DrivingCar) => {
+      const [c, s] = [Math.cos(object.rotation.y), -Math.sin(object.rotation.y)];
+      const [dx, dz] = [x - object.position.x, z - object.position.z];
+      const [along, aside] = [dx * c + dz * s, dz * c - dx * s];
+      return Math.abs(along) < 5.6 && aside > 0 && aside < model.wide + reach;
+    };
+    return this.cars.find((v) => (v.model.doors?.opening.value ?? 0) > 0.6 && v.halt !== TERMINUS && beside(v)) ?? null;
+  }
+  /** The player gets on: the line ends where nobody may walk any further. */
+  carry(v: DrivingCar) {
+    const end = v.itinerary.end(v.d) - ROAD_END;
+    v.lineEnd = v.d;
+    const inside = (s: number) => {
+      const { x, z } = v.itinerary.en(s);
+      return this.street.open(x, z);
+    };
+    while (v.lineEnd < end && inside(v.lineEnd + ROAD_END)) v.lineEnd++;
+  }
   /** Whoever rides behind a refuse truck, within reach of somebody on foot, when it is slow enough; or the empty step they left. */
   crewWithin([x, z]: V2, reach: number): { truck: DrivingCar; who: THREE.Object3D } | null {
     for (const truck of this.cars) {
@@ -410,7 +440,7 @@ export class Traffic {
     if (lost >= 0) this.lost.splice(lost, 1);
     v.shadow.visible = false;
     v.model.seen(0);
-    v.v = 0;
+    v.model.going.value = v.v = 0;
   }
   /** The player is done with a car: it stays there, empty. */
   leave(v: DrivingCar, { x, y, z, heading }: { x: number; y: number; z: number; heading: number }) {
@@ -528,6 +558,11 @@ export class Traffic {
   }
 
   private rollOn(v: DrivingCar, dt: number, time: number, camera: THREE.Vector3, around: V2) {
+    const { going } = v.model;
+    if (going.value === 1) {
+      if (Math.random() < dt * 4) this.elsewhere(v, camera, around);
+      return;
+    }
     const list = this.around(v, SIGHT);
     const before = v.v;
     let from = v.d;
@@ -546,7 +581,13 @@ export class Traffic {
       const bend = Math.abs(wrapAngle(this.boxAhead(v, 7, 0).heading - v.itinerary.en(v.d).heading));
       const pace = CRUISE * v.nerve * (v.hurry > 0 ? 1.35 : 1);
       const cruise = clamp(pace - bend * 6, 2.8, pace) * (Math.abs(v.aim - v.side) > 0.3 && v.v < 3 ? 0.6 : 1);
-      const speed = Math.min(cruise, stopping(free < SIGHT ? free - GAP : Infinity), stopping(this.redLight(v, time)), this.nextStop(v, dt));
+      const speed = Math.min(
+        cruise,
+        stopping(free < SIGHT ? free - GAP : Infinity),
+        stopping(this.redLight(v, time)),
+        this.nextStop(v, dt),
+        Math.max(0.5, stopping(v.lineEnd - v.d)),
+      );
       v.v += clamp(speed - v.v, -8 * dt, 2.2 * dt);
       if (v.v < 0.05 && speed < 0.3) v.v = 0;
       v.stuck = free < GAP + 1 && v.v < 0.4 ? v.stuck + dt : Math.max(0, v.stuck - dt * 2);
@@ -567,8 +608,13 @@ export class Traffic {
       // Not everybody at the same time: two cars nose to nose would start again together.
       else if (v.stuck > PATIENCE.back / v.nerve) [v.back, v.stuck] = [2.5, PATIENCE.around];
     }
-    const end = v.itinerary.end(v.d) - ROAD_END;
-    if (v.d > end && !(Math.random() < dt * 4 && this.unseen(v.object.position, camera) && this.elsewhere(v, camera, around))) [v.d, v.v] = [end, 0];
+    if (v.d > v.lineEnd) [v.d, v.v, v.halt] = [v.lineEnd, 0, TERMINUS];
+    going.value = clamp((v.d - v.itinerary.end(v.d) + ROAD_END) / GOES_OVER, 0, 1);
+    if (going.value === 1) {
+      this.boxes.delete(v);
+      v.object.position.set(...NOWHERE);
+      return;
+    }
     // Checked now and then: a car far behind is worth more in the next street.
     if (Math.random() < dt * 0.6 && d2([v.object.position.x, v.object.position.z], around) > LEFT_BEHIND) this.elsewhere(v, camera, around);
     if (Math.abs(v.d - from) > 3) from = v.d;
@@ -577,6 +623,7 @@ export class Traffic {
     this.boxes.set(v, p);
     const heading = p.heading + (v.back > 0 || v.v < 0.2 ? 0 : clamp((v.aim - v.side) * 0.4, -SWERVE, SWERVE));
     const steering = clamp(wrapAngle(v.itinerary.en(v.d + 2.6).heading - p.heading) * 0.9 + heading - p.heading, -0.55, 0.55);
+    v.model.doors?.move(v.halt > 1.4 && v.v < 0.05, dt);
     v.model.roll(v.d - from, steering, v.v < before - dt * 0.6 || v.v < 0.3 ? 1 : 0, v.answer > 0.32 || (v.answer > 0 && v.answer < 0.18));
     const { ground } = this.street;
     const y = ground(p.x, p.z);
@@ -651,6 +698,7 @@ export class Traffic {
 
   /** Puts a car somewhere else on its itinerary, out of sight, in the streets around the player if it goes there. */
   private elsewhere(v: DrivingCar, camera: THREE.Vector3, around: V2) {
+    if (v.lineEnd < Infinity) return false;
     const { itinerary } = v;
     const spots: { d: number; note: number; p: THREE.Vector3 }[] = [];
     const away = ({ x, z }: { x: number; z: number }) => d2([x, z], around);
@@ -669,6 +717,7 @@ export class Traffic {
     for (const [o, other] of this.boxes) if (o !== v && touch(box, other, 3)) return false;
     if (this.others.some((o) => touch(box, o, 3))) return false;
     Object.assign(v, { d, v: 4, side: 0, aim: 0, stuck: 0, back: 0, waiting: 0, behind: 0, halt: 0, served: -1 });
+    v.model.going.value = 0;
     v.object.rotation.y = -box.heading;
     v.model.refuse?.back();
     this.boxes.set(v, box);

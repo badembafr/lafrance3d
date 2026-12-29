@@ -7,7 +7,7 @@ import type { V2 } from "../../../shared/coordinates.ts";
 import { d2 } from "../../../shared/geometry.ts";
 import { drawing, text } from "../../helpers3d.ts";
 import { assemble, FAR, NEAR, shadowShell, wheel } from "./assembly.ts";
-import { BUS } from "./bus.ts";
+import { BUS, BusDoors } from "./bus.ts";
 import type { CarDesign } from "./design.ts";
 import { cockpit, Door, type Doorway } from "./door.ts";
 import { ESTATE } from "./estate.ts";
@@ -89,6 +89,10 @@ export interface TrafficCar {
   seen: (from: number) => void;
   /** Somebody can be guessed at the wheel, or nobody. */
   occupied: (yes: boolean) => void;
+  /** From 0 to 1: it leaves the map, grain by grain. */
+  going: { value: number };
+  /** Doors of a bus. */
+  doors: BusDoors | null;
   /** Hopper and crew of a truck that empties the bins. */
   refuse: RefuseBody | null;
   /** Its driver's door, cut out for as long as it is needed. */
@@ -114,7 +118,8 @@ export function trafficCar(
   const someone = 0.13 + ((hue * 0.6180339) % 0.85);
   const driver = { value: someone };
   const steering = { value: 0 };
-  const material = paint(design, { lights, moving: true, simple: lite, inside: true, dirt: DIRT, driver, steering });
+  const doors = kind === "bus" ? new BusDoors() : null;
+  const material = paint(design, { lights, moving: true, simple: lite, inside: true, dirt: DIRT, driver, steering, opening: doors?.opening });
   material.color.set(hue);
   const body = new THREE.Mesh(lite ? far.body : near.body, material);
   const shadow = new THREE.Mesh(shell, shadowMaterial);
@@ -126,6 +131,7 @@ export function trafficCar(
   if (destination) group.add(destinationSigns(destination));
   const refuse = kind === "refuse" ? new RefuseBody() : null;
   if (refuse) group.add(refuse.group);
+  if (doors) group.add(doors.group);
   const rubber = colored(true);
   const wheels = positionsOf(design).map(({ x, y, z, side, front }) => {
     const steered = new THREE.Object3D();
@@ -137,6 +143,12 @@ export function trafficCar(
     group.add(steered.add(face.add(spinning)));
     return { steered, spinning, front, side };
   });
+  const going = { value: 0 };
+  group.traverse((o) => {
+    // Everything but the crew of a truck, who share one material with the others.
+    const own = o instanceof THREE.Mesh ? (o.material as THREE.Material).userData : null;
+    if (own?.vanishes && own.key !== "people") own.going = going;
+  });
   const { dimensions: size, lamps } = design;
   const scale = [long, tall, wide];
   let angle = 0;
@@ -144,6 +156,8 @@ export function trafficCar(
   return {
     group,
     refuse,
+    going,
+    doors,
     wide: (size.track + 0.13) * wide,
     design: {
       ...design,
