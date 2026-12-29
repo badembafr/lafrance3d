@@ -452,6 +452,8 @@ export function applyLighting<T extends THREE.Material>(
     height?: number;
     mobile?: boolean /** Simplified light: two shadow reads instead of five, bounces without direction. */;
     foliage?: boolean;
+    /** Large flat surface that also casts a shadow: its points are looked at this far in front of it, in meters, or a low sun would draw stripes on it. */
+    flat?: number;
   } = {},
 ): T {
   if (m.userData.lit) return m;
@@ -728,10 +730,13 @@ export function applyLighting<T extends THREE.Material>(
         ["roughnessmap_fragment", "roughnessMap, vRoughnessMapUv"],
       ])
         s.fragmentShader = s.fragmentShader.replace(`#include <${k}>`, C[k].replaceAll(`texture2D( ${u} )`, `texture2D( ${u}, skew )`));
-    if (m.userData.key === "people" && !fineness.lite)
-      s.fragmentShader = s.fragmentShader.replace("#include <shadowmap_pars_fragment>", shadows(8, true, 0.013, 0.045));
+    const skin = o.flat ?? (m.userData.key === "people" && !fineness.lite ? 0.045 : 0);
+    if (skin && !fineness.lite) s.fragmentShader = s.fragmentShader.replace("#include <shadowmap_pars_fragment>", shadows(8, true, 0.013, skin));
     if (o.foliage || fineness.lite)
-      s.fragmentShader = s.fragmentShader.replace("#include <shadowmap_pars_fragment>", shadows(o.foliage ? 3 : 5, false, o.foliage ? 0.05 : 0.03));
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <shadowmap_pars_fragment>",
+        shadows(o.foliage ? 3 : 5, false, o.foliage ? 0.05 : 0.03, skin),
+      );
     if (o.mobile)
       s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n gl_FragColor.a = 0.;");
   };

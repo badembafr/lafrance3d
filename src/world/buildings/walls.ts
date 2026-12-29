@@ -84,7 +84,7 @@ export function wallMaterial() {
       );
   };
   material.userData.key = "wall";
-  return applyLighting(material, { fixed: "wall" });
+  return applyLighting(material, { fixed: "wall", flat: 0.08 });
 }
 
 /** Marks a slate roof in the attribute `ton`, whose last channel is 255 for a surveyed tint. */
@@ -153,7 +153,7 @@ export function roofMaterial(photo: THREE.Texture) {
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(normalize(nT + slopeT), 0.)).xyz);");
   };
   material.userData.key = "roof";
-  return applyLighting(material);
+  return applyLighting(material, { flat: 0.16 });
 }
 
 /** Bays: frames, glazing with a room behind, curtains, roller shutters, doors, shop windows. */
