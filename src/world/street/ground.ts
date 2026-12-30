@@ -1273,12 +1273,8 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
             float w = fwidth(rp) + .01;
             if (hc > (rt > .5 ? .74 : .88)) {
               float dn = 1. - smoothstep(-w, w, rp), tone = ha(cel + 13.);
-              cM *= mix(1., tone > .5 ? .60 + .3 * ha(cel + 17.) : 1.06 + .2 * tone, dn);
+              cM *= mix(1., tone > .5 ? .80 + .14 * ha(cel + 17.) : 1.04 + .1 * tone, dn);
               rM.xy = mix(rM.xy, vec2(.5), dn * .35);
-              float jt = (1. - smoothstep(.018, .034 + w, abs(rp + (g2.r - .5) * .03))) * smoothstep(.15, .5, g2.g + .2);
-              jt *= step(.45, ha(cel + 19.));
-              cM = mix(cM, vec3(.014), jt * .85);
-              rM.z = mix(rM.z, .38, jt);
             }
             float fi = max(max(g1.b, texture2D(wear, P / 6.1 + .5).b),
                            max(texture2D(wear, P.yx / 8.7 + .21).b, texture2D(wear, P / 4.3 + .77).b * .7)) *
@@ -1290,9 +1286,9 @@ function groundMaterial(photo: THREE.Texture, texture: THREE.Texture, texture2: 
           float seam = bs(P * .11 + 3.), wide = abs(seam - .5) / max(length(vec2(dFdx(seam), dFdy(seam))) / max(step1, 1e-5), .02);
           if (rt > .5) {
             // Long cracks closed with a wavy band of tar
-            float tar = (1. - smoothstep(.030, .042 + step1, wide + (g2.g - .5) * .02)) * smoothstep(.40, .52, bs(P * .031 + 9.)) * (1. - smoothstep(18., 60., dM));
-            cM = mix(cM, vec3(.018, .018, .019), tar * .85);
-            rM.z = mix(rM.z, .72, tar);
+            float tar = (1. - smoothstep(.030, .042 + step1, wide + (g2.g - .5) * .02)) * smoothstep(.56, .68, bs(P * .031 + 9.)) * (1. - smoothstep(12., 34., dM));
+            cM = mix(cM, cM * .55, tar * .7);
+            rM.z = mix(rM.z, .8, tar);
             rM.xy = mix(rM.xy, vec2(.5), tar * .7);
             cM *= 1. - .16 * smoothstep(.45, .8, g3.r);
             if (can > .5) {

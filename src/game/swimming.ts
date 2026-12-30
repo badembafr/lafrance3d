@@ -68,12 +68,14 @@ export class Swimmer {
   exit(p: V2, y: number, walls: Terrain["walls"], reach = BANK.near, high = BANK.high, grab = CATCH): Exit | null {
     let best: Exit | null = null;
     let cost = Infinity;
+    const surface = this.water.levelAt(p) ?? -Infinity;
     for (let r = 0.55; r <= reach + 0.7; r += 0.35)
       for (let k = 0; k < 24; k++) {
         const q: V2 = [p[0] + Math.cos((k * Math.PI) / 12) * r, p[1] + Math.sin((k * Math.PI) / 12) * r];
         if (this.water.levelAt(q) !== null) continue;
         const up = this.ground(...q);
-        if (up - y > high || up - y < -1.5) continue;
+        // Under a building of the lock there is no water either: lower than the surface, it is a hole, not a bank.
+        if (up - y > high || up - y < -1.5 || up < surface - 0.15) continue;
         const free = walls.pushOut({ x: q[0], z: q[1] }, 0.3, true);
         const to: V2 = [q[0] + free.x, q[1] + free.z];
         if (Math.hypot(free.x, free.z) > 0.6 || this.water.levelAt(to) !== null) continue;

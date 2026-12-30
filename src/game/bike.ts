@@ -227,10 +227,9 @@ export class Bike {
     this.cyclist = who ? new Human(who) : null;
     if (this.cyclist) {
       const c = helmet(player ? 0x17181b : color ^ 0x303030);
-      c.position.set(0.016, 0.083, 0);
-      c.rotation.z = -0.1;
-      c.scale.setScalar(0.96);
+      c.position.set(0.012, 0.15, 0);
       this.cyclist.tagline(c, "head");
+      this.cyclist.bareForehead();
       this.body.add(this.cyclist.group);
     }
     this.headlight.position.set(0.3, 0.75, 0);

@@ -265,6 +265,33 @@ function geometry(name: string) {
   return made;
 }
 
+/** How far a forehead goes, in meters ahead of the feet: what is beyond, up there, is the visor of a cap. */
+const FOREHEAD = 0.13;
+/** The same person without the visor of a cap, which has no room under a helmet. */
+function withoutVisor(name: string) {
+  const already = shapes.get(`${name} bare`);
+  if (already) return already;
+  const made = geometry(name).map((whole) => {
+    const p = whole.attributes.position;
+    let top = 0;
+    for (let k = 0; k < p.count; k++) top = Math.max(top, p.getY(k));
+    const visor = (k: number) => p.getX(k) > FOREHEAD && p.getY(k) > top - 0.1;
+    const corners = (whole.index as THREE.BufferAttribute).array;
+    const kept: number[] = [];
+    for (let k = 0; k < corners.length; k += 3) {
+      const three = [corners[k], corners[k + 1], corners[k + 2]];
+      if (!three.some(visor)) kept.push(...three);
+    }
+    const g = new THREE.BufferGeometry();
+    for (const k in whole.attributes) g.setAttribute(k, whole.attributes[k]);
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(kept), 1));
+    g.boundingSphere = whole.boundingSphere;
+    return g;
+  });
+  shapes.set(`${name} bare`, made);
+  return made;
+}
+
 const LEGS = [13, 14, 15, 16, 17, 18, 19, 20];
 
 export class Human {
@@ -314,6 +341,8 @@ export class Human {
       this.bones.push(bone);
       this.group.add(bone);
     }
+    // Left alone, three.js measures the body in its first pose, folded on itself, and hides it as soon as the hips leave the picture.
+    this.mesh.boundingSphere = new THREE.Sphere(V(0, 0.8), 2);
     this.group.add(this.mesh);
     this.become(name, look);
     this.walk(0, 0);
@@ -366,6 +395,11 @@ export class Human {
   gaze = 0;
   private turned = 0;
 
+  /** Before a helmet goes on. */
+  bareForehead() {
+    this.shape = withoutVisor(this.name);
+    this.mesh.geometry = this.shape[this.level];
+  }
   /** Bones of the head and torso, to attach a helmet or a bag. */
   tagline(object: THREE.Object3D, where: "head" | "torso") {
     this.bones[where === "head" ? HEAD : TORSO].add(object);

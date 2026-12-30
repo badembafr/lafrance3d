@@ -3,7 +3,7 @@ import { applyLighting } from "../../rendering/atmosphere.ts";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-/** City helmet: vented shell, short visor and straps. Frame of the head joint. */
+/** City helmet: vented shell and straps. Frame of the head joint. */
 export function helmet(hue = 0xf0efea) {
   const geometry = new THREE.SphereGeometry(1, 72, 44, 0, Math.PI * 2, 0, Math.PI * 0.56);
   const p = geometry.attributes.position;
@@ -12,7 +12,8 @@ export function helmet(hue = 0xf0efea) {
   const color2 = new THREE.Color(0x101214);
   for (let k = 0; k < p.count; k++) {
     const x = p.getX(k);
-    const y = p.getY(k);
+    // The forehead and the eyes stay clear: the edge rises toward the front.
+    const y = Math.max(p.getY(k), -0.19 + 0.25 * Math.max(0, p.getX(k)));
     const z = p.getZ(k);
     const cord = [-0.62, -0.22, 0.22, 0.62].map((l) => Math.abs(z - l * (0.55 + 0.45 * y)) / 0.085);
     const m = Math.min(...cord);
@@ -23,25 +24,25 @@ export function helmet(hue = 0xf0efea) {
   }
   geometry.setAttribute("color", new THREE.BufferAttribute(c, 3));
   geometry.computeVertexNormals();
-  geometry.scale(0.122, 0.112, 0.096);
+  geometry.scale(0.124, 0.114, 0.103);
+  // Like the head under it, it dissolves when the camera comes too close.
+  const close = { userData: { vanishes: true } };
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(
     geometry,
     applyLighting(
-      new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.18, side: THREE.DoubleSide }),
+      new THREE.MeshPhysicalMaterial({
+        ...close,
+        vertexColors: true,
+        roughness: 0.42,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.18,
+        side: THREE.DoubleSide,
+      }),
       { mobile: true },
     ),
   );
-  const black = applyLighting(new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.8 }), { mobile: true });
-  const vis = new THREE.Mesh(
-    new THREE.TorusGeometry(0.103, 0.011, 8, 32, Math.PI * 0.72)
-      .rotateX(Math.PI / 2)
-      .rotateY(Math.PI * 0.36 + Math.PI)
-      .scale(1.18, 0.7, 0.98),
-    black,
-  );
-  vis.position.set(0.012, 0.004, 0);
-  void vis;
+  const black = applyLighting(new THREE.MeshStandardMaterial({ ...close, color: 0x15171a, roughness: 0.8 }), { mobile: true });
   group.add(mesh);
   for (const s of [-1, 1])
     for (const x of [0.055, -0.045])

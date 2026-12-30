@@ -133,3 +133,13 @@ test("a swimmer falls in, floats at the level of the water, and gets out by a la
   assert.ok(p.z > 6);
   assert.equal(swimmer.advance(p, STILL, 1 / 60, terrain, 0), false);
 });
+
+test("a hole lower than the water is not a bank", () => {
+  const { water, lock, terrain } = canal();
+  const ground = (x: number, z: number) => (water.levelAt([x, z]) === null ? LOW - 1 : terrain.ground(x, z));
+  const swimmer = new Swimmer(water, [], ground, lock.deck, () => {});
+  const p = Object.assign(newWalker(), { x: -50, z: 2, y: LOW, heading: Math.PI / 2 });
+  terrain.walls.y = LOW;
+  for (let t = 0; t < 12; t += 1 / 60) swimmer.advance(p, { ...STILL, advance: 1 }, 1 / 60, terrain, Math.PI / 2);
+  assert.notEqual(water.levelAt([p.x, p.z]), null, "still in the water");
+});
