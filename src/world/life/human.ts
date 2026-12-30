@@ -30,7 +30,7 @@ export const PLAYER = "tracksuit";
 /** Everybody else, in the order in which they arrive: the first ones are enough to start, and a phone stops after `POCKET`. */
 export const PEDESTRIANS = [
   "denim",
-  "scarf",
+  "checked",
   "hoodie",
   "jacket",
   "courier",
@@ -41,7 +41,7 @@ export const PEDESTRIANS = [
   "pink",
   "sweatshirt",
   "blazer",
-  "kamis",
+  "knit",
   "green",
   "leather",
   "sporty",
@@ -57,6 +57,12 @@ export const PEDESTRIANS = [
   "blue",
   "brown",
   "shorts",
+  "elder",
+  "aviator",
+  "safari",
+  "purple",
+  "jeans",
+  "curls",
 ];
 export const WORKER = "worker";
 const FIRST = 9;
@@ -768,44 +774,78 @@ export class Human {
     this.applied();
   }
   /** Fists up and blows, over whatever the legs are doing: called right after `walk`. */
-  spar({ guard, blow, reach, recoil }: Sparring) {
+  spar({ guard, blow, reach, recoil, block = 0 }: Sparring) {
     const kicks = blow === "kick" ? reach : 0;
     const punches = blow && blow !== "kick" ? reach : 0;
-    // The shoulders give the punch, the back gives way under the ones received.
-    const twist = this.rot(0, punches * (blow === "left" ? -0.5 : 0.62), 0.42 * recoil + 0.3 * kicks - 0.1 * guard - 0.12 * punches);
+    const lefts = blow === "left" || blow === "hook";
+    const tall = this.L[HEAD].y / 1.68;
+    const stands = guard * (this.doing === "gait" ? 0 : 1);
+    const feet = [15, 19].map((i) => this.p[i].clone());
+    if (stands > 0.05) this.squares(stands, punches * (lefts ? 0.7 : 1), blow === "uppercut" ? punches : 0);
+    // The hips and the shoulders give the punch, the back gives way under the ones received.
+    const turned = punches * (lefts ? (blow === "hook" ? 0.95 : -0.3) : 0.75) - 0.36 * stands;
+    const twist = this.rot(0.12 * punches * (lefts ? 1 : -1), turned + 0.3 * recoil, 0.42 * recoil + 0.3 * kicks - 0.12 * guard - 0.1 * punches);
     const half = new THREE.Quaternion().slerp(twist, 0.5);
     this.q[BACK].premultiply(half);
     this.q[TORSO].premultiply(twist);
-    for (const i of [NECK, HEAD]) this.q[i].premultiply(half.setFromAxisAngle(ACROSS, 0.55 * recoil - 0.1 * guard));
+    // The eyes stay on the other one, chin down.
+    for (const i of [NECK, HEAD]) this.q[i].premultiply(half.setFromEuler(new THREE.Euler(0, 0.2 * recoil, 0.55 * recoil - 0.16 * guard, "YZX")));
     this.follow(BACK);
     this.follow(TORSO);
-    const tall = this.L[HEAD].y / 1.68;
+    if (stands > 0.05 && !kicks) this.plants(stands, punches * (lefts ? 0 : 1), feet);
     if (kicks) {
+      // The knee comes up first, then the foot leaves.
       const { x, y, z } = this.p[13 + 4];
-      this.leg(1, V(x + 0.35 + 0.5 * kicks, (y - 0.12) * kicks, z * (1 - kicks)), V(1, 0.6, 0.1), 0, 0.5 * kicks);
+      const out = clamp((kicks - 0.35) / 0.65, 0, 1);
+      this.leg(
+        1,
+        V(x + 0.3 * Math.min(1, kicks * 2) + 0.55 * out, (y - 0.3 + 0.22 * out) * Math.min(1, kicks * 1.8), z * (1 - kicks)),
+        V(1, 0.6, 0.1),
+        0,
+        0.5 * kicks,
+      );
     }
-    const up = Math.max(guard, punches);
+    const up = Math.max(guard, punches, block);
     if (up > 0.01)
       for (const k of [0, 1] as const) {
         const s = k ? 1 : -1;
         const i = 5 + k * 4;
-        const strikes = punches && (blow === "left") === !k ? punches : 0;
+        const strikes = punches && lefts === !k ? punches : 0;
         this.follow(i);
         this.follow(i + 1);
         this.follow(i + 2);
         const hangs = this.follow(i + 3).clone();
-        const goal = V(k ? 0.27 : 0.36, 1.37 * tall, s * 0.13).lerp(V(0.74, 1.46 * tall, s * 0.02), strikes);
+        // One fist ahead of the other, both against the cheeks; higher and tighter to stop a blow.
+        const goal = V(k ? 0.25 : 0.37, 1.39 * tall, s * 0.13).lerp(V(0.27, 1.53 * tall, s * 0.075), block);
+        const way = strikes ? PATHS[blow as Fist] : null;
+        if (way) goal.copy(along(goal, V(way.by[0], way.by[1] * tall, s * way.by[2]), V(way.to[0], way.to[1] * tall, s * way.to[2]), strikes));
         this.arm(
           k,
           hangs.lerp(goal, up),
-          V(-0.2, -1 + 0.6 * strikes, s * (0.35 + 0.5 * strikes)),
-          V(0.45 + strikes, 0.9 * (1 - strikes), -s * 0.15),
+          way ? V(-0.2, -1 + (way.elbow + 1) * strikes, s * (0.35 + 0.65 * strikes)) : V(-0.2, -1, s * 0.35),
+          way
+            ? V(0.45 + strikes * way.points[0], 0.9 * (1 - strikes) + strikes * way.points[1], s * (-0.15 + strikes * way.points[2]))
+            : V(0.35, 0.95, -s * 0.15),
           V(-0.3 * (1 - strikes), -strikes, -s * (1 - strikes)),
         );
       }
     this.atRest();
     if (up > 0.3) this.fists();
     this.applied();
+  }
+  /** Boxing stance: hips low and turned, springing a little, and going forward with the blow. */
+  private squares(how: number, strikes: number, rises: number) {
+    const spring = 0.5 + 0.5 * Math.sin(this.t * 8.5);
+    this.p[BASIN].add(V(0.07 * strikes * how, (-0.075 - 0.016 * spring + 0.05 * rises) * how, 0));
+    this.q[BASIN].premultiply(this.rot(0, (-0.4 + 0.5 * strikes) * how, 0));
+  }
+  /** Left foot ahead, right foot behind, whose heel comes up when that side strikes. `was`: where the feet were. */
+  private plants(how: number, pushes: number, was: THREE.Vector3[]) {
+    for (const k of [0, 1] as const) {
+      const rest = V(0, this.L[15 + k * 4].y, 0);
+      const goal = k ? V(-0.21, 0.035 * pushes, 0.15) : V(0.23, 0, -0.1);
+      this.leg(k, was[k].clone().sub(rest).lerp(goal, how), V(1, 0.1, k ? 0.35 : -0.1), (k ? -0.75 + 0.5 * pushes : -0.15) * how, -0.35 * pushes * k);
+    }
   }
   /** Fingers bent into the palms. */
   private fists() {
@@ -1012,9 +1052,21 @@ const FLIGHT = 0.36;
 const RISES = 0.9;
 const TURN = new THREE.Quaternion();
 const ACROSS = V(0, 0, 1);
-export type Blow = "left" | "right" | "kick";
-/** Somebody who fights: fists up from 0 to 1, a blow and how far it goes, and how much they have just been shaken. */
+type Fist = "left" | "right" | "hook" | "uppercut";
+export type Blow = Fist | "kick";
+/** Way of a fist, from the guard: what it curves by, where it lands (ahead, up, out of the axis), how high the elbow goes, where the fingers point. */
+const PATHS: Record<Fist, { by: Triple; to: Triple; elbow: number; points: Triple }> = {
+  left: { by: [0.55, 1.44, 0.1], to: [0.78, 1.47, -0.02], elbow: -0.35, points: [1, 0, 0] },
+  right: { by: [0.5, 1.45, 0.12], to: [0.8, 1.47, -0.04], elbow: -0.3, points: [1, 0, 0] },
+  hook: { by: [0.5, 1.4, 0.72], to: [0.56, 1.5, -0.14], elbow: 0.25, points: [0.35, 0, -1] },
+  uppercut: { by: [0.42, 0.78, 0.2], to: [0.5, 1.56, -0.04], elbow: -0.9, points: [0.25, 1, 0] },
+};
+type Triple = [number, number, number];
+/** A point on the curve that goes from `a` to `c`, pulled by `b`. */
+const along = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, t: number) => a.clone().lerp(b, t).lerp(b.clone().lerp(c, t), t);
+/** Somebody who fights: fists up from 0 to 1, a blow and how far it goes, how much they have just been shaken, and forearms up to stop a blow. */
 export interface Sparring {
+  block?: number;
   guard: number;
   blow: Blow | null;
   reach: number;

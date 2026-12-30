@@ -22,7 +22,7 @@ interface Person {
   /** Side of the sheet, in pixels; the player is seen from closer than anybody. */
   side?: number;
 }
-/** Name in the game, and where it comes from: adults only, everyday clothes, no uniform of the state. */
+/** Name in the game, and where it comes from: adults only, everyday clothes, no uniform of the state and no sign of any religion, whichever it is. */
 export const PEOPLE: Record<string, Person> = {
   hoodie: { from: "Adults/Male_Adult_04" },
   denim: { from: "Adults/Male_Adult_12" },
@@ -38,13 +38,15 @@ export const PEOPLE: Record<string, Person> = {
   hood: { from: "Adults/Male_Adult_18" },
   brown: { from: "Adults/Male_Adult_20", bare: ["arms"] },
   shorts: { from: "Adults/Male_Adult_01", bare: ["arms", "legs"] },
-  kamis: { from: "Adults/Male_Adult_15", whole: true },
+  knit: { from: "Adults/Male_Adult_02" },
+  elder: { from: "Adults/Male_Adult_03" },
+  safari: { from: "Adults/Male_Adult_05" },
+  jeans: { from: "Adults/Male_Adult_11" },
   courier: { from: "Professions/Delivery_Male_01" },
   worker: { from: "Professions/Construction_Male_07" },
   office: { from: "Professions/Business_Male_07" },
   pink: { from: "Adults/Female_Adult_01" },
   skirt: { from: "Adults/Female_Adult_02", bare: ["legs"] },
-  scarf: { from: "Adults/Female_Adult_06", whole: true },
   jacket: { from: "Adults/Female_Adult_07" },
   grey: { from: "Adults/Female_Adult_08", bare: ["arms"] },
   cardigan: { from: "Adults/Female_Adult_09" },
@@ -53,6 +55,10 @@ export const PEOPLE: Record<string, Person> = {
   blazer: { from: "Adults/Female_Adult_14" },
   redhead: { from: "Adults/Female_Adult_15", bare: ["legs"] },
   green: { from: "Adults/Female_Adult_17", bare: ["arms"] },
+  purple: { from: "Adults/Female_Adult_03" },
+  aviator: { from: "Adults/Female_Adult_04" },
+  checked: { from: "Adults/Female_Adult_05" },
+  curls: { from: "Adults/Female_Adult_11", whole: true },
   suit: { from: "Professions/Business_Female_02" },
 };
 

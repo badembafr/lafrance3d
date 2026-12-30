@@ -7,7 +7,7 @@ const TOPS = [
 ];
 const BOTTOMS = [0x2a3242, 0x1d1e21, 0x54575b, 0x8d7b5d, 0x4a5a75, 0x4c4a3d, 0x6b6f76, 0xb5a88f];
 /** Clothes made of one piece of cloth: top and bottom change together. */
-const ONE_PIECE = new Set(["kamis", "scarf"]);
+const ONE_PIECE = new Set(["curls"]);
 /** A working outfit has its own colors. */
 const NEVER = new Set(["worker"]);
 
