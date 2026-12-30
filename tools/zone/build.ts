@@ -22,6 +22,7 @@ import { ledges } from "./ledges.ts";
 import { AROUND, type Around, lighting } from "./lighting.ts";
 import { lowObjects } from "./low-objects.ts";
 import { markings } from "./markings.ts";
+import { drawnBy } from "./ownership.ts";
 import { PointCloud, readPointCloud } from "./point-cloud.ts";
 import { judge } from "./proof.ts";
 import { withRecipes } from "./recipes.ts";
@@ -34,9 +35,11 @@ import { erase, type Reach, type RetainingWall, reaches, type Structures, suppor
 import { balconies, fronts, near, type Style, sharedWall, styleOf } from "./style.ts";
 import { canopies, detectBushes, detectTrees, shrubsOf, type Tree } from "./trees.ts";
 import { centimeters, waterOf } from "./water.ts";
-import { findZone } from "./zone-index.ts";
+import { boundsOfAll, findZone } from "./zone-index.ts";
 
 throughProxy();
+/** How far a building astride the side of the district may go on, in meters. */
+const ASTRIDE = 80;
 /** `--walls`: only reads the walls again, in half a minute, and leaves the rest of the district as it is. */
 const { values: a } = parseArgs({ options: { zone: { type: "string" }, walls: { type: "boolean", default: false } } });
 const id = findZone(FOLDERS.output, a.zone);
@@ -54,6 +57,13 @@ const slabs = [];
 for (const d of z.lidar) slabs.push((await download(d.pointCloud, { source: "pointClouds", ext: "copc.laz", delay: 1_800_000 })).bytes);
 const pointCloud = await readPointCloud(slabs, e, new Set([4, 5, 6]));
 dit(`${pointCloud.x.length} building and vegetation points`);
+/** Those of whole roofs, past the sides of the district. */
+const roofPoints = await readPointCloud(
+  slabs,
+  { xmin: e.xmin - ASTRIDE, ymin: e.ymin - ASTRIDE, xmax: e.xmax + ASTRIDE, ymax: e.ymax + ASTRIDE },
+  new Set([6]),
+);
+const districts = boundsOfAll(FOLDERS.output, ORIGIN);
 
 const output: Record<string, unknown> = { origin: ORIGIN, bounds: e };
 
@@ -110,7 +120,11 @@ const basins: Reach[] = structures?.lock
       (x, z2) => raw(x + ORIGIN.x, ORIGIN.y - z2),
       surface && ((x, z2) => read(surface, x + ORIGIN.x, ORIGIN.y - z2)),
       surveyed,
-    ),
+      // Steps that end inside a building need a door that we do not have: without it, they are a slab across its windows.
+    ).filter(({ quad }) => {
+      const head: P = [(quad[2][0] + quad[3][0]) / 2 + ORIGIN.x, ORIGIN.y - (quad[2][1] + quad[3][1]) / 2];
+      return !z.buildings.some((b: any) => b.polys.some((p: P[][]) => inPolygon(head, p)));
+    }),
   ];
   output.flights = flights;
   dit(`${flights.length} flights of steps and footbridges, ${surveyed.length} of them surveyed by hand`);
@@ -312,13 +326,10 @@ const withoutPoints = new PointCloud(e, { x: [], y: [], z: [], c: [] });
 const replaced = new Set([structures?.lock?.cabin.building]);
 const models: Building3D[][] = z.buildings.map((b: any) =>
   (replaced.has(b.id) ? [] : b.polys)
-    .filter((p: P[][]) => {
-      const c = p[0][0];
-      return c[0] >= e.xmin && c[0] <= e.xmax && c[1] >= e.ymin && c[1] <= e.ymax;
-    })
+    .filter((p: P[][]) => drawnBy(p[0], e, districts))
     .map((p: P[][]) => {
       const flat = surveys[b.id]?.roof;
-      const m = modelRoof(p, flat ? withoutPoints : pointCloud, ground, flat ?? b.height ?? b.lidar?.median ?? null, ORIGIN);
+      const m = modelRoof(p, flat ? withoutPoints : roofPoints, ground, flat ?? b.height ?? b.lidar?.median ?? null, ORIGIN);
       if (flat) m.source = "lidar";
       return m;
     }),

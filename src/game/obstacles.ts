@@ -82,7 +82,7 @@ export class Obstacles {
   lift(panel: number, standing: boolean) {
     this.s[panel][4] = standing ? this.s[panel][7] : LYING;
   }
-  /** Opens a passage for those above the `bar`: every wall is cut inside a convex quad (deck of a footbridge), and rails hold them on it. */
+  /** Opens a passage for those above the `bar`: every wall but the facades is cut inside a convex quad (deck of a footbridge), and rails hold them on it. */
   open(poly: V2[], bar: number, rails: [V2, V2][]) {
     this.cut(poly, bar, BELOW);
     for (const [a, b] of rails) this.add(a, b, ABOVE, Infinity, bar);
@@ -109,7 +109,8 @@ export class Obstacles {
     const n = this.s.length;
     for (let k = 0; k < n; k++) {
       const [a, b, c, d, whom, top] = this.s[k];
-      if (whom !== EVERYBODY) continue;
+      // A ramp that runs along a building does not open its facade.
+      if (whom !== EVERYBODY || (still === BELOW && this.tall[k])) continue;
       let t0 = 0;
       let t1 = 1;
       for (let i = 0; i < poly.length && t0 < t1; i++) {

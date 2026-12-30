@@ -119,3 +119,21 @@ test("a wall that the laser saw along a house comes back to it, instead of stand
   assert.deepEqual(returns(-1.5), [], "one walks between them");
   assert.deepEqual(returns(0, 1.5), [], "a post is not a wall");
 });
+
+test("the deck of a ramp opens a low wall, never the facade beside it", () => {
+  const facade = [0, 0, 0, 2000, 0, 0, 1800, 1800, 0, 2000, 0, 0];
+  const walls = new Obstacles([facade], { water: [] });
+  walls.addWalls(
+    [
+      [
+        [0, 3],
+        [20, 3],
+      ],
+    ],
+    () => 1,
+  );
+  walls.open([[5, -1], [15, -1], [15, 4], [5, 4]], 0.5, []); // biome-ignore format: a deck
+  walls.y = 1;
+  assert.ok(walls.pushOut({ x: 10, z: 0.1 }, 0.28).hit, "the facade holds");
+  assert.ok(!walls.pushOut({ x: 10, z: 3 }, 0.28).hit, "the low wall is open");
+});

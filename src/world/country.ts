@@ -137,12 +137,16 @@ export class Country {
     this.zone = joined(districts.map((d) => d.zone));
     this.limits.reset(frames, EDGE);
     around?.clear(
-      districts.map(({ zone, city }) => ({
-        frame: zone.frame,
-        outlines: zone.buildings.flatMap((b) => b.polys),
-        ground: city.street,
-        stairs: city.stairs,
-      })),
+      districts.map(({ zone, city }) => {
+        // The map of a district also names buildings that a neighbor draws: the surroundings keep those until it opens.
+        const drawn = new Set(city.panels.map(([building]) => building));
+        return {
+          frame: zone.frame,
+          outlines: zone.buildings.filter((_, i) => drawn.has(i)).flatMap((b) => b.polys),
+          ground: city.street,
+          stairs: city.stairs,
+        };
+      }),
     );
     this.walls.outside = around?.walls ?? [];
     this.owners.clear();

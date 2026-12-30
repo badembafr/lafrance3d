@@ -25,6 +25,12 @@ export async function writeIndex(folder: string) {
   await writeFile(path.join(folder, "index.json"), `${JSON.stringify(list, null, 2)}\n`);
 }
 
+/** Rectangles of the districts that share this origin, on the map of France. */
+export const boundsOfAll = (folder: string, { x, y }: { x: number; y: number }): Bounds[] =>
+  (JSON.parse(readFileSync(path.join(folder, "index.json"), "utf8")) as { frame?: number[] }[]).flatMap(({ frame }) =>
+    frame ? [{ xmin: x + frame[0], ymin: y - frame[3], xmax: x + frame[2], ymax: y - frame[1] }] : [],
+  );
+
 /** The district asked for on the command line: its whole folder, or any part of it ("canal", "villette") when only one matches. The first one by default. */
 export function findZone(folder: string, asked?: string): string {
   const ids = (JSON.parse(readFileSync(path.join(folder, "index.json"), "utf8")) as { id: string }[]).map((z) => z.id);
