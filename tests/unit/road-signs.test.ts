@@ -108,3 +108,11 @@ test("tram mast: never on a street nor on a crossing; what a photo shows is kept
   }
   assert.ok(mastFeet(zone, tracks, road, [[8, 37]]).some(([x, z]) => x === 8 && z === 37));
 });
+
+test("two tram tracks are one crossing: whoever drives there reads one sign, not two side by side", () => {
+  const lane = { pts: [[-80, 0], [80, 0]] as V2[], tags: { highway: "secondary" } }; // biome-ignore format: two points
+  const track = (x: number) => ({ pts: [[x, 0]] as V2[], tags: { railway: "tram_level_crossing" } });
+  const { kinds, bad } = district(BOULEVARD, [lane, track(-32), track(-28.5)]);
+  assert.equal(kinds.filter((k) => k === "tram").length, 2, "one for each direction");
+  assert.deepEqual(bad, []);
+});

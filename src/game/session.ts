@@ -2090,7 +2090,7 @@ export class Session {
   private async warmUp(progress: Progress) {
     await this.unseen(() =>
       atMost(
-        this.renderer.compileAsync(this.scene, this.camera).catch(() => {}),
+        this.image.compile().catch(() => {}),
         WARM_UP.most,
       ),
     );

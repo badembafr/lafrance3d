@@ -11,6 +11,8 @@ const SETBACK = 0.55;
 const WIDEST = 11;
 /** A sign keeps clear of what would hide it or be hidden: shelters along the curb, other posts. */
 const CLEAR = { shelter: 4.2, post: 3, crossing: 1.2 };
+/** The same sign is not read twice in a row by the same drivers: how long one stands for what follows, and the width of the way that it speaks to, in meters. */
+const HOLDS = { along: 28, across: 8.5 };
 /** How far a sign may slide along its street to find room. */
 const SLACK = 8;
 
@@ -101,6 +103,16 @@ export interface RoadSigns {
   plant: (axis: V2, way: number, kinds: Signal[], options?: { side?: 1 | -1; back?: number; ahead?: number }) => boolean;
 }
 
+/** Another sign already says this to whoever drives with heading `way` past `p`. */
+function said(mats: Mat[], p: V2, way: number, kind: string) {
+  return mats.some((m) => {
+    if (m.p === p || !m.l.some((l) => l.n === kind && Math.cos(l.heading - way - Math.PI) > 0.8)) return false;
+    const [dx, dz] = [m.p[0] - p[0], m.p[1] - p[1]];
+    const along = Math.abs(dx * Math.cos(way) + dz * Math.sin(way));
+    return along < HOLDS.along && Math.abs(dz * Math.cos(way) - dx * Math.sin(way)) < HOLDS.across;
+  });
+}
+
 /**
  * Road signs, where the rules of the road want them: on the right of whoever reads them, facing them, just behind the curb of their own street.
  * What finds no such place is left out: a missing sign misleads nobody, a misplaced one looks like a bug.
@@ -127,6 +139,9 @@ export function buildRoadSigns(zone: Zone, streets: Street[], placing: Placing, 
       const foot = curbside(placing, roads, near.q, way, side);
       if (!foot || !inside(foot) || placing.onTram(foot, 1.9) || onRails(foot)) continue;
       if (stops.some((q) => d2(q, foot) < CLEAR.shelter) || crossings.some((q) => d2(q, foot) < CLEAR.crossing)) continue;
+      // A tram line is two tracks, and a crossing several nodes: one sign for all of them.
+      kinds = kinds.filter((kind) => !said(mats, foot, way, kind));
+      if (!kinds.length) return true;
       const post = mats.find((m) => d2(m.p, foot) < CLEAR.post);
       if (post) {
         const same = post.l.every((l) => Math.cos(l.heading - way - Math.PI) > 0.9);
@@ -255,6 +270,7 @@ export function judge(mats: Mat[], streets: Street[], placing: Placing, stops: V
       const right = -Math.sin(way) * (p[0] - k.q[0]) + Math.cos(way) * (p[1] - k.q[1]);
       if (right < 0) wrong("on the left of whoever reads it");
       if (stops.some((q) => d2(p, q) < CLEAR.shelter - 0.4)) wrong("in front of a shelter");
+      if (said(mats, p, way, n)) wrong("said twice in a row");
       if (mats.some((m) => m.p !== p && d2(m.p, p) < CLEAR.post - 1)) wrong("against another post");
     }
   return bad;

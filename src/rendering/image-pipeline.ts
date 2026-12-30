@@ -789,6 +789,18 @@ export class ImagePipeline {
   }
   private readonly backstage = new THREE.PerspectiveCamera();
   private small: THREE.WebGLRenderTarget | null = null;
+  /** Asks the graphics card for all the programs of the scene at once. They depend on where one draws: asked for the screen, none of them would ever serve. */
+  compile(): Promise<unknown> {
+    const { r: renderer } = this;
+    this.small ??= target(8, 8, { depthBuffer: true, samples: this.level.msaa });
+    const { toneMapping } = renderer;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setRenderTarget(this.small);
+    const ready = renderer.compileAsync(this.s, this.cam);
+    renderer.setRenderTarget(null);
+    renderer.toneMapping = toneMapping;
+    return ready;
+  }
   /** Hands new objects of the scene to the graphics card without showing them: drawn once on a few pixels, with the programs of the real image. */
   rehearse(objects: THREE.Object3D[]) {
     const { r: renderer, backstage: camera } = this;
