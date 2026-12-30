@@ -4,6 +4,7 @@ import { applyLighting, shared } from "../../rendering/lighting.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { d2, inRing } from "../../shared/geometry.ts";
 import { GLSL_MATERIAL, materialMaps } from "../material-maps.ts";
+import type { Area } from "./cushions.ts";
 import { closest, crossed, footpaths, type Street } from "./network.ts";
 
 /**
@@ -35,7 +36,7 @@ export interface Paint {
     stride: number /** Joints where grass grows: offset from the axis, width, optional start and end along the path. */;
     grass?: number[][];
   }[];
-  aplats?: { poly: V2[]; c: number }[];
+  aplats?: Area[];
   /** Circles `[x, z, radius]` where the paint read by the computer on the photo is wrong, or replaced by a survey. */
   unpainted?: [number, number, number][];
 }
@@ -102,7 +103,10 @@ export function grassed(P: Paint): Stroke[] {
   return r;
 }
 /** Cuts an outline by the terrain grid: each piece follows the relief. */
-function tiles(poly: V2[]): V2[][] {
+/** Side of the pieces of paint laid on a slope, in meters. */
+const FINE = 0.125;
+const centerOf = (poly: V2[]) => [0, 1].map((k) => poly.reduce((sum, p) => sum + p[k], 0) / poly.length) as V2;
+function tiles(poly: V2[], side = 1): V2[][] {
   const xs = poly.map((p) => p[0]);
   const zs = poly.map((p) => p[1]);
   const r: V2[][] = [];
@@ -118,9 +122,9 @@ function tiles(poly: V2[]): V2[][] {
       }
       return o;
     });
-  for (let x = Math.floor(Math.min(...xs)); x < Math.max(...xs); x++)
-    for (let z = Math.floor(Math.min(...zs)); z < Math.max(...zs); z++) {
-      const l = edge(edge(edge(edge(poly, 0, x, 1), 0, x + 1, -1), 1, z, 1), 1, z + 1, -1);
+  for (let x = Math.floor(Math.min(...xs)); x < Math.max(...xs); x += side)
+    for (let z = Math.floor(Math.min(...zs)); z < Math.max(...zs); z += side) {
+      const l = edge(edge(edge(edge(poly, 0, x, 1), 0, x + side, -1), 1, z, 1), 1, z + side, -1);
       if (l.length > 2) r.push(l);
     }
   return r;
@@ -469,12 +473,14 @@ export function buildMarkings(l: Stroke[], P: Paint, ground: (x: number, z: numb
     if (ind.length) pose(pos, tq, ind, material(null));
   }
   const areas = P.aplats ?? [];
+  const raised = areas.filter((a) => a.h).map((a) => a.poly);
   for (const under of [true, false]) {
     const pos: number[] = [];
     const tq: number[] = [];
     const ind: number[] = [];
+    // On a cushion, and for its white teeth, the paint follows the slope.
     for (const q of areas.filter((a) => a.c > 5.5 === under))
-      for (const l of tiles(q.poly)) {
+      for (const l of tiles(q.poly, q.h || raised.some((p) => inRing(centerOf(q.poly), p)) ? FINE : 1)) {
         const b0 = pos.length / 3;
         for (const [x, z] of l) {
           pos.push(x, ground(x, z) + 0.003, z);

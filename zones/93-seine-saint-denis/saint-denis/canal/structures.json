@@ -2214,6 +2214,7 @@
     {
       "name": "coussin berlinois, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 7,
+      "h": 0.065,
       "poly": [[-796.18, 111.43], [-794.95, 110.25], [-793.35, 111.9], [-794.58, 113.09]]
     },
     {
@@ -2239,6 +2240,7 @@
     {
       "name": "coussin berlinois, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 7,
+      "h": 0.065,
       "poly": [[-797.69, 112.89], [-796.46, 111.71], [-794.87, 113.36], [-796.09, 114.54]]
     },
     {
@@ -2264,6 +2266,7 @@
     {
       "name": "coussin berlinois, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 7,
+      "h": 0.065,
       "poly": [[-757.83, 151.14], [-756.61, 149.96], [-755.01, 151.61], [-756.23, 152.79]]
     },
     {
@@ -2289,6 +2292,7 @@
     {
       "name": "coussin berlinois, photo aérienne de l'IGN à 5 cm par pixel",
       "c": 7,
+      "h": 0.065,
       "poly": [[-759.34, 152.6], [-758.12, 151.41], [-756.52, 153.07], [-757.74, 154.25]]
     },
     {

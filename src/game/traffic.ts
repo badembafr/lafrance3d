@@ -64,6 +64,8 @@ const CYCLISTS: [string, number][] = [
 /** Cruising speed in town, in m/s, comfortable braking in m/s², and gap kept when stopped, in meters. */
 const CRUISE = 9;
 const BRAKING = 3;
+/** Speed on a cushion, in m/s, and how far ahead drivers see one, in meters. */
+const OVER_CUSHION = { pace: 4.2, from: 11 };
 const GAP = 1.7;
 /** Distance checked along the way, in meters, and between two checks. */
 const SIGHT = 19;
@@ -204,6 +206,8 @@ export interface Street {
   readonly zone: Zone;
   walls: Obstacles;
   ground: (x: number, z: number) => number;
+  /** Middles of the speed cushions of the open districts. */
+  cushions: () => V2[];
   lights: Light[];
   /** 0: green, 1: orange, 2: red. */
   lightColor: (light: Light, time: number) => 0 | 1 | 2;
@@ -730,6 +734,7 @@ export class Traffic {
         stopping(free < SIGHT ? free - GAP : Infinity),
         stopping(this.redLight(v, time)),
         this.nextStop(v, dt),
+        this.cushionAhead(v),
         Math.max(0.5, stopping(v.lineEnd - v.d)),
       );
       v.v += clamp(speed - v.v, -8 * dt, 2.2 * dt);
@@ -796,6 +801,22 @@ export class Traffic {
     v.halt = Math.max(0, v.halt - dt);
     if (!v.halt) v.served = s;
     return 0;
+  }
+
+  /** Listed again only when a district opens or closes. */
+  private listed: { zone: Zone | null; cushions: V2[] } = { zone: null, cushions: [] };
+  /** Everybody slows down for a speed cushion, and drives on once over it. */
+  private cushionAhead(v: DrivingCar) {
+    const { x, z } = v.object.position;
+    const { heading } = this.boxes.get(v)!;
+    const { zone } = this.street;
+    if (this.listed.zone !== zone) this.listed = { zone, cushions: this.street.cushions() };
+    const ahead = this.listed.cushions.some(([a, b]) => {
+      const [dx, dz] = [a - x, b - z];
+      const along = dx * Math.cos(heading) + dz * Math.sin(heading);
+      return along > -2 && along < OVER_CUSHION.from && Math.abs(dz * Math.cos(heading) - dx * Math.sin(heading)) < 2.5;
+    });
+    return ahead ? OVER_CUSHION.pace : Infinity;
   }
 
   /** Distance left before the red light, in meters. */

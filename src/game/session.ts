@@ -84,6 +84,8 @@ const LOADING_MS = 40;
 const STREET_REACH = 30;
 /** Farther than this from a district, its grass, its bushes and its gates are left alone. */
 const CLOSE = 30;
+/** Speed at which a cushion is comfortable, in m/s, how hard it brakes beyond, and how hard it shakes. */
+const CUSHION = { pace: 6, brake: 3.2, shake: 6 };
 /** How much brighter the cabin of the car is shown from its seat: eyes get used to the dark. */
 const CABIN_LIGHT: Record<TimeOfDay, number> = { morning: 0.9, day: 0.15, golden: 1.2, night: 1.5 };
 /** Parts of the loading bar, close to the time each one takes: the city, its assembly, its programs, then its first drawings. */
@@ -345,6 +347,7 @@ export class Session {
         },
         walls,
         ground: country.street,
+        cushions: () => country.cushions(),
         lights: country.trafficLights,
         lightColor: country.lightColor,
         tramsets: () => tram.tramsets,
@@ -1516,6 +1519,12 @@ export class Session {
     const floats = wet && a.v > 13 ? 0.5 * puddleAt(a.x, a.z) : 0;
     const before = a.worn.filter((w) => w >= FLAT).length;
     // Tires sink and slip on a lawn: less grip, and no way to go as fast as on the road.
+    // A cushion shakes whoever comes too fast, and costs them that speed.
+    if (this.country.cushion(a.x, a.z) > 0.02 && Math.abs(a.v) > CUSHION.pace) {
+      const late = Math.abs(a.v) - CUSHION.pace;
+      a.v -= Math.sign(a.v) * late * Math.min(1, dt * CUSHION.brake);
+      a.heaveSpeed += Math.min(late, 10) * CUSHION.shake * dt * (Math.sin(a.x * 9 + a.z * 7) > 0 ? 1 : -0.4);
+    }
     const lawn = clamp(this.country.grass(a.x, a.z), 0, 1);
     driver(a, this.controls.read(), dt, this.terrain, this.inTheWay(), car.handling, Math.min(1, wet + floats + lawn * 0.45));
     a.v *= Math.exp(-dt * lawn * LAWN * Math.max(0, Math.abs(a.v) - 4));

@@ -78,6 +78,11 @@ export class Country {
   readonly street = (x: number, z: number) => this.at(x, z)?.city.street(x, z) ?? this.ground(x, z);
   readonly road = (x: number, z: number) => this.holder(x, z).city.road(x, z);
   readonly leafy = (x: number, y: number, z: number) => this.holder(x, z).leafy(x, y, z);
+  /** Height of the speed cushion under this point, in meters, and the middles of all of them. */
+  readonly cushion = (x: number, z: number) => this.holder(x, z).city.cushions.rise(x, z);
+  cushions() {
+    return this.districts.flatMap((d) => d.city.cushions.middles);
+  }
   /** 1 on a lawn, 0 elsewhere. */
   readonly grass = (x: number, z: number) => this.holder(x, z).city.grass(x, z);
   /** Floor and ceiling of the room under the street where somebody is, if they are in one. */

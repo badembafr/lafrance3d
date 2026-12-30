@@ -15,6 +15,7 @@ import type { Attitude } from "./life/human.ts";
 import { WALL } from "./material-maps.ts";
 import type { LockSurvey } from "./nature/lock.ts";
 import { Waterway } from "./nature/waterway.ts";
+import { type Cushions, cushionsOf } from "./street/cushions.ts";
 import type { FenceSurvey } from "./street/fences.ts";
 import type { Deck, Flight } from "./street/flights.ts";
 import type { LampSurvey } from "./street/furniture.ts";
@@ -111,6 +112,7 @@ export interface City {
   people: { x: number; z: number; heading: number; a: Attitude; seat?: number }[];
   group: THREE.Group;
   ground: (x: number, z: number) => number;
+  cushions: Cushions;
   panels: number[][];
   cars: number[][];
   /** Where cars park along the streets, between islands planted with trees. */
@@ -480,7 +482,8 @@ function* assemble(
   const decks: ((x: number, z: number) => number)[] = [];
   const localFrame = { y: 99 };
   const raised = steps(opening?.steps ?? []);
-  const low = (x: number, y: number) => grounds.ground(x, y) + raised(x, y);
+  const cushions = cushionsOf(O?.aplats ?? []);
+  const low = (x: number, y: number) => grounds.ground(x, y) + raised(x, y) + cushions.rise(x, y);
   const carried = (x: number, z: number, y = localFrame.y) => {
     let found = Number.NaN;
     for (const { height, bar } of stairs.decks) {
@@ -733,6 +736,7 @@ function* assemble(
     decks,
     stairs: stairs.decks,
     carried,
+    cushions,
     street,
     lock: O?.lock ?? null,
     barge: O?.barge ?? null,
