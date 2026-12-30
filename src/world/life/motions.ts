@@ -98,8 +98,15 @@ export class Gait {
   phase = Math.random();
   private readonly a = newPose();
   private readonly b = newPose();
-  constructor(private readonly sex: Sex) {}
-  private named = (k: number) => `${this.sex}.${GAITS[k]}`;
+  /** `own`: this person has the second recording of each gait, where there is one. */
+  constructor(
+    private readonly sex: Sex,
+    private readonly own = Math.random() < 0.5,
+  ) {}
+  private named = (k: number) => {
+    const name = `${this.sex}.${GAITS[k]}`;
+    return this.own && clips[`${name}2`] ? `${name}2` : name;
+  };
   /** `v` in m/s for a body `tall` times the size of the model. */
   read(v: number, dt: number, tall: number, into: Pose): Pose {
     const speeds = GAITS.map((_, k) => clips[this.named(k)].speed * tall);

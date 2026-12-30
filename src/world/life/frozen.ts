@@ -8,7 +8,7 @@ const PLAYS: Partial<Record<Attitude, string[]>> = {
   poches: ["idle2", "idle", "face"],
   phone: ["text"],
   parle: ["talk", "talk2", "excited"],
-  listening: ["listen", "agree", "laugh"],
+  listening: ["listen", "agree", "laugh", "laugh2"],
   seated: ["sit", "sit2", "sitlook"],
   seatedPhone: ["sit2"],
 };

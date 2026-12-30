@@ -4,7 +4,7 @@ import { decode, type MeshData } from "../../data/mesh.ts";
 import { bytes, readJSON } from "../../data/reading.ts";
 import { bend } from "../../game/bike.ts";
 import { applyLighting, shared } from "../../rendering/atmosphere.ts";
-import { clamp } from "../../shared/geometry.ts";
+import { clamp, wrapAngle } from "../../shared/geometry.ts";
 import { type Posture, risesFrom, STRAIGHTENS } from "./getting-up.ts";
 import { Gait, gaitSpeed, lasts, loadMotions, mix, modelBind, newPose, type Pose, read, type Sex } from "./motions.ts";
 
@@ -292,6 +292,12 @@ function withoutVisor(name: string) {
   return made;
 }
 
+/** Turning on the spot: from which speed in radians per second, from which angle, and how long a pause ends it, in seconds. */
+const SPIN = { least: 0.35, from: 0.12, settle: 0.2 };
+
+/** Faster than this, in m/s, whoever is hurt runs holding their side. */
+const HOBBLES = 1.9;
+
 const LEGS = [13, 14, 15, 16, 17, 18, 19, 20];
 
 export class Human {
@@ -489,15 +495,35 @@ export class Human {
     else this.gesture.wanted = 1;
   }
 
+  private yaw: number | null = null;
+  /** Angle turned since this turn began, and seconds since the body last moved. */
+  private angle = 0;
+  private rested = 1;
+  /** Which way the body turns on the spot, if it does: the feet step around with it. */
+  private spun(dt: number) {
+    const now = this.group.rotation.y;
+    const by = this.yaw === null ? 0 : wrapAngle(now - this.yaw);
+    this.yaw = now;
+    // Put down somewhere else, or barely moving, nobody steps around.
+    const turns = dt > 0 && Math.abs(by) < 1 && Math.abs(by) / dt > SPIN.least;
+    this.rested = turns ? 0 : this.rested + dt;
+    if (this.rested > SPIN.settle) this.angle = 0;
+    else if (turns) this.angle += Math.abs(by);
+    if (turns) this.side = by > 0 ? "left" : "right";
+    return this.angle > SPIN.from ? this.side : null;
+  }
+  private side: "left" | "right" = "left";
+
   /** Walking, running or waiting: v in m/s. `jump`: 1 when the person is in the air. */
   walk(v: number, dt: number, jump = 0) {
     this.t += dt;
     this.turned += (clamp(this.gaze, -1.2, 1.2) - this.turned) * Math.min(1, dt * 5);
-    const wanted = jump ? "leap" : v > 0.06 ? "gait" : this.pastime;
+    const spin = this.spun(dt);
+    const wanted = jump ? "leap" : v > 0.06 ? "gait" : (spin ?? this.pastime);
     if (wanted !== this.doing) {
       this.before.set(this.now);
       this.fade = this.doing ? 0 : 1;
-      this.clock = wanted === "gait" || wanted === "leap" ? 0 : Math.random() * 2;
+      this.clock = wanted === "gait" || wanted === "leap" || spin ? 0 : Math.random() * 2;
       this.doing = wanted;
     }
     this.clock += dt;
@@ -505,9 +531,11 @@ export class Human {
     const { now, sex } = this;
     const tall = (this.L[BASIN].y / TALL) * this.scale;
     if (wanted === "gait" && this.limps) {
-      this.stride += (v * dt) / (gaitSpeed(`${sex}.limp`) * tall);
-      read(`${sex}.limp`, this.stride, now);
+      const name = `${sex}.${v > HOBBLES ? "wounded" : "limp"}`;
+      this.stride += (v * dt) / (gaitSpeed(name) * tall);
+      read(name, this.stride, now);
     } else if (wanted === "gait") this.gait.read(v, dt, tall, now);
+    else if (wanted === spin) read(`${sex}.${spin}`, (this.angle / (Math.PI / 2)) % 1, now);
     else if (wanted === "leap") read(`${sex}.sprint`, lasts(`${sex}.sprint`) * FLIGHT, now);
     else read(`${sex}.${wanted}`, this.clock, now);
     this.arms(dt);

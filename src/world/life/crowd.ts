@@ -42,6 +42,10 @@ export interface Walker {
   wary: number;
   /** Somebody has bumped into them: how much they still sway, from 1 to 0, and where it came from. */
   sways: number;
+  /** Speed the body really has, in m/s. */
+  going: number;
+  /** And where it goes, x and z, in m/s. */
+  way: V2;
   /** Someone is talking to them. */
   listening: boolean;
   /** They walk faster because they were asked to, for this many seconds. */
@@ -156,15 +160,21 @@ const READS = 0.08;
 /** What people do when they stop for a while. */
 /** Length of the start of a crossing where people slow down and look, in meters. */
 const CURB = 2;
-const PASTIMES = ["idle", "look", "text", "wait", "leg", "face", "stretch"];
+const PASTIMES = ["idle", "look", "text", "wait", "leg", "face", "stretch", "yawn", "music", "breathe"];
 /** What they do in front of an accident. */
-const SHOCKED = ["photo", "angry", "look", "refuse", "text"];
+const SHOCKED = ["photo", "angry", "angry2", "afraid", "nervous", "nervous2", "glare", "refuse", "text"];
 /** People who wait or sit start living this close to the camera, in meters, and stop a little further; so many at once. */
 const LIVES = { from: 15, until: 19, most: 12 };
 /** Distances at which people lose details, in meters. */
 const DETAILS = [9, 30];
 /** Fastest sidestep, in m/s. */
-const SIDEWAYS = 1.1;
+const SIDEWAYS = 0.75;
+/** How fast a body turns, in radians per second: around, and when it runs for its life. */
+const TURNS = { usual: 2.4, scared: 9 };
+/** Slower than this, in m/s, a body stands. */
+const CREEP = 0.12;
+/** Faster than this, in m/s, a body faces its way. */
+const STEADY = 0.45;
 /** Time needed to cross a street without hurrying, in seconds. */
 const TO_CROSS = 5;
 /** Pace of the slowest walker, in m/s: a wide street takes them longer. */
@@ -647,6 +657,8 @@ export class Crowd {
       leap: { x: 0, z: 0, v: 0, t: 0 },
       wary: 0,
       sways: 0,
+      going: 0,
+      way: [0, 0],
       listening: false,
       hurry: 0,
       hurt: 0,
@@ -1112,7 +1124,9 @@ export class Crowd {
     const back: V2 = [x - px, z - pz];
     // Pushed far from it, they walk back on their own feet, once they have seen enough.
     const speed = leap.t > 0 ? leap.v : astray ? (m.pause > 0 || m.listening ? 0 : Math.max(paceOf(m), m.hurry > 0 ? 2.6 : 1.3)) : paceOf(m);
-    const stride = (leap.t > 0 ? leap.v * 1.3 : astray ? speed : speed + SIDEWAYS) * dt;
+    // Whoever still has to turn slows down first, as in life.
+    const ahead = jump > 1e-4 ? Math.cos(Math.atan2(back[1], back[0]) - m.heading) : 1;
+    const stride = (leap.t > 0 ? leap.v * 1.3 : (speed + (astray ? 0 : SIDEWAYS * 0.4)) * clamp(ahead + 0.25, 0.2, 1)) * dt;
     if (jump > stride && jump < ASTRAY.most) [x, z] = [px + (back[0] * stride) / jump, pz + (back[1] * stride) / jump];
     const y = this.place.ground(x, z);
     group.position.set(x, y, z);
@@ -1121,14 +1135,21 @@ export class Crowd {
     const looks = m.listening ? player : m.stares;
     // Whoever runs away from a car turns that way and runs: nobody slides sideways.
     const runs = leap.t > 0 && leap.v >= LEAP.usual;
+    const blend = Math.min(1, dt * 7);
+    m.way = [x - px, z - pz].map((moved, k) => m.way[k] + (clamp(moved / Math.max(dt, 1e-3), -6, 6) - m.way[k]) * blend) as V2;
     const wanted = runs
       ? Math.atan2(leap.z, leap.x)
-      : looks
-        ? Math.atan2(looks[1] - z, looks[0] - x)
-        : astray
-          ? Math.atan2(back[1], back[0])
-          : q.heading + (m.v < 0 ? Math.PI - dodging : dodging);
-    m.heading += wrapAngle(wanted - m.heading) * Math.min(1, dt * (runs ? 14 : 5));
+      : Math.hypot(...m.way) > STEADY
+        ? // Shoulders, hips and feet face the way the body really goes, around a corner or around somebody.
+          Math.atan2(m.way[1], m.way[0])
+        : looks
+          ? Math.atan2(looks[1] - z, looks[0] - x)
+          : astray
+            ? Math.atan2(back[1], back[0])
+            : q.heading + (m.v < 0 ? Math.PI - dodging : dodging);
+    const turn = wrapAngle(wanted - m.heading) * Math.min(1, dt * (runs ? 14 : 5));
+    const most = (runs ? TURNS.scared : TURNS.usual) * dt;
+    m.heading += clamp(turn, -most, most);
     group.rotation.y = -m.heading;
     m.shadow.position.set(group.position.x, y + 0.03, group.position.z);
 
@@ -1146,7 +1167,9 @@ export class Crowd {
       m.hurt -= dt * every;
       m.human.limps = m.hurt > 0;
     }
-    m.human.walk(speed, dt * every);
+    // The legs go at the speed the body really has: held back or pushed, nobody walks on the spot, and nobody slides.
+    m.going += (Math.min(d2([x, z], [px, pz]) / Math.max(dt, 1e-3), speed + SIDEWAYS) - m.going) * Math.min(1, dt * every * 9);
+    m.human.walk(m.going > CREEP ? m.going : 0, dt * every);
     if (m.sways && distance < DETAILS[1]) m.human.spar({ guard: 0, blow: null, reach: 0, recoil: m.sways });
   }
 }

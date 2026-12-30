@@ -13,6 +13,8 @@ const FOLDER = "Animations/all_animations_max_motextr_";
 const MODEL = "Avatars/Adults/Male_Adult_04/Export/Male_Adult_04.fbx";
 /** Images per second kept: feet need all of them, a chat does not. */
 const [QUICK, CALM] = [30, 12];
+/** Images kept of a turn on the spot. */
+const SPIN = 24;
 
 interface Take {
   /** `xy`: moves forward; `static`: on the spot; `xyz`: turns or sits down. */
@@ -23,6 +25,8 @@ interface Take {
   quick?: boolean;
   /** Seconds kept, from the start. */
   most?: number;
+  /** A turn on the spot, written against the angle already turned instead of the time: the feet then follow the body at any speed. */
+  spin?: true;
 }
 const both = (from: Take["from"], names: Record<string, string>, more: Partial<Take> = {}) =>
   Object.entries(names).flatMap(([name, file]) =>
@@ -36,15 +40,20 @@ const TAKES = Object.fromEntries<Take>([
     {
       stroll: "walk_slow_01",
       walk: "walk_neutral_01",
-      walk2: "walk_neutral_02",
+      walk2: "walk_neutral_03",
       hurry: "walk_fast_01",
+      hurry2: "walk_fast_02",
       jog: "run_slow_01",
       run: "run_neutral_01",
       sprint: "run_fast_01",
+      wounded: "run_injured",
       limp: "walk_bruised",
     },
     { quick: true },
   ),
+  ["m.sprint2", { from: "xy", file: "m_run_fast_02", quick: true }],
+  ["f.sprint2", { from: "xy", file: "f_run_extremefemale", quick: true }],
+  ...both("xyz", { left: "turn_left_90", right: "turn_right_90" }, { once: true, quick: true, spin: true }),
   ["m.cool", { from: "xy", file: "m_walk_cool_01", quick: true }],
   ["f.proud", { from: "xy", file: "f_walk_self-assured", quick: true }],
   ["m.drunk", { from: "xy", file: "m_walk_drunk", quick: true }],
@@ -73,20 +82,24 @@ const TAKES = Object.fromEntries<Take>([
       sit2: "sit_chair_idle_relaxed_01",
       sitlook: "sit_chair_idle_look_around",
       clap: "claphands_01",
+      nervous: "idle_nervous_01",
+      nervous2: "idle_nervous_02",
+      afraid: "gestic_talk_nervous_01",
+      laugh2: "gestic_laugh_loud",
+      yawn: "idle_yawn_01",
+      music: "headphones_idle",
+      glare: "gestic_listen_angry_01",
     },
-    { most: 8 },
+    { most: 6 },
   ),
   ["m.angry", { from: "xyz", file: "m_gestic_talk_angry_01", most: 8 }],
+  ...both("xyz", { angry2: "gestic_talk_angry_02" }, { most: 6 }),
   ["f.angry", { from: "static", file: "f_gestic_talk_angry_01", most: 8 }],
   ["m.furious", { from: "static", file: "m_idle_angry_01", most: 6 }],
   ["m.call", { from: "static", file: "m_cell_phone_talk_01", most: 8 }],
   ["f.call", { from: "xyz", file: "f_cell_phone_talk_01", most: 8 }],
   ["m.door", { from: "static", file: "m_try_door_outwards", once: true, quick: true }],
   ...both("xyz", { sitdown: "sit_down_chair_01", standup: "sit_stand_up_chair_01" }, { once: true, quick: true }),
-  ["m.rise", { from: "xy", file: "m_crouch_out", once: true, quick: true }],
-  ["f.rise", { from: "static", file: "f_crouch_out", once: true, quick: true }],
-  ["m.duck", { from: "xy", file: "m_crouch_in", once: true, quick: true }],
-  ["f.duck", { from: "static", file: "f_crouch_in", once: true, quick: true }],
   ...both("static", { crouch: "crouch_idle" }, { most: 6 }),
 ]);
 
@@ -104,6 +117,30 @@ interface Clip {
   speed: number;
   once?: true;
 }
+/** Of a turn on the spot, one image for each equal share of the angle, facing the same way in all of them. */
+function byAngle<T extends { pelvis: THREE.Vector3; turns: THREE.Quaternion[] }>(poses: T[]) {
+  const up = new THREE.Vector3(0, 1, 0);
+  let last = 0;
+  const yaws = poses.map(({ turns }) => {
+    const ahead = new THREE.Vector3(1, 0, 0).applyQuaternion(turns[0]);
+    const yaw = Math.atan2(-ahead.z, ahead.x);
+    last += Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last));
+    return last;
+  });
+  const [from, to] = [yaws[0], yaws[yaws.length - 1]];
+  const share = yaws.map((yaw) => (yaw - from) / (to - from));
+  return Array.from({ length: SPIN }, (_, k) => {
+    const goal = (0.02 + (0.96 * k) / (SPIN - 1)) as number;
+    const i = share.findIndex((s) => s >= goal);
+    const back = new THREE.Quaternion().setFromAxisAngle(up, -yaws[i]);
+    return {
+      ...poses[i],
+      pelvis: poses[i].pelvis.clone().sub(poses[0].pelvis).applyQuaternion(back).add(poses[0].pelvis),
+      turns: poses[i].turns.map((q) => back.clone().multiply(q)),
+    };
+  });
+}
+
 const clips: Record<string, Clip> = {};
 const series: number[] = [];
 
@@ -115,7 +152,7 @@ for (const [name, take] of Object.entries(TAKES)) {
   const own = bones(group);
   const fps = take.quick ? QUICK : CALM;
   const long = Math.min(animation.duration, take.most ?? 99);
-  const frames = Math.round(long * fps) + (take.once ? 1 : 0);
+  let frames = Math.round(long * fps) + (take.once ? 1 : 0);
   const pose = (t: number) => {
     mixer.setTime(Math.min(t, animation.duration - 1e-4));
     group.updateMatrixWorld(true);
@@ -133,12 +170,14 @@ for (const [name, take] of Object.entries(TAKES)) {
     p.foot.x -= speed * t;
     return p;
   });
+  if (take.spin) poses = byAngle(poses);
   // A stride starts when the left foot is the furthest ahead: two motions can then be mixed.
   if (speed) {
     const ahead = poses.map((p) => p.foot.x - p.pelvis.x);
     const first = ahead.indexOf(Math.max(...ahead));
     poses = [...poses.slice(first), ...poses.slice(0, first)];
   }
+  frames = poses.length;
   // On the spot, the body stays above its place.
   const mean = new THREE.Vector3();
   if (!take.once) for (const p of poses) mean.addScaledVector(p.pelvis, 1 / frames);
@@ -153,7 +192,13 @@ for (const [name, take] of Object.entries(TAKES)) {
       p.turns.forEach((q, b) => void q.slerp(start.turns[b], w * w * (3 - 2 * w)));
     }
   }
-  clips[name] = { fps, frames, at: series.length, speed: Math.round(speed * 1000) / 1000, ...(take.once && { once: true as const }) };
+  clips[name] = {
+    fps: take.spin ? frames - 1 : fps,
+    frames,
+    at: series.length,
+    speed: Math.round(speed * 1000) / 1000,
+    ...(take.once && { once: true as const }),
+  };
   const channels = 3 + BONES.length * 3;
   const values = poses.map(({ pelvis, turns }) => [
     ...[(pelvis.x - mean.x) / tall, pelvis.y / tall - 1, (pelvis.z - mean.z) / tall].map((v) => Math.round(v * 16384)),
