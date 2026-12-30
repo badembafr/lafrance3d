@@ -8,8 +8,9 @@ import { applyLighting, shared } from "../../../rendering/atmosphere.ts";
 import { type Blow, Dents } from "./dents.ts";
 import { Door, type Doorway } from "./door.ts";
 import { type Finish, finishOf } from "./finishes.ts";
-import { GARAGE, type Model, modelOf } from "./garage.ts";
+import { GARAGE, type Model, modelOf, OWN } from "./garage.ts";
 import { Instruments } from "./instruments.ts";
+import { loadOwnBody, type OwnBody } from "./own-body.ts";
 import type { TrafficCar } from "./traffic-cars.ts";
 
 type V3 = [number, number, number];
@@ -176,7 +177,7 @@ export class PlayerCar {
   private readonly wheel: THREE.Mesh;
   private readonly column: THREE.Vector3;
   private readonly shell = new THREE.Group();
-  private wheels: { steered: THREE.Object3D; spinning: THREE.Object3D; front: boolean; side: number }[] = [];
+  private wheels: { steered: THREE.Object3D; spinning: THREE.Object3D; front: boolean; side: number; way: number }[] = [];
   private readonly look = SURFACES.map(([hue, roughness]) => {
     const { r, g, b } = new THREE.Color(hue);
     return new THREE.Vector4(r, g, b, roughness);
@@ -194,11 +195,11 @@ export class PlayerCar {
   borrowed: TrafficCar | null = null;
   private angle = 0;
   /** What blows have done to the bodywork. */
-  private dents!: Dents;
+  private dents: Dents[] = [];
 
   static async load(lite: boolean, model: string | null, finish: string | null) {
     const car = new PlayerCar(await readJSON<CabinFile>("models/cars/cabin.json"), lite, finishOf(finish));
-    await car.become(modelOf(model));
+    await car.becomeOr(modelOf(model));
     return car;
   }
 
@@ -242,21 +243,87 @@ export class PlayerCar {
     this.paint(finish);
   }
 
-  /** Changes the car, in the same place. The file is only read once. */
-  async become(model: Model) {
-    if (model === this.model && this.wheels.length && !this.borrowed) return;
-    this.wear(null);
-    if (!this.files.has(model.id)) this.files.set(model.id, readJSON<BodyFile>(`models/cars/${model.id}.json`));
-    const { size, wheels, eye, lamps, parts } = await this.files.get(model.id)!;
-    this.model = model;
-    const [front, radius, track] = wheels.front;
-    this.dimensions = { length: size[0], height: size[1], front, rear: wheels.rear[0], radius, track };
+  /** The same, or the first one of the garage if the file of the player cannot be read any more. */
+  async becomeOr(model: Model) {
+    await this.become(model).catch((e) => {
+      console.warn("Own car:", e);
+      return this.become(GARAGE[0]);
+    });
+  }
+
+  /** Asks for the file of the player again: it has changed, or it must fit otherwise. */
+  ownChanged() {
+    this.own = null;
+    if (this.model === OWN) this.model = GARAGE[0];
+  }
+  private own: Promise<OwnBody> | null = null;
+
+  /** The model that the player brought takes the place of ours. If it cannot be read, nothing changes. */
+  private async becomeOwn() {
+    this.own ??= loadOwnBody(this.lite);
+    const { car, body, wheels } = await this.own.catch((e) => {
+      this.own = null;
+      throw e;
+    });
+    this.model = OWN;
+    const { length, height, front, rear, radius, track, width } = car;
+    this.dimensions = { length, height, front, rear, radius, track };
+    this.empty();
+    for (const mesh of body) this.shell.add(mesh);
+    this.dents = body.filter((m) => m.name !== "glass").map((m) => new Dents(m.geometry));
+    this.glass.geometry.dispose();
+    this.glass.geometry = new THREE.BufferGeometry();
+    this.wheels = wheels.map((meshes, k) => {
+      const [steered, spinning] = [new THREE.Object3D(), new THREE.Object3D()];
+      const side = k % 2 ? 1 : -1;
+      steered.position.set(k < 2 ? front : rear, radius, side * track);
+      spinning.add(...meshes);
+      steered.add(spinning);
+      this.group.add(steered);
+      return { steered, spinning, front: k < 2, side, way: 1 };
+    });
+    const out = width * 0.36;
+    this.lamps = { front: [length / 2 - 0.12, height * 0.44, out], rear: [-length / 2 + 0.1, height * 0.55, out] };
+    this.tint.opacity = 1;
+    this.settleIn([length * 0.03, height * 0.79, 0.37]);
+  }
+
+  /** The bodywork and the wheels of the last car go away. */
+  private empty() {
     for (const o of [this.shell, ...this.wheels.map((w) => w.steered)]) {
       o.traverse((m) => m instanceof THREE.Mesh && m.geometry.dispose());
       if (o === this.shell) o.clear();
       else o.removeFromParent();
     }
-    this.dents = new Dents(this.add(this.shape(parts.body), this.varnished, this.shell).geometry);
+  }
+
+  /** The seat, the wheel and the screen go where the driver's eye is. */
+  private settleIn([x, y, left]: V3) {
+    this.eye.position.set(x, y, -left);
+    this.headlight.position.set(this.lamps.front[0], this.lamps.front[1], 0);
+    const stretch = this.model.borrowsCabin ? 0.94 : 1;
+    this.cabin.position.set(x - CABIN_EYE[0] * stretch, y - CABIN_EYE[1], 0);
+    this.cabin.scale.set(stretch, 1, 1);
+    // The concept cabin has its wheel in the middle; elsewhere it goes in front of the driver, and the screen stays central.
+    for (const name of ["driver", "steering"]) this.cabin.getObjectByName(name)!.position.z = -left;
+    this.instruments.mesh.position.z = -left * 0.45;
+    this.size = this.dimensions;
+    this.seat = { eye: this.eye.position.clone(), lamps: this.lamps };
+    this.sit(this.inside);
+  }
+
+  /** Changes the car, in the same place. The file is only read once. */
+  async become(model: Model) {
+    if (model === this.model && this.wheels.length && !this.borrowed) return;
+    this.wear(null);
+    if (model === OWN) return this.becomeOwn();
+    if (!this.files.has(model.id)) this.files.set(model.id, readJSON<BodyFile>(`models/cars/${model.id}.json`));
+    const { size, wheels, eye, lamps, parts } = await this.files.get(model.id)!;
+    this.model = model;
+    const [front, radius, track] = wheels.front;
+    this.dimensions = { length: size[0], height: size[1], front, rear: wheels.rear[0], radius, track };
+    this.empty();
+    this.dents = [new Dents(this.add(this.shape(parts.body), this.varnished, this.shell).geometry)];
     this.glass.geometry.dispose();
     this.glass.geometry = this.shape(parts.glass);
     // Without a cabin of its own, nothing must show through the windows.
@@ -273,23 +340,12 @@ export class PlayerCar {
         if (caliper) this.add(caliper, this.varnished, face);
         steered.add(face);
         this.group.add(steered);
-        return { steered, spinning, front: axle === front, side };
+        return { steered, spinning, front: axle === front, side, way: side };
       }),
     );
 
     this.lamps = lamps;
-    const [x, y, left] = eye;
-    this.eye.position.set(x, y, -left);
-    this.headlight.position.set(lamps.front[0], lamps.front[1], 0);
-    const stretch = model.borrowsCabin ? 0.94 : 1;
-    this.cabin.position.set(x - CABIN_EYE[0] * stretch, y - CABIN_EYE[1], 0);
-    this.cabin.scale.set(stretch, 1, 1);
-    // The concept cabin has its wheel in the middle; elsewhere it goes in front of the driver, and the screen stays central.
-    for (const name of ["driver", "steering"]) this.cabin.getObjectByName(name)!.position.z = -left;
-    this.instruments.mesh.position.z = -left * 0.45;
-    this.size = this.dimensions;
-    this.seat = { eye: this.eye.position.clone(), lamps };
-    this.sit(this.inside);
+    this.settleIn(eye);
   }
   /** What the player's own car is like, for when they come back to it. */
   private size = this.dimensions;
@@ -329,6 +385,8 @@ export class PlayerCar {
   /** The driver's door, cut out for as long as it is needed. `shut` puts the car back in one piece. */
   door(): Door | null {
     if (this.borrowed) return this.borrowed.door();
+    // Nobody knows where the door of a car brought by the player is cut.
+    if (this.model === OWN) return null;
     const { eye, height } = { eye: this.eye.position, height: this.dimensions.height };
     const [hinge, latch, low] = this.model.door;
     const way: Doorway = { hinge, latch, low, high: height - 0.1, inner: 0.42, seat: [eye.x - 0.04, eye.y - 0.73, -eye.z] };
@@ -360,22 +418,26 @@ export class PlayerCar {
   /** Sheet metal gives way, lamps and mirrors break. */
   dent(blow: Blow) {
     if (this.borrowed) return;
-    this.dents.hit(blow);
-    const [left, right] = this.dents.lit;
+    for (const sheet of this.dents) sheet.hit(blow);
+    const [left, right] = this.lit;
     // With one headlight left, the beam comes from its side.
     this.headlight.position.z = left === right ? 0 : (right ? 1 : -1) * this.lamps.front[2];
   }
   /** Share of the headlights that still work. */
   get beam() {
     if (this.borrowed) return 1;
-    return (Number(this.dents.lit[0]) + Number(this.dents.lit[1])) / 2;
+    return (Number(this.lit[0]) + Number(this.lit[1])) / 2;
+  }
+  /** Headlights still working: left, then right. */
+  private get lit() {
+    return [0, 1].map((k) => this.dents.every((sheet) => sheet.lit[k]));
   }
   /** Color of its paint, as a number. */
   get color() {
     return new THREE.Color(this.finish.paint).getHex();
   }
   repair() {
-    this.dents.repair();
+    for (const sheet of this.dents) sheet.repair();
     this.headlight.position.z = 0;
   }
 
@@ -415,7 +477,7 @@ export class PlayerCar {
   animate(d: number, steering: number, roll: number, pitch: number, brake: number) {
     this.angle += d / this.dimensions.radius;
     for (const w of this.wheels) {
-      w.spinning.rotation.z = -this.angle * w.side;
+      w.spinning.rotation.z = -this.angle * w.way;
       if (w.front) w.steered.rotation.y = -steering;
     }
     this.wheel.quaternion.setFromAxisAngle(this.column, -steering * STEERING_RATIO);

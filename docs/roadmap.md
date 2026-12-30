@@ -27,7 +27,7 @@ Wander in true streets by car, bike, boat, tram and on foot.
 - **True time and weather, on request.** A job on the server of the site writes one small file per hour and per town; the browser never asks another site, so nobody's address leaks. Sources that allow business: MET Norway (CC BY 4.0, name it) and Météo-France (open data since 2024, free account). The free service of Open-Meteo is for non-commercial use only.
 - **A radio in the car.** Our own station with music under CC0 or CC BY, one song loaded at a time, only once it is switched on. Directories such as Radio Browser are free, but the streams belong to their stations: none without its written agreement.
 - **Voices** for the people of the street, short, free of rights, always with their text.
-- **Your own 3D file (.glb)**, in one click, for yourself: it is read in the browser, checked for size and shape, never sent to anybody, and the player is told so.
+- **Your own 3D file (.glb)**: done for cars (`src/data/own-model.ts`, `own-car.ts`, `own-body.ts`); bikes and people next. One click, for yourself: it is read in the browser, checked for size and shape, never sent to anybody, and the player is told so.
 - **Regions**: round tiles of the South, stone roofs of the mountains, and palettes corrected by people who live there (`zone/regions.ts`).
 - **"Signaler ici", for everybody.** One button in the game, three choices (it is wrong, it is blocked, it is slow) and one optional sentence.
   - *What is sent*: the district, the position, where the camera looks, the hour, the weather, the quality and the version of the game. Never a name, an address or the model of the device. That is enough for a link that opens the game at the same spot, and for an agent to take the picture again by itself.

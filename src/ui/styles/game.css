@@ -808,6 +808,13 @@
 .settings-panel details {
   border-top: 1px solid var(--line);
 }
+.settings-panel .own-car {
+  display: grid;
+  gap: 8px;
+}
+.settings-panel .own-car[inert] {
+  opacity: 0.6;
+}
 .settings-panel summary {
   padding-top: 14px;
   color: var(--soft);

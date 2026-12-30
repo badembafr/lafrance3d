@@ -6,7 +6,7 @@ import { el } from "../shared/dom.ts";
 import { storage } from "../shared/storage.ts";
 import { choice } from "../ui/choice.ts";
 import { FINISHES, finishOf } from "../world/life/cars/finishes.ts";
-import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
+import { garage, modelOf } from "../world/life/cars/garage.ts";
 
 const row = (name: string, ...content: HTMLElement[]) => el("div", { class: "row" }, el("span", {}, name), ...content);
 
@@ -21,7 +21,7 @@ export function menuRows(zone: Entry, on: { district: () => void; timeOfDay: (t:
 
   const car = choice(
     "car",
-    GARAGE.map(({ id, name }): [string, string] => [id, name]),
+    garage().map(({ id, name }): [string, string] => [id, name]),
     modelOf(storage.read("car")).id,
     (id) => storage.write("car", id),
   );

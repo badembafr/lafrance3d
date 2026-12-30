@@ -19,11 +19,13 @@ import { el } from "../shared/dom.ts";
 import { screenRate } from "../shared/screen.ts";
 import { choice } from "./choice.ts";
 import { icon } from "./icons.ts";
+import { type OwnCarActions, ownCar } from "./own-car.ts";
 
 export interface SettingsActions {
   change: (settings: Settings) => void;
   timeOfDay: (timeOfDay: TimeOfDay) => void;
   defaultSettings: () => void;
+  ownCar: OwnCarActions;
 }
 
 /** Every limit is offered, whatever the screen: only a try tells which one runs best on a machine. The pace of the screen is shown beside the one that has none. */
@@ -35,6 +37,7 @@ export class SettingsPanel {
   readonly element: HTMLDialogElement;
   private readonly measure = el("output", { class: "measure" });
   private readonly body = el("div", { class: "body" });
+  private readonly own: HTMLElement;
   private settings: Settings | null = null;
   /** The player opened the detailed settings. */
   private detailed = false;
@@ -44,6 +47,7 @@ export class SettingsPanel {
     private readonly actions: SettingsActions,
     private readonly mobile: boolean,
   ) {
+    this.own = ownCar(actions.ownCar);
     const closeButton = el("button", { type: "button", "aria-label": "Fermer les réglages" }, icon("close"));
     const fallback = el("button", { type: "button" }, "Tout remettre par défaut");
     closeButton.addEventListener("click", () => this.element.close());
@@ -119,6 +123,8 @@ export class SettingsPanel {
         "Voiture",
         el("p", { class: "label" }, "Moteur"),
         choice("motor", MOTORS, r.motor, (motor) => this.actions.change({ ...r, motor })),
+        el("p", { class: "label" }, "Ma propre voiture"),
+        this.own,
         this.check("gentle", "Freiner tout seul devant les passants", r.gentle, (gentle) => ({ gentle })),
         this.check("damage", "La voiture s'abîme dans les chocs", r.damage, (damage) => ({ damage })),
         this.check("mends", "Elle se répare seule après une minute sans choc", r.mends, (mends) => ({ mends })),

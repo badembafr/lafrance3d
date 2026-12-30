@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { openCompressed } from "../data/compressed.ts";
+import { OWN_LIMITS, readOwnModel, UnreadableModel } from "../data/own-model.ts";
 import { type Entry, frameOfEntry, linked, loadIndex, loadZone, type Zone } from "../data/zone.ts";
 import { PROJECT } from "../project.ts";
 import { Atmosphere, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
@@ -26,7 +27,7 @@ import { Shouts } from "../ui/shouts.ts";
 import type { Why } from "../ui/words.ts";
 import { Country } from "../world/country.ts";
 import { finishOf } from "../world/life/cars/finishes.ts";
-import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
+import { GARAGE, garage, type Model, modelOf, OWN, ownFile } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
 import { Clouds } from "../world/life/clouds.ts";
 import { Crowd, type Someone, type Walker } from "../world/life/crowd.ts";
@@ -531,6 +532,20 @@ export class Session {
         change: (r) => void this.choose(r),
         timeOfDay: (m) => this.chooseTimeOfDay(m),
         defaultSettings: () => void this.choose(defaultSettings(mobile)),
+        ownCar: {
+          present: () => ownFile.bytes !== null,
+          length: () => (this.car.model === OWN ? this.car.dimensions.length : 4.8),
+          bring: (file) => this.bringCar(file),
+          fit: (fit) => {
+            storage.write("own-car", JSON.stringify(fit));
+            return this.driveOwn();
+          },
+          remove: async () => {
+            ownFile.bytes = null;
+            this.car.ownChanged();
+            await this.drive(GARAGE[0]);
+          },
+        },
       },
       mobile,
     );
@@ -754,7 +769,7 @@ export class Session {
   /** Reads again what the player may have chosen on the home page since the district was prepared. */
   async refresh() {
     this.car.paint(finishOf(storage.read("finish")));
-    if (!this.rides.taken) await this.car.become(modelOf(storage.read("car")));
+    if (!this.rides.taken) await this.car.becomeOr(modelOf(storage.read("car")));
     const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
     if (timeOfDay !== this.atmosphere.timeOfDay) await this.setTimeOfDay(timeOfDay);
     await this.adopt(readSettings(this.mobile));
@@ -876,16 +891,41 @@ export class Session {
   /** Next car of the garage, in the same place. */
   async switchCar() {
     if (this.mode !== "car" || this.rides.taken) return;
-    const next = GARAGE[(GARAGE.indexOf(this.car.model) + 1) % GARAGE.length];
-    storage.write("car", next.id);
+    const all = garage();
+    const next = all[(all.indexOf(this.car.model) + 1) % all.length];
+    await this.drive(next).catch((e) => {
+      console.warn("Own car:", e);
+      this.dashboard.announce("Ta voiture n'a pas pu être lue");
+      return this.drive(GARAGE[0]);
+    });
+    if (!this.stopped) this.dashboard.announce(this.car.model.name);
+  }
+
+  /** The player brings a car of theirs: it is read here, and never sent. */
+  private async bringCar(file: File) {
+    if (file.size > OWN_LIMITS.bytes) throw new UnreadableModel(`Fichier trop lourd : ${OWN_LIMITS.bytes / 1e6} Mo au plus`);
+    const bytes = await file.arrayBuffer();
+    // Read once before anything is replaced: a file that cannot be used changes nothing.
+    readOwnModel(bytes, OWN_LIMITS.triangles[this.mobile ? "phone" : "computer"]);
+    ownFile.bytes = bytes;
+    storage.write("own-car", "{}");
+    await this.driveOwn();
+  }
+  private async driveOwn() {
+    this.car.ownChanged();
+    await this.drive(OWN);
+  }
+
+  /** Another car takes the place of this one. */
+  private async drive(next: Model) {
     await this.car.become(next);
+    storage.write("car", next.id);
     if (this.stopped) return;
     // Another car, without the blows of the first one.
     this.driver.damage = this.driver.bent = 0;
     this.driver.worn = [0, 0, 0, 0];
     this.configure(this.settings);
     this.takeSeat();
-    this.dashboard.announce(next.name);
   }
 
   /** From the driver's seat, or from behind the car. */
