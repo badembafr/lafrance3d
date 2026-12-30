@@ -13,7 +13,7 @@ export type Posture =
   | { kind: "swim"; strokes: number; goes: number }
   | { kind: "climb"; rung: number }
   | { kind: "scale"; grip: Grip; feet: number }
-  | { kind: "board"; seated: number; seat: number; hand: THREE.Vector3 | null; at: THREE.Vector3; turned: THREE.Quaternion };
+  | { kind: "board"; seated: number; seat: number; hand: THREE.Vector3 | null; right?: THREE.Vector3; at: THREE.Vector3; turned: THREE.Quaternion };
 /** A jump: seconds of the take already gone when the feet leave the ground, how fast it plays, how long before the ground the body gets ready for it, how fast it stands up again, and until which moment of that take, standing or already leaving. */
 const JUMP = { from: 0.12, pace: 0.8, ready: 0.12, rises: 1.6, bends: 0.95, leaves: 0.22 };
 
@@ -105,7 +105,10 @@ export class PlayerOnFoot {
       group.position.copy(p.at);
       group.quaternion.copy(p.turned);
       group.updateMatrixWorld(true);
-      human.board(p.seated, p.seat, { left: p.hand ? group.worldToLocal(p.hand.clone()) : undefined });
+      human.board(p.seated, p.seat, {
+        left: p.hand ? group.worldToLocal(p.hand.clone()) : undefined,
+        right: p.right && group.worldToLocal(p.right.clone()),
+      });
       return;
     }
     if (p.kind === "climb") {

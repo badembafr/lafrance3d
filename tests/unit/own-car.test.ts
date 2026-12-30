@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readOwnModel, UnreadableModel } from "../../src/data/own-model.ts";
+import { readOwnModel, trianglesIn, UnreadableModel } from "../../src/data/own-model.ts";
 import { fitCar } from "../../src/world/life/cars/own-car.ts";
 
 type Box = { name: string; at: [number, number, number]; size: [number, number, number] };
@@ -72,4 +72,20 @@ test("a file that is not a plain model is refused, with a reason", () => {
   refused(glb(CAR, { images: [{ uri: "https://example.org/spy.png" }] }), /ailleurs/);
   refused(glb(CAR, { extensionsRequired: ["KHR_draco_mesh_compression"] }), /Draco/);
   refused(glb(CAR), /trop détaillé/, 20);
+});
+
+test("its own lamps and steering wheel are found, and the driver sits at ease behind it", () => {
+  // The nose is toward -x in the file: the wheel of a left-hand drive is then at +z.
+  const rim: Box = { name: "Steering_Wheel", at: [-50, 200, 40], size: [6, 36, 36] };
+  const car = fitCar(readOwnModel(glb([...CAR, rim]), 1e5), { length: 5, turned: false });
+  assert.ok(car.steering && car.furnished);
+  assert.ok(car.steering.at[2] < -0.3, "on the left");
+  const [x, y, left] = car.eye;
+  assert.ok(car.steering.at[0] - x > 0.6 && y > car.steering.at[1] - 0.05 && y < car.height && Math.abs(left - 0.4) < 0.02, `${car.eye}`);
+  assert.ok(car.lamps.front && car.lamps.front[0] > 2.2, `${car.lamps.front}`);
+  assert.ok(car.lamps.rear && car.lamps.rear[0] < -2.2, `${car.lamps.rear}`);
+});
+
+test("the triangles of a heavy file are known before it is read", () => {
+  assert.equal(trianglesIn(glb(CAR)), CAR.length * 12);
 });

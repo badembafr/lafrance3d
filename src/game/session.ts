@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { openCompressed } from "../data/compressed.ts";
-import { OWN_LIMITS, readOwnModel, UnreadableModel } from "../data/own-model.ts";
+import { OWN_LIMITS, readOwnModel, trianglesIn, UnreadableModel } from "../data/own-model.ts";
 import { type Entry, frameOfEntry, linked, loadIndex, loadZone, type Zone } from "../data/zone.ts";
 import { PROJECT } from "../project.ts";
 import { Atmosphere, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
@@ -27,7 +27,8 @@ import { Shouts } from "../ui/shouts.ts";
 import type { Why } from "../ui/words.ts";
 import { Country } from "../world/country.ts";
 import { finishOf } from "../world/life/cars/finishes.ts";
-import { GARAGE, garage, type Model, modelOf, OWN, ownFile } from "../world/life/cars/garage.ts";
+import { GARAGE, garage, type Model, modelOf, PLACES, park, unpark } from "../world/life/cars/garage.ts";
+import { keepFit } from "../world/life/cars/own-body.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
 import { Clouds } from "../world/life/clouds.ts";
 import { Crowd, type Someone, type Walker } from "../world/life/crowd.ts";
@@ -532,18 +533,25 @@ export class Session {
         change: (r) => void this.choose(r),
         timeOfDay: (m) => this.chooseTimeOfDay(m),
         defaultSettings: () => void this.choose(defaultSettings(mobile)),
-        ownCar: {
-          present: () => ownFile.bytes !== null,
-          length: () => (this.car.model === OWN ? this.car.dimensions.length : 4.8),
-          bring: (file) => this.bringCar(file),
-          fit: (fit) => {
-            storage.write("own-car", JSON.stringify(fit));
-            return this.driveOwn();
+        garage: {
+          now: () => ({ model: this.car.model, length: this.car.dimensions.length }),
+          places: () => PLACES[this.machine],
+          picture: (model) => this.car.picture(model),
+          drive: (model) => this.drive(model),
+          warns: async (file) => {
+            const triangles = trianglesIn(await file.arrayBuffer());
+            if (triangles <= OWN_LIMITS.easy[this.machine]) return null;
+            return `Ta voiture a ${triangles.toLocaleString("fr-FR")} triangles, c'est beaucoup pour cet appareil. Le jeu risque de ralentir, ou de se fermer. Es-tu sûr de vouloir continuer ?`;
           },
-          remove: async () => {
-            ownFile.bytes = null;
+          bring: (file) => this.bringCar(file),
+          fit: (model, fit) => {
+            keepFit(model, fit);
             this.car.ownChanged();
+            return this.drive(model);
+          },
+          remove: async (model) => {
             await this.drive(GARAGE[0]);
+            unpark(model.id);
           },
         },
       },
@@ -903,17 +911,20 @@ export class Session {
 
   /** The player brings a car of theirs: it is read here, and never sent. */
   private async bringCar(file: File) {
-    if (file.size > OWN_LIMITS.bytes) throw new UnreadableModel(`Fichier trop lourd : ${OWN_LIMITS.bytes / 1e6} Mo au plus`);
+    const [most, triangles] = [OWN_LIMITS.bytes[this.machine], OWN_LIMITS.triangles[this.machine]];
+    if (file.size > most) throw new UnreadableModel(`Fichier trop lourd : ${most / 1e6} Mo au plus`);
     const bytes = await file.arrayBuffer();
-    // Read once before anything is replaced: a file that cannot be used changes nothing.
-    readOwnModel(bytes, OWN_LIMITS.triangles[this.mobile ? "phone" : "computer"]);
-    ownFile.bytes = bytes;
-    storage.write("own-car", "{}");
-    await this.driveOwn();
+    // Read once before it enters the garage: a file that cannot be used changes nothing.
+    readOwnModel(bytes, triangles);
+    const model = park(file.name, bytes);
+    await this.drive(model).catch(async (e) => {
+      unpark(model.id);
+      await this.drive(GARAGE[0]);
+      throw e;
+    });
   }
-  private async driveOwn() {
-    this.car.ownChanged();
-    await this.drive(OWN);
+  private get machine() {
+    return this.mobile ? "phone" : "computer";
   }
 
   /** Another car takes the place of this one. */
@@ -1312,6 +1323,7 @@ export class Session {
     if (mode === "foot") this.brawl.animate(dt, p, (x, z) => this.clear(x, z, 0.28));
     this.placeBike(dt, pedal);
     if (mode === "foot") this.placePedestrian(dt);
+    else if (mode === "car") this.seatDriver(dt);
 
     this.crossLeaves(dt);
     this.spray.animate(dt);
@@ -1917,6 +1929,13 @@ export class Session {
     this.bike.animate(c.v, onKickstand ? 0.35 : c.steering, tilted, dt, pedal);
     this.bikeShadow.position.set(c.x, c.y + 0.03, c.z);
     this.bikeShadow.rotation.y = -c.heading;
+  }
+
+  /** Through clear windows, one sees who drives. */
+  private seatDriver(dt: number) {
+    const { driving } = this.car;
+    this.pedestrian.group.visible = driving !== null;
+    if (driving) this.pedestrian.place(this.walker, dt, driving);
   }
 
   private placePedestrian(dt: number) {

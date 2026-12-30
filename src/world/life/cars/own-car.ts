@@ -7,7 +7,7 @@ export interface OwnFit {
 }
 export const OWN_LENGTH = { min: 2.4, max: 7 };
 /** A model that is neither tiny nor huge is believed; otherwise it becomes this long, in meters. */
-const BELIEVED = { from: 3, to: 6.4 };
+const BELIEVED = { from: 2.4, to: 6.4 };
 const USUAL_LENGTH = 4.8;
 const NAMES = {
   wheel: /wheel|roue|tire|tyre|pneu|\brim|_rim|rim_|jante|felge|rueda|llanta/,
@@ -15,14 +15,30 @@ const NAMES = {
   front: /head_?-?\s?li|headlamp|phare|hood|bonnet|capot|grill|calandre|windshield|windscreen|pare-?brise|front_?bumper/,
   rear: /tail_?-?\s?li|rear_?li|back_?li|trunk|boot_?lid|coffre|exhaust|echappement|échappement|spoiler|rear_?bumper|stop_?li/,
   glass: /glass|window|vitre|windshield|windscreen|pare-?brise|glas\b/,
+  headlamp: /head_?-?\s?(li|la)|phare|day_?li|\bdrl|front_?-?li|optique|scheinwerfer/,
+  tailLamp: /tail_?-?\s?(li|la)|rear_?-?li|back_?-?li|brake_?-?li|stop_?-?li|\bfeux?\b/,
+  steering: /steer|volant|lenkrad/,
+  notSteering: /column|colonne|rack|knuckle|\barm/,
+  inside: /interi|intéri|cockpit|dash|seat|siege|siège|habitacle|innenraum|cabin/,
 };
+/** Lamps are at the ends of a car, this far from its middle, in shares of its length. */
+const ENDS = 0.24;
+/** A steering wheel: how wide it is and how high it stands, in meters. */
+const RIM = { from: 0.24, to: 0.52, low: 0.45 };
+/** From the middle of the steering wheel to the eyes of a driver at ease, and from the eyes to the roof; in meters. */
+const EASE = { back: 0.68, up: 0.27, roof: 0.13 };
+/** Triangles in front of the driver, between the doors, from which a model has a cabin of its own. */
+const FURNISHED = 160;
 /** A wheel, once at its size: as tall as it is long, near the ground, not too wide. In meters. */
-const ROUND = { from: 0.42, to: 0.98, uneven: 0.2, wide: 0.55, off: 0.14 };
+const ROUND = { from: 0.42, to: 0.98, uneven: 0.2, wide: 0.62, off: 0.14 };
 
+/** What a part of the car does: lamps light up and break, glass cracks, the steering wheel turns. */
+export type Role = "body" | "glass" | "head" | "tail" | "steering";
+type V3 = [number, number, number];
 /** Points of one material, ready for the graphics card. */
 export interface OwnPart {
   material: number;
-  glass: boolean;
+  role: Role;
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
@@ -39,6 +55,14 @@ export interface FittedCar {
   body: OwnPart[];
   /** Around their own middle: front left, front right, rear left, rear right. Empty when no wheel could be told apart. */
   wheels: OwnPart[][];
+  /** The steering wheel of the model, around its own middle, and the axis it turns about. */
+  steering: { at: V3; axis: V3 } | null;
+  /** The model has a cabin: ours stays out of it. */
+  furnished: boolean;
+  /** Driver's eye: ahead of the middle, height, distance to the left. */
+  eye: V3;
+  /** Right headlight and right tail light: ahead of the middle, height, distance from the middle. */
+  lamps: { front: V3 | null; rear: V3 | null };
 }
 
 type Bounds = { min: number[]; max: number[] };
@@ -61,14 +85,30 @@ function isRound({ min, max }: Bounds) {
   return dy > ROUND.from && dy < ROUND.to && Math.abs(dx - dy) < dy * ROUND.uneven && dz < ROUND.wide && min[1] < ROUND.off;
 }
 
+/** Numbers written one after the other: a plain list of millions of them would take four times the room. */
+class Numbers {
+  private kept = new Float32Array(3072);
+  private n = 0;
+  add(v: number) {
+    if (this.n === this.kept.length) {
+      const larger = new Float32Array(this.n * 2);
+      larger.set(this.kept);
+      this.kept = larger;
+    }
+    this.kept[this.n++] = v;
+  }
+  all() {
+    return this.kept.slice(0, this.n);
+  }
+}
 /** Collects triangles by material, and gives back plain arrays. */
 class Heap {
-  private readonly lists = new Map<string, { material: number; glass: boolean; p: number[]; n: number[]; t: number[] }>();
-  add(q: OwnPiece, glass: boolean, i: number, around: number[]) {
-    const key = `${q.material}${glass}`;
+  private readonly lists = new Map<string, { material: number; role: Role; p: Numbers; n: Numbers; t: Numbers }>();
+  add(q: OwnPiece, role: Role, i: number, around: ArrayLike<number>) {
+    const key = `${q.material}${role}`;
     let list = this.lists.get(key);
     if (!list) {
-      list = { material: q.material, glass, p: [], n: [], t: [] };
+      list = { material: q.material, role, p: new Numbers(), n: new Numbers(), t: new Numbers() };
       this.lists.set(key, list);
     }
     const [a, b, c] = [q.corners[i], q.corners[i + 1], q.corners[i + 2]];
@@ -77,22 +117,68 @@ class Heap {
     const [vx, vy, vz] = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]];
     const flat = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     for (const corner of [a, b, c]) {
-      for (let k = 0; k < 3; k++) list.p.push(P[corner * 3 + k] - around[k]);
+      for (let k = 0; k < 3; k++) list.p.add(P[corner * 3 + k] - around[k]);
       const n = q.normals ? [q.normals[corner * 3], q.normals[corner * 3 + 1], q.normals[corner * 3 + 2]] : flat;
       const l = Math.hypot(n[0], n[1], n[2]) || 1;
-      list.n.push(n[0] / l, n[1] / l, n[2] / l);
-      list.t.push(q.uvs ? q.uvs[corner * 2] : 0, q.uvs ? q.uvs[corner * 2 + 1] : 0);
+      for (const v of n) list.n.add(v / l);
+      for (const k of [0, 1]) list.t.add(q.uvs ? q.uvs[corner * 2 + k] : 0);
     }
   }
   parts(): OwnPart[] {
-    return [...this.lists.values()].map(({ material, glass, p, n, t }) => ({
+    return [...this.lists.values()].map(({ material, role, p, n, t }) => ({
       material,
-      glass,
-      positions: Float32Array.from(p),
-      normals: Float32Array.from(n),
-      uvs: Float32Array.from(t),
+      role,
+      positions: p.all(),
+      normals: n.all(),
+      uvs: t.all(),
     }));
   }
+}
+
+const NOWHERE = [0, 0, 0];
+/** Middle of all the points it is shown, pulled halfway to the end of the car: a lamp shines from its lens. */
+class Middle {
+  private end = 0;
+  private readonly sum: V3 = [0, 0, 0];
+  private n = 0;
+  see(...p: V3) {
+    p.forEach((v, k) => {
+      this.sum[k] += v;
+    });
+    this.n++;
+    if (Math.abs(p[0]) > Math.abs(this.end)) this.end = p[0];
+  }
+  get found(): V3 | null {
+    const [x, y, z] = this.sum.map((v) => v / this.n);
+    return this.n ? [(x + this.end) / 2, y, z] : null;
+  }
+}
+/** The steering wheel, found by its name: its middle, and the axis it turns about, square to its rim. */
+function steeringOf(placed: OwnPiece[]) {
+  const pieces = placed.filter((q) => NAMES.steering.test(q.name) && !NAMES.notSteering.test(q.name));
+  if (!pieces.length) return null;
+  const b = empty();
+  for (const q of pieces) {
+    const { min, max } = boundsOf(q);
+    widen(b, min);
+    widen(b, max);
+  }
+  const at = b.min.map((v, k) => (v + b.max[k]) / 2) as V3;
+  const wide = b.max[2] - b.min[2];
+  if (wide < RIM.from || wide > RIM.to || at[1] < RIM.low) return null;
+  // Seen from the side, a rim is a leaning line: the direction in which its points spread the most.
+  let [xx, xy, yy] = [0, 0, 0];
+  for (const { positions, corners } of pieces)
+    for (const c of corners) {
+      const [x, y] = [positions[c * 3] - at[0], positions[c * 3 + 1] - at[1]];
+      xx += x * x;
+      xy += x * y;
+      yy += y * y;
+    }
+  const lean = Math.atan2(2 * xy, xx - yy) / 2;
+  // Toward the driver, and up.
+  const axis: V3 = [-Math.abs(Math.sin(lean)), Math.abs(Math.cos(lean)), 0];
+  return { pieces, at, axis };
 }
 
 /**
@@ -153,24 +239,41 @@ export function fitCar({ pieces, materials }: OwnModel, fit: OwnFit): FittedCar 
       see(i, mean(0), mean(1), mean(2));
     }
   };
+  // An axle joins two wheels and turns with none.
+  const rolling = ({ positions, corners }: OwnPiece, i: number, y: number) =>
+    y < ROUND.to && [0, 1, 2].every((k) => Math.abs(positions[corners[i + k] * 3 + 2]) > wide * scale * 0.16);
   for (const q of rolls)
     each(q, (i, x, y, z) => {
-      if (y < ROUND.to) for (let k = 0; k < 3; k++) widen(corners[quarter(x, z)], q.positions, q.corners[i + k] * 3);
+      if (rolling(q, i, y)) for (let k = 0; k < 3; k++) widen(corners[quarter(x, z)], q.positions, q.corners[i + k] * 3);
     });
   const centers = corners.map(({ min, max }) => min.map((v, k) => (v + max[k]) / 2));
   const four = corners.every(isRound);
+  const wheelOfDriver = steeringOf(placed);
+  const lamps = { head: new Middle(), tail: new Middle() };
   const [body, wheels] = [new Heap(), [0, 1, 2, 3].map(() => new Heap())];
+  let inside = 0;
   for (const q of placed) {
     const glass = isGlass(q);
     const wheel = four && rolls.has(q);
+    const steers = wheelOfDriver?.pieces.includes(q);
+    const [head, tail] = [NAMES.headlamp.test(q.name), NAMES.tailLamp.test(q.name)];
+    const cabin = NAMES.inside.test(q.name);
     each(q, (i, x, y, z) => {
       const k = quarter(x, z);
-      if (wheel && y < ROUND.to) wheels[k].add(q, false, i, centers[k]);
-      else body.add(q, glass, i, [0, 0, 0]);
+      if (wheel && rolling(q, i, y)) return wheels[k].add(q, "body", i, centers[k]);
+      if (steers) return body.add(q, "steering", i, wheelOfDriver!.at);
+      const role = glass ? "glass" : head && x > length * ENDS ? "head" : tail && x < -length * ENDS ? "tail" : "body";
+      if (role === "head" || role === "tail") lamps[role].see(x, y, Math.abs(z));
+      if (role === "body" && x > 0 && x < length * 0.25 && Math.abs(z) < wide * scale * 0.3 && y > size[1] * scale * 0.35) inside += cabin ? 3 : 1;
+      body.add(q, role, i, NOWHERE);
     });
   }
   const height = size[1] * scale;
   const width = wide * scale;
+  const roof = height - EASE.roof;
+  const eye: V3 = wheelOfDriver
+    ? [wheelOfDriver.at[0] - EASE.back, Math.min(roof, wheelOfDriver.at[1] + EASE.up), Math.abs(wheelOfDriver.at[2])]
+    : [length * 0.03, Math.min(roof, height * 0.79), 0.37];
   const mean = (a: number, b: number, k: number, sign = 1) => (centers[a][k] * (sign < 0 ? -1 : 1) + centers[b][k]) / 2;
   return {
     length,
@@ -182,5 +285,9 @@ export function fitCar({ pieces, materials }: OwnModel, fit: OwnFit): FittedCar 
     radius: four ? centers.reduce((sum, c) => sum + c[1], 0) / 4 : 0.34,
     body: body.parts(),
     wheels: four ? wheels.map((w) => w.parts()) : [],
+    steering: wheelOfDriver && { at: wheelOfDriver.at, axis: wheelOfDriver.axis },
+    furnished: wheelOfDriver !== null || inside > FURNISHED,
+    eye,
+    lamps: { front: lamps.head.found, rear: lamps.tail.found },
   };
 }

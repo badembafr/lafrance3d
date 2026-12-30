@@ -1,7 +1,11 @@
 type V3 = [number, number, number];
 
-/** Biggest file, in bytes, and most triangles accepted. */
-export const OWN_LIMITS = { bytes: 120e6, triangles: { computer: 800e3, phone: 250e3 } };
+/** Biggest file, in bytes, and most triangles that fit in memory; `easy`: above that many, the player is warned first. */
+export const OWN_LIMITS = {
+  bytes: { computer: 250e6, phone: 120e6 },
+  triangles: { computer: 6e6, phone: 1.5e6 },
+  easy: { computer: 800e3, phone: 250e3 },
+};
 const GLB = { magic: 0x46546c67, version: 2, json: 0x4e4f534a, binary: 0x004e4942 };
 /** Ways of packing a model that would need a decoder. */
 const PACKED: Record<string, string> = {
@@ -96,12 +100,27 @@ function chunks(file: ArrayBuffer) {
   return { description, numbers };
 }
 
+/** How many triangles a file announces, without reading them. */
+export function trianglesIn(file: ArrayBuffer): number {
+  const { description: d } = chunks(file);
+  let [sum, seen] = [0, 0];
+  const visit = (index: number, depth: number) => {
+    const node: Node | undefined = d.nodes?.[index];
+    if (!node || depth > 60 || ++seen > 1e5) return;
+    for (const p of node.mesh === undefined ? [] : (d.meshes[node.mesh]?.primitives ?? []))
+      sum += Number(d.accessors?.[p.indices ?? p.attributes?.POSITION]?.count ?? 0) / 3;
+    for (const child of node.children ?? []) visit(child, depth + 1);
+  };
+  for (const root of d.scenes?.[d.scene ?? 0]?.nodes ?? (d.nodes ?? []).map((_: unknown, i: number) => i)) visit(root, 0);
+  return Math.round(sum);
+}
+
 /**
  * Reads a .glb that the player owns. Only shapes, colors and pictures are taken, by numbers and never by name: no script, no link, nothing to
  * download. A file that points outside itself is refused.
  */
 export function readOwnModel(file: ArrayBuffer, most: number): OwnModel {
-  if (file.byteLength > OWN_LIMITS.bytes) throw new UnreadableModel(`Fichier trop lourd : ${OWN_LIMITS.bytes / 1e6} Mo au plus`);
+  if (file.byteLength > OWN_LIMITS.bytes.computer) throw new UnreadableModel(`Fichier trop lourd : ${OWN_LIMITS.bytes.computer / 1e6} Mo au plus`);
   const { description: d, numbers } = chunks(file);
   for (const needed of d.extensionsRequired ?? [])
     if (PACKED[needed])
@@ -160,7 +179,13 @@ export function readOwnModel(file: ArrayBuffer, most: number): OwnModel {
       const corners = p.indices === undefined ? Uint32Array.from({ length: count }, (_, i) => i) : Uint32Array.from(read(p.indices, 1));
       if (corners.some((c) => c >= count)) throw new UnreadableModel("Ce fichier est abîmé ou incomplet");
       triangles += corners.length / 3;
-      if (triangles > most) throw new UnreadableModel(`Modèle trop détaillé : ${Math.round(most / 1000)} 000 triangles au plus sur cet appareil`);
+      if (triangles > most)
+        throw new UnreadableModel(
+          `Modèle trop détaillé pour la mémoire de cet appareil : ${most / 1e6} million${most < 2e6 ? "" : "s"} de triangles au plus`.replace(
+            ".",
+            ",",
+          ),
+        );
       const normals = p.attributes.NORMAL === undefined ? null : read(p.attributes.NORMAL, 3);
       const m = place;
       for (let i = 0; i < positions.length; i += 3) {

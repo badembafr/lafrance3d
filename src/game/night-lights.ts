@@ -79,15 +79,15 @@ export class NightLights {
     const { group } = car;
     if (group.visible) {
       group.updateWorldMatrix(true, false);
-      this.lamps(group, car, 0.5, 0.3);
+      this.lamps(group, car, 0.5, 0.3, car.lit);
     }
     glints.push();
   }
 
   /** Both headlights and both tail lights of a car, with the size of their glints. */
-  private lamps(object: THREE.Object3D, { lamps }: Pick<CarDesign, "lamps">, front: number, rear: number) {
+  private lamps(object: THREE.Object3D, { lamps }: Pick<CarDesign, "lamps">, front: number, rear: number, lit = [true, true]) {
     for (const side of [-1, 1]) {
-      this.pose(object, [lamps.front[0], lamps.front[1], lamps.front[2] * side], front, HEADLIGHT, 1);
+      if (lit[side < 0 ? 0 : 1]) this.pose(object, [lamps.front[0], lamps.front[1], lamps.front[2] * side], front, HEADLIGHT, 1);
       this.pose(object, [lamps.rear[0], lamps.rear[1], lamps.rear[2] * side], rear, TAIL_LIGHT, -1);
     }
   }

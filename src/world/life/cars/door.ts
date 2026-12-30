@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { box, parts } from "../../helpers3d.ts";
-import type { CarDesign, Interior } from "./design.ts";
+import type { Interior } from "./design.ts";
 import { PIECE } from "./paint.ts";
 
 /** Where the driver's door is, in the frame of the car: hinged ahead, on the left; `inner`: it is farther than this from the middle. In meters. */
@@ -116,7 +116,7 @@ export function cutDoor(shape: THREE.BufferGeometry, { hinge, latch, low, high, 
 }
 
 /** The inside of a car that is only drawn on its windows: seen once a door is open. The back of its own metal does the rest. */
-export function cockpit({ interior: { room, seat, leather } }: CarDesign) {
+export function cockpit({ interior: { room, seat, leather } }: { interior: Pick<Interior, "room" | "seat" | "leather"> }) {
   const [rear, dash, half] = room;
   const [x, y, left] = seat;
   const back = Math.max(rear, x - 1.5);
