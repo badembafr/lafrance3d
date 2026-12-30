@@ -102,6 +102,8 @@ const BUILT_AWAY = 0.85;
 const FIRST_DRAWINGS = 24;
 /** In milliseconds: the first drawings go on for `enough` when everything in sight is ready, and stop anyway after `most`; none is waited for longer than `wait`. */
 const WARM_UP = { enough: 3000, most: 12_000, wait: 3000 };
+/** Crash that people around cannot ignore, in m/s, and seconds before the next one frightens them. */
+const HEARD_AROUND = { from: 7, again: 3 };
 /** What is left is prepared during the game, one object out of so many images. */
 const LATER = 4;
 interface Drawn {
@@ -1582,6 +1584,8 @@ export class Session {
     );
   }
 
+  /** Nobody around jumps again before this moment. */
+  private startled = 0;
   private rollOn(dt: number) {
     const { driver: a, car, carShadow } = this;
     const { ground } = this.terrain;
@@ -1613,6 +1617,11 @@ export class Session {
       this.scatter(blow, hard);
     }
     if (a.impact > unhurt + 1.2) this.sounds.crash(Math.min(1, a.impact / 14));
+    const worst = Math.max(0, ...a.blows.map(({ speed }) => speed));
+    if (worst > HEARD_AROUND.from && this.time > this.startled) {
+      this.startled = this.time + HEARD_AROUND.again;
+      this.crowd.crash([a.x, a.z], clamp((worst - HEARD_AROUND.from) / 12, 0.2, 1));
+    }
     const under = underWheels(ground, a, car.dimensions);
     const flat = a.worn.map((w) => Number(w >= FLAT));
     flat.forEach((yes, i) => {

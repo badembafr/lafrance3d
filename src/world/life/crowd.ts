@@ -585,6 +585,13 @@ export class Crowd {
     this.panic(victim, from, SHOCK.fight);
     this.rouse(from, SHOCK.reach);
   }
+  /** Metal and glass: a car has just crashed there, `hard` from 0 to 1. Even those who wait for a tram jump up, or turn to look. */
+  crash(at: V2, hard: number) {
+    this.panic(null, at, SHOCK.runs * hard);
+    this.rouse(at, SHOCK.beside + (SHOCK.reach - SHOCK.beside) * hard * 0.6);
+    const witness = this.walkers.find((m) => m.stares && d2(position(m), at) < SHOCK.reach);
+    if (witness) this.around.says(witness, "shocked");
+  }
   /** Those who sat or waited stand up and run away. */
   private rouse(from: V2, reach: number) {
     const near = this.frozen.filter(({ x, z }) => d2([x, z], from) < reach).sort((a, b) => d2([a.x, a.z], from) - d2([b.x, b.z], from));
@@ -596,7 +603,7 @@ export class Crowd {
     }
   }
   /** `runs`: share of those who run; right beside, everybody does. */
-  private panic(victim: Walker, at: V2, runs: number) {
+  private panic(victim: Walker | null, at: V2, runs: number) {
     for (const m of this.walkers) {
       if (m === victim || m.follow || this.falls.has(m) || this.held.has(m)) continue;
       const d = d2(position(m), at);
