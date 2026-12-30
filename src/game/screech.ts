@@ -14,6 +14,8 @@ export interface Grip {
 const RUBBER: Partial<Record<Motor, { pitch: number; rough: number }>> = {
   v8: { pitch: 0.8, rough: 3.4 },
   inline6: { pitch: 0.88, rough: 2.8 },
+  straight6: { pitch: 0.92, rough: 2.6 },
+  boxer4: { pitch: 0.96, rough: 2.4 },
 };
 const USUAL = { pitch: 1, rough: 1.7 };
 /** Notes on which a block of rubber rings when it slips: pitch and width in hertz, loudness. */

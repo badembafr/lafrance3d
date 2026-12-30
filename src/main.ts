@@ -55,12 +55,14 @@ async function enter(id: string) {
   await painted();
   const asked = home;
   let answered = 0;
+  let there = true;
   for (const wait of RETRIES) {
     const failure = await attempt(id);
     if (!failure || home !== asked) return;
     console.error(failure);
     if (!home || !canDraw()) break;
-    if (await reachable()) {
+    there = await reachable();
+    if (there) {
       if (outdated(failure)) {
         history.replaceState(null, "", `#${id}`);
         return location.reload();
@@ -68,7 +70,8 @@ async function enter(id: string) {
       // The network is there, and it still fails: waiting longer would change nothing.
       if (++answered > 2) break;
     }
-    await home.lost(wait);
+    // The first time, the player does not even see it.
+    if (!there || answered > 1) await home.lost(wait, there);
     if (home !== asked) return;
   }
   home?.fail(reason());
@@ -81,7 +84,7 @@ const RELOADS = 60_000;
 
 /** A new version of the game replaces the files of the previous one: a page kept by a phone for days asks for files that are gone, and no new try finds them. */
 function outdated(failure: unknown) {
-  const missing = failure instanceof TypeError && /import|module/i.test(failure.message);
+  const missing = failure instanceof Error && /import|module| : 404$/i.test(failure.message);
   if (!missing || Date.now() - Number(storage.read("reloaded") ?? 0) < RELOADS) return false;
   storage.write("reloaded", String(Date.now()));
   return true;

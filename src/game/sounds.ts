@@ -1,8 +1,12 @@
 import { CombustionEngine, type Layout } from "./combustion-engine.ts";
 import { type CarSound, ElectricMotor, type MotorState } from "./electric-motor.ts";
-import { type HornKind, soundHorn } from "./horn.ts";
+import { type Horn, type HornKind, soundHorn } from "./horn.ts";
 import { Screech } from "./screech.ts";
 import type { Motor } from "./settings.ts";
+import type { Recording } from "./voice.ts";
+
+/** Loudness of somebody who speaks beside the player, and distance from which nothing is heard, in meters. */
+const VOICE = { loud: 1.5, gone: 20 };
 
 /** Sounds made in the browser, without files: city hum, cars, wind, rain, tram and bell. Muted until asked for. */
 export interface Listening {
@@ -332,7 +336,7 @@ export class Sounds {
     if (!this.c) this.create();
     void this.c!.resume();
     this.release?.();
-    this.release = soundHorn(this.c!, this.output, kind);
+    this.release = soundHorn(this.c!, this.output, { kind, pitch: 1, alone: false });
   }
   hornOff() {
     this.release?.();
@@ -347,11 +351,35 @@ export class Sounds {
     g.gain.setTargetAtTime(deep * Math.min(1, Math.abs(v) / 5) * (0.1 + Math.random() * 0.22), t, 0.025);
     f!.frequency.setTargetAtTime(2600 + Math.random() * 2400, t, 0.03);
   }
-  /** Someone else's horn, `d` meters away. */
-  honk(kind: HornKind, length: number, d: number, side: number) {
+  private speaking = 0;
+  /** Seconds during which nobody else may speak. */
+  get spoken() {
+    return this.c ? Math.max(0, this.speaking - this.c.currentTime) : 0;
+  }
+  /** Somebody speaks `d` meters away: softer and duller with the distance, then nothing. `shut`: heard from a closed car. */
+  async speak({ sound, rate }: Recording, d: number, side: number, shut = false) {
+    const { c: audio } = this;
+    if (!this.active || !audio) return;
+    const near = (1 / (1 + (Math.max(0, d - 1.5) / 4.5) ** 2)) * Math.max(0, Math.min(1, (VOICE.gone - d) / 6));
+    if (near < 0.01) return;
+    const buffer = await audio.decodeAudioData(sound);
+    if (!this.active || this.c !== audio) return;
+    const voice = new AudioBufferSourceNode(audio, { buffer, playbackRate: rate });
+    voice
+      .connect(new BiquadFilterNode(audio, { type: "lowpass", frequency: shut ? 1500 : 1800 + 9000 * near, Q: 0.4 }))
+      .connect(new GainNode(audio, { gain: VOICE.loud * near * (shut ? 0.55 : 1) }))
+      .connect(new StereoPannerNode(audio, { pan: Math.max(-0.75, Math.min(0.75, side)) }))
+      .connect(this.output);
+    voice.start();
+    this.speaking = audio.currentTime + buffer.duration / rate;
+  }
+  /** Someone else's horn, `d` meters away. The driver presses, waits, presses again: seconds, in turn. */
+  honk(horn: Horn, [press, pause, ...then]: number[], d: number, side: number) {
     if (!this.active || !this.c) return;
-    const stop = soundHorn(this.c, this.output, kind, 0.62 / (1 + (d / 14) ** 1.5), Math.max(-0.8, Math.min(0.8, side)));
-    setTimeout(stop, length * 1000);
+    const loud = (0.62 * horn.loud) / (1 + (d / 14) ** 1.5);
+    const stop = soundHorn(this.c, this.output, horn, loud, Math.max(-0.8, Math.min(0.8, side)));
+    setTimeout(stop, press * 1000);
+    if (then.length) setTimeout(() => this.honk(horn, then, d, side), (press + pause) * 1000);
   }
   /** The tram rings for someone standing on its track. */
   gong(d: number) {

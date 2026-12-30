@@ -133,6 +133,7 @@ export class SettingsPanel {
           (volume) => ({ volume }),
           (v) => `${Math.round(v * 100)}%`,
         ),
+        this.check("voices", "Voix des passants", r.voices, (voices) => ({ voices })),
       ),
       group(
         "Confort",

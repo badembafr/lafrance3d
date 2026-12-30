@@ -7,6 +7,7 @@ import { type Frame, inFrame, type Origin, type V2 } from "../../shared/coordina
 import { hull, inRing } from "../../shared/geometry.ts";
 import { between, type Pace, type Work } from "../../shared/pacing.ts";
 import type { Deck } from "../street/flights.ts";
+import { offTheWalls } from "../street/parking.ts";
 import { distantCars } from "./distant-cars.ts";
 import { distantTrees } from "./distant-trees.ts";
 import { type DistantLight, distantWater, groundMaterial, HOLES, JOIN, lightDistant } from "./materials.ts";
@@ -76,7 +77,7 @@ export class Square {
   volumes!: Volumes;
   private crowns: Repeated[] = [];
   private parked: Repeated[] = [];
-  private readonly cars: number[][];
+  private cars: number[][];
   private readonly heights: Float32Array;
   private readonly light: DistantLight;
   private readonly strip: THREE.Mesh;
@@ -143,11 +144,21 @@ export class Square {
     this.fill();
     for (const ring of this.water) walls.addWalls(ring.map((p, i): [V2, V2] => [p, ring[(i + 1) % ring.length]]));
     for (const { outline, height } of this.volumes.decks) walls.open(hull(outline), Math.min(...outline.map(([x, z]) => height(x, z))) - ON_DECK, []);
-    yield;
+    yield* this.unpark();
     this.crowns = distantTrees(lite ? this.trees.filter((_, i) => i % 2 === 0) : this.trees, leaf, light, lite);
     yield;
     this.parked = distantCars(this.cars, light);
     for (const { meshes } of [...this.crowns, ...this.parked]) group.add(...meshes);
+  }
+
+  /** The laser sees a car through a gate, or under a roof: none stays in a wall. */
+  private *unpark(): Work<void> {
+    const kept: number[][] = [];
+    for (const [i, [x, y, z, heading, ...size]] of this.cars.entries()) {
+      if (i % 8 === 0) yield;
+      for (const [a, b, turned] of offTheWalls([[x, z, heading]], this.walls, () => 1)) kept.push([a, y, b, turned, ...size]);
+    }
+    this.cars = kept;
   }
 
   /** Altitude of the ground; past the sides of the square, that of its edge. */

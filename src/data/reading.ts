@@ -26,11 +26,29 @@ async function whole(path: string, priority: RequestPriority): Promise<Response>
   }
 }
 
+/** Files of the game that this device has already read, never a program: a weak network or a busy server then stops nobody. A private window may refuse. */
+const kept = () => (typeof caches === "undefined" ? Promise.resolve(null) : caches.open("lafrance3d-files").catch(() => null));
+const copyOf = async (path: string) => (await (await kept())?.match(path)) ?? null;
+/** Without an answer for that long, the copy of the device is used, in milliseconds. */
+const PATIENCE = 5000;
+
+/** The file that is online now, or the copy of this device when it does not come. A file that is gone is gone. */
+async function fetched(path: string, priority: RequestPriority): Promise<Response> {
+  const online = whole(path, priority).then(async (response) => {
+    if (response.ok) await (await kept())?.put(path, response.clone()).catch(() => {}); // no room left
+    return response;
+  });
+  const slow = new Promise<null>((resolve) => setTimeout(resolve, PATIENCE, null));
+  const first = await Promise.race([online.catch(() => null), slow]);
+  if (first?.ok || first?.status === 404) return first;
+  return (await copyOf(path)) ?? online;
+}
+
 /** The only place in the project that reads files, always on this site: an outside address is refused. */
 async function read(path: string, priority: RequestPriority = "auto"): Promise<Response> {
   if (!/^[a-z0-9][\w./-]*$/i.test(path) || path.includes("..")) throw new Error(`path refused: ${path}`);
   for (let k = 0; ; k++) {
-    const response = await whole(path, priority).catch((e) => {
+    const response = await fetched(path, priority).catch((e) => {
       if (k === WAITS.length) throw e;
     });
     if (response?.ok) return response;

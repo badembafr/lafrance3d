@@ -18,6 +18,7 @@ const bakes = new Map<string, THREE.BufferGeometry[]>();
 /** A person who stays there: a still body from afar, computed once; a living one from close. */
 export class Frozen {
   readonly mesh: THREE.Mesh;
+  readonly woman: boolean;
   private readonly shapes: THREE.BufferGeometry[];
   private readonly plays: string[];
   private body: Human | null = null;
@@ -34,6 +35,7 @@ export class Frozen {
     this.plays = PLAYS[a] ?? [];
     this.turn = seed % Math.max(1, this.plays.length);
     const human = new Human(name, 1, look);
+    this.woman = human.sex === "f";
     this.clock = ((seed * 1.37) % 1) * this.lasting(human);
     const key = `${name}|${a}|${seat}|${seed}`;
     let shapes = bakes.get(key);

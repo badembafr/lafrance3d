@@ -8,7 +8,7 @@ import { type ParkedCar, type Shape, TINTS, type TrafficCar, trafficCar } from "
 import type { Tramset } from "../world/life/tram.ts";
 import type { Light } from "../world/street/street.ts";
 import { Bike, shadow, underside } from "./bike.ts";
-import type { HornKind } from "./horn.ts";
+import { type Horn, hornOf } from "./horn.ts";
 import { Itinerary, type ItineraryOptions } from "./itinerary.ts";
 import type { Obstacles } from "./obstacles.ts";
 import type { Circle } from "./riding.ts";
@@ -73,6 +73,19 @@ const SLOW = 6.5;
 const OVERTAKING = 55;
 /** Seconds of waiting before a driver loses patience, then between two horns, each picked at random between two values. */
 const TEMPER = { first: [1.8, 4.5], again: [3.5, 9] } as const;
+/** How a driver honks after so many seconds of waiting: seconds pressed, then released, in turn. */
+const MANNERS = {
+  taps: (waited) => (waited < 8 ? [0.09] : [0.09, 0.12, 0.09]),
+  doubles: () => [0.12, 0.1, 0.24],
+  leans: (waited) => [Math.min(2.8, 0.45 + waited * 0.11)],
+  insists: (waited) => (waited < 7 ? [0.2] : [0.2, 0.1, 0.2, 0.1, 0.9]),
+  /** Says nothing, and drives around sooner. */
+  patient: () => [],
+} satisfies Record<string, (waited: number) => number[]>;
+type Manner = keyof typeof MANNERS;
+const DRIVERS: Manner[] = ["taps", "patient", "leans", "doubles", "insists", "patient", "taps", "leans"];
+/** Stopped in the middle of the road for this long, a car puts its warning lights on, and keeps them a moment, in seconds. */
+const WARNS = { after: 3, keeps: 1.5 };
 /** Someone honks only if the player can hear it, and never two at once. */
 const EARSHOT = 70;
 const SILENCE = 0.7;
@@ -147,7 +160,10 @@ export interface DrivingCar {
   back: number;
   /** Everybody drives in their own way: 1 for the average driver, more for the ones in a hurry. */
   nerve: number;
-  horn: HornKind;
+  horn: Horn;
+  manner: Manner;
+  /** Seconds during which its warning lights still blink. */
+  blinks: number;
   /** Time spent waiting for somebody, and the moment of the next horn on that clock. */
   waiting: number;
   losesTemper: number;
@@ -203,8 +219,8 @@ export interface Street {
   road: (x: number, z: number) => number;
   /** A car has just been hit hard, with somebody inside. */
   crashed: (car: DrivingCar) => void;
-  /** A driver honks. `atPlayer`: because of the player. */
-  honk: (car: DrivingCar, length: number, atPlayer: boolean) => void;
+  /** A driver honks: `calls` in seconds, pressed then released in turn. `atPlayer`: because of the player. */
+  honk: (car: DrivingCar, calls: number[], atPlayer: boolean) => void;
 }
 const between = ([a, b]: readonly [number, number]) => a + Math.random() * (b - a);
 
@@ -265,7 +281,9 @@ export class Traffic {
         stuck: 0,
         back: 0,
         nerve: heavy ? CALM : 0.86 + ((i * 0.618) % 1) * 0.32 + (shape.extra === "taxi" ? 0.1 : 0),
-        horn: shape.extra === "truck" || heavy ? "truck" : shape.kind === "hatchback" ? "small" : "big",
+        horn: hornOf(shape.extra === "truck" || heavy ? "truck" : shape.kind === "hatchback" ? "small" : "big", ((i + 1) * 0.7548) % 1),
+        manner: DRIVERS[(i * 5) % DRIVERS.length],
+        blinks: 0,
         waiting: 0,
         losesTemper: between(TEMPER.first),
         behind: 0,
@@ -470,7 +488,7 @@ export class Traffic {
     const model = trafficCar(shape, tint, this.mobile);
     const underBody = underside(model.design.dimensions.length, 1.8);
     this.scene.add(model.group, underBody);
-    const v: DrivingCar = { ...other, model, object: model.group, shadow: underBody, horn: "small", parked: true, slide: null, skew: 0 };
+    const v: DrivingCar = { ...other, model, object: model.group, shadow: underBody, horn: hornOf("small", 0.5), parked: true, slide: null, skew: 0 };
     v.body = this.bodyOf(v);
     this.leave(v, { x, y, z, heading });
     return v;
@@ -658,13 +676,15 @@ export class Traffic {
     v.waiting += dt;
     if (v.waiting < v.losesTemper || this.quiet > 0) return;
     v.losesTemper = v.waiting + between(TEMPER.again) / v.nerve;
-    if (v.object.position.distanceTo(camera) > EARSHOT) return;
-    this.quiet = SILENCE;
+    if (v.manner === "patient") v.stuck = Math.max(v.stuck, PATIENCE.around);
+    const calls = MANNERS[v.manner](v.waiting);
+    if (!calls.length || v.object.position.distanceTo(camera) > EARSHOT) return;
+    this.quiet = SILENCE + calls.reduce((t, s) => t + s, 0);
     const atPlayer = blocker === this.others[0];
     // Nobody honks at someone who crosses the street, or for long at a car that waits too.
     if (!atPlayer && blocker.half < 0.5) return;
     v.answer = atPlayer ? 0.5 : 0;
-    this.street.honk(v, atPlayer ? Math.min(1.3, 0.18 + v.waiting * 0.06) : 0.2, atPlayer);
+    this.street.honk(v, atPlayer ? calls : [0.12], atPlayer);
   }
 
   /** Cars coming from the right go first: where they are about to be is already taken. */
@@ -715,6 +735,10 @@ export class Traffic {
       v.v += clamp(speed - v.v, -8 * dt, 2.2 * dt);
       if (v.v < 0.05 && speed < 0.3) v.v = 0;
       v.stuck = free < GAP + 1 && v.v < 0.4 ? v.stuck + dt : Math.max(0, v.stuck - dt * 2);
+      // The others of the queue only wait: the first one says why.
+      const holds = v.v < 0.2 && ((v.stuck > WARNS.after && ![...this.boxes.values()].includes(blocker!)) || (v.halt > 0 && v.model.refuse));
+      v.blinks = holds ? WARNS.keeps : Math.max(0, v.blinks - dt);
+      v.model.warns(v.blinks > 0);
       this.goAround(v, list);
       this.loseTemper(v, free < GAP + 1 ? blocker : null, dt, camera);
       const step = v.v * dt;

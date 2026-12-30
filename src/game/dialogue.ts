@@ -8,7 +8,7 @@ interface Moment {
   tram: boolean;
 }
 
-const GREETING: Record<TimeOfDay, Bag<string>> = {
+export const GREETING: Record<TimeOfDay, Bag<string>> = {
   morning: new Bag([
     "Bonjour ! T'es matinal, toi.",
     "Salut ! Pas encore bu mon café, sois indulgent.",
@@ -39,7 +39,7 @@ const GREETING: Record<TimeOfDay, Bag<string>> = {
   ]),
 };
 /** Each one is a small story, told in one to three sentences that follow each other. */
-const STORIES = new Bag<string[]>([
+export const STORIES = new Bag<string[]>([
   ["J'apprends à faire du pain.", "Le premier ressemblait à une brique. Le deuxième aussi.", "Mais le troisième, on l'a mangé !"],
   ["Mon petit frère veut devenir conducteur de tram.", "Il fait déjà la sonnerie à table. Tous les soirs."],
   ["Je marche une heure par jour.", "Mon téléphone est fier de moi. Mes chaussures, un peu moins."],
@@ -65,7 +65,7 @@ const STORIES = new Bag<string[]>([
   ["Je répète un entretien d'embauche dans ma tête.", "Là, tu viens de m'embaucher. Merci !"],
   ["Traverse bien au passage piéton.", "Certains conduisent comme dans un jeu vidéo."],
 ]);
-const GOODBYE = new Bag([
+export const GOODBYE = new Bag([
   "Allez, bonne route !",
   "Bon, j'y vais. À plus !",
   "Fais attention à toi !",

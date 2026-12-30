@@ -5,6 +5,7 @@ import { bytes, readJSON } from "../../data/reading.ts";
 import { bend } from "../../game/bike.ts";
 import { applyLighting, shared } from "../../rendering/atmosphere.ts";
 import { clamp } from "../../shared/geometry.ts";
+import { type Posture, risesFrom, STRAIGHTENS } from "./getting-up.ts";
 import { Gait, gaitSpeed, lasts, loadMotions, mix, modelBind, newPose, type Pose, read, type Sex } from "./motions.ts";
 
 /**
@@ -528,33 +529,70 @@ export class Human {
     }
     this.atRest();
     this.applied();
-    // Kept as a recording would be, so that the next motion starts from there.
+    this.recall();
+    this.doing = "fallen";
+  }
+  /** Keeps the pose as a recording would be, so that the next motion starts from there. */
+  private recall() {
     const tall = this.L[BASIN].y;
-    this.now.set([j[0].x / tall, j[0].y / tall - 1, j[0].z / tall]);
+    const { x, y, z } = this.p[BASIN];
+    this.now.set([x / tall, y / tall - 1, z / tall]);
     for (let b = 0; b < PARENT.length; b++)
       TURN.copy(this.fit[b])
         .invert()
         .premultiply(this.q[b])
         .toArray(this.now, 3 + b * 4);
-    this.doing = "fallen";
   }
-  /** Gets up from where the body lies, on bent legs first. Returns true once it stands. */
-  getUp(dt: number) {
-    const { now, sex } = this;
+  /** Gets up from where the body lies, one hand and one knee at a time. Returns true once it stands. */
+  getUp(dt: number, belly: boolean) {
     if (this.doing !== "rises") {
-      this.before.set(now);
-      this.fade = this.clock = 0;
+      const lying = this.moment(0);
+      const between = risesFrom(belly).map((posture) => {
+        this.take(posture);
+        return this.moment(posture.lasts);
+      });
+      this.hold("wait", 0, 5);
+      this.moments = [lying, ...between, this.moment(STRAIGHTENS)];
+      this.clock = 0;
       this.doing = "rises";
     }
     this.t += dt;
-    this.fade = Math.min(1, this.fade + dt / RISES);
-    if (this.fade === 1) this.clock += dt;
-    read(`${sex}.rise`, this.clock, now);
-    if (this.fade < 1) mix(this.before, now, this.fade * this.fade * (3 - 2 * this.fade), now);
-    this.wear(now);
-    if (this.fade === 1) this.land();
+    this.clock += dt;
+    let [k, spent] = [1, this.clock];
+    while (k < this.moments.length - 1 && spent > this.moments[k].lasts) spent -= this.moments[k++].lasts;
+    const [from, to] = [this.moments[k - 1], this.moments[k]];
+    const part = clamp(spent / to.lasts, 0, 1);
+    // It never stops on the way: only the first and the last movement are slow at one end.
+    const soft = part * part * (3 - 2 * part);
+    const how = k === 1 || k === this.moments.length - 1 ? soft : (part + soft) / 2;
+    this.p[BASIN].lerpVectors(from.pelvis, to.pelvis, how);
+    this.q.forEach((q, i) => void q.slerpQuaternions(from.turns[i], to.turns[i], how));
     this.applied();
-    return this.clock >= lasts(`${sex}.rise`);
+    if (part < 1 || k < this.moments.length - 1) return false;
+    this.moments = [];
+    this.recall();
+    return true;
+  }
+  private moments: { lasts: number; pelvis: THREE.Vector3; turns: THREE.Quaternion[] }[] = [];
+  private moment(lasts: number) {
+    return { lasts, pelvis: this.p[BASIN].clone(), turns: this.q.map((q) => q.clone()) };
+  }
+  /** Takes a posture written point by point. */
+  private take({ pelvis: [x, y, z], leans, feet, hands }: Posture) {
+    const tall = this.L[HEAD].y / 1.68;
+    const at = ([a, b, c]: [number, number, number]) => V(a * tall, b * tall, c * tall);
+    this.p[BASIN].copy(at([x, y, z]));
+    [BASIN, BACK, TORSO, NECK, HEAD].forEach((bone, k) => void this.q[bone].copy(this.rot(0, 0, leans[k])));
+    feet.forEach(({ at: foot, heel = 0, knee }, k) => {
+      this.leg(k as 0 | 1, at(foot), V(...knee), 0, -heel);
+    });
+    this.follow(BACK);
+    this.follow(TORSO);
+    hands.forEach(({ at: hand, elbow, fingers }, k) => {
+      this.arm(k as 0 | 1, at(hand), V(...elbow), V(...fingers), V(0, -1, 0));
+    });
+    this.atRest();
+    this.applied();
   }
   private arms(dt: number) {
     const { gesture } = this;
@@ -1048,8 +1086,6 @@ export class Human {
 const TALL = 0.895;
 const RUNNING = 2;
 const FLIGHT = 0.36;
-/** Seconds from lying to crouching. */
-const RISES = 0.9;
 const TURN = new THREE.Quaternion();
 const ACROSS = V(0, 0, 1);
 type Fist = "left" | "right" | "hook" | "uppercut";

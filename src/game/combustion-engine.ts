@@ -1,10 +1,14 @@
 import type { CarSound, MotorState } from "./electric-motor.ts";
 
-export type Layout = "inline6" | "v8" | "outboard" | "diesel";
+export type Layout = "inline6" | "straight6" | "boxer4" | "v8" | "outboard" | "diesel";
 /** When each cylinder fires within two turns of the crankshaft, and the exhaust pipe it blows into. */
 const FIRING: Record<Layout, { at: number; pipe: 0 | 1 }[]> = {
   // Evenly spaced: a clean howl.
   inline6: [0, 1, 2, 3, 4, 5].map((k) => ({ at: k / 6, pipe: k % 2 ? 1 : 0 })),
+  // The same six, breathing through one large pipe: higher, and smoother.
+  straight6: [0, 1, 2, 3, 4, 5].map((k) => ({ at: k / 6, pipe: 0 })),
+  // Two by two, facing each other, with pipes of unequal lengths: the uneven rumble of the rally cars.
+  boxer4: [0, 1, 1, 0].map((pipe, k) => ({ at: k / 4 + (k % 2 ? 0.035 : 0), pipe: pipe as 0 | 1 })),
   // Evenly spaced too, but each pipe gets its pulses by pairs: the rumble of a V8.
   v8: [0, 1, 0, 0, 1, 0, 1, 1].map((pipe, k) => ({ at: k / 8, pipe: pipe as 0 | 1 })),
   // Three small cylinders that breathe out under the water.
@@ -27,6 +31,8 @@ interface Voice {
   cycles: number;
   /** Whistle, sigh and cracks of a sports car. */
   sporty: boolean;
+  /** Turbos, from 0 to 1: how much they whistle; and how they breathe out when the throttle closes. */
+  turbo?: { whistle: number; pitch: number; breath: "flutter" | "valve" };
 }
 const SPORTY = { idle: 780, takes: [800, 1500, 2500, 3700, 5100, 6600], cycles: 24, sporty: true };
 /** Character of each engine. */
@@ -42,6 +48,35 @@ const VOICE: Record<Layout, Voice> = {
     rasp: 0.62,
     body: 0.8,
     redline: 7200,
+    turbo: { whistle: 0.8, pitch: 1, breath: "flutter" },
+    ...SPORTY,
+  },
+  straight6: {
+    pipes: [1.25, 1.25],
+    tones: [
+      [190, 90, 0.6],
+      [560, 200, 1.1],
+      [1480, 460, 1.3],
+      [3100, 1000, 0.9],
+    ],
+    rasp: 0.56,
+    body: 0.7,
+    redline: 8000,
+    turbo: { whistle: 1, pitch: 1.18, breath: "valve" },
+    ...SPORTY,
+  },
+  boxer4: {
+    pipes: [1.5, 2.35],
+    tones: [
+      [118, 55, 1],
+      [310, 130, 1.1],
+      [900, 340, 0.8],
+      [2200, 800, 0.5],
+    ],
+    rasp: 0.6,
+    body: 1.2,
+    redline: 7000,
+    turbo: { whistle: 0.9, pitch: 0.86, breath: "flutter" },
     ...SPORTY,
   },
   v8: {
@@ -241,19 +276,23 @@ export class CombustionEngine implements CarSound {
     this.output.gain.setTargetAtTime(sporty ? 0.42 + rpm * 0.28 + throttle * 0.3 : 0.34 + rpm * 0.2 + throttle * 0.16, t, 0.05);
     if (!sporty) return;
 
-    // Turbos: they need a moment to spin up, and sigh when the throttle closes.
-    this.boost += (throttle * Math.min(1, rpm * 2.2) - this.boost) * 0.08;
-    this.turbo.whistle.frequency.setTargetAtTime(2600 + this.boost * 5200 + rpm * 1500, t, 0.08);
-    this.turbo.gain.gain.setTargetAtTime(this.boost * 0.019, t, 0.08);
+    // Turbos: they need a moment to spin up, and breathe out when the throttle closes.
+    const { turbo } = this.voice;
+    this.boost += (throttle * Math.min(1, rpm * 2.2) - this.boost) * (throttle > 0.5 ? 0.045 : 0.08);
+    this.turbo.whistle.frequency.setTargetAtTime((1900 + this.boost * 5400 + rpm * 1700) * (turbo?.pitch ?? 1), t, 0.08);
+    this.turbo.gain.gain.setTargetAtTime(this.boost ** 1.5 * 0.04 * (turbo?.whistle ?? 0), t, 0.08);
     this.intake.gain.gain.setTargetAtTime(this.boost * 0.07 + throttle * rpm * 0.05, t, 0.06);
     this.intake.filter.frequency.setTargetAtTime(600 + rpm * 2200, t, 0.06);
 
     if (before.throttle > 0.6 && throttle < 0.25) {
-      if (this.boost > 0.35) this.sigh(this.boost);
+      if (turbo && this.boost > 0.3) this.breathesOut(this.boost, turbo);
       if (rpm > 0.5) this.cracks = 2 + Math.floor(Math.random() * 4);
     }
     // Changing up under load: the ignition cuts for an instant, and the exhaust barks.
-    if (gear > before.gear && throttle > 0.5) this.burst(420, 1.2, 0.5, 0.09);
+    if (gear > before.gear && throttle > 0.5) {
+      this.burst(420, 1.2, 0.5, 0.09);
+      if (turbo && this.boost > 0.5) this.breathesOut(this.boost * 0.45, turbo);
+    }
     if (this.cracks > 0 && brake < 0.9 && Math.random() < 0.3) {
       this.cracks--;
       this.burst(500 + Math.random() * 900, 1.6, 0.3 + Math.random() * 0.3, 0.06);
@@ -261,26 +300,54 @@ export class CombustionEngine implements CarSound {
     this.before = { throttle, gear };
   }
 
-  /** The valve lets the air of the turbos out: a gust that falls and flutters. */
-  private sigh(boost: number) {
+  /**
+   * The throttle closes and the turbos still push: their air has to go somewhere.
+   * Through a valve, it is one long gust. Without one, it runs back through the blades and stops, again and again, slower and slower: tu-tu-tu-tu.
+   */
+  private breathesOut(boost: number, { breath, pitch }: { breath: "flutter" | "valve"; pitch: number }) {
     const { audio } = this;
-    const t = audio.currentTime;
-    const [lasts, end] = [0.3 + 0.3 * boost, 700];
+    const t = audio.currentTime + 0.02;
     const source = new AudioBufferSourceNode(audio, { buffer: this.white });
-    const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency: 4200, Q: 1.1 });
-    filter.frequency.exponentialRampToValueAtTime(end, t + lasts);
     const gain = new GainNode(audio, { gain: 0 });
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.exponentialRampToValueAtTime(0.42 * boost, t + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + lasts);
-    const flutter = new OscillatorNode(audio, { type: "triangle", frequency: 26 });
-    flutter.frequency.linearRampToValueAtTime(15, t + lasts);
-    const gate = new GainNode(audio, { gain: 0.6 });
-    flutter.connect(new GainNode(audio, { gain: 0.4 })).connect(gate.gain);
-    source.connect(filter).connect(gate).connect(gain).connect(this.output);
-    source.start(t, Math.random() * 3, lasts + 0.05);
-    flutter.start(t);
-    flutter.stop(t + lasts + 0.05);
+    let lasts = 0.35 + 0.35 * boost;
+    const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency: 4200 * pitch, Q: 1.1 });
+    if (breath === "valve") {
+      filter.frequency.setValueAtTime(5200 * pitch, t);
+      filter.frequency.exponentialRampToValueAtTime(900, t + lasts);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.exponentialRampToValueAtTime(2 * boost, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + lasts);
+    } else {
+      filter.Q.value = 2.4;
+      const pulses = Math.round(3 + 12 * boost);
+      // The blades themselves ring at each stop.
+      const chirp = new OscillatorNode(audio, { type: "triangle" });
+      const ring = new GainNode(audio, { gain: 0 });
+      chirp.connect(ring).connect(this.output);
+      let at = t;
+      for (let k = 0; k < pulses; k++) {
+        const done = k / pulses;
+        const gap = (0.046 + 0.05 * done ** 1.4) * (0.95 + Math.random() * 0.1);
+        const force = boost ** 0.7 * (1 - done * 0.8);
+        // Each one falls in pitch as the air slows down, then all is quiet until the next.
+        filter.frequency.setValueAtTime((2500 - 900 * done) * pitch, at);
+        filter.frequency.exponentialRampToValueAtTime((760 - 200 * done) * pitch, at + gap * 0.7);
+        gain.gain.setValueAtTime(0.001, at);
+        gain.gain.exponentialRampToValueAtTime(4.6 * force, at + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.001, at + gap * 0.72);
+        chirp.frequency.setValueAtTime((1350 - 450 * done) * pitch, at);
+        chirp.frequency.exponentialRampToValueAtTime((520 - 120 * done) * pitch, at + gap * 0.6);
+        ring.gain.setValueAtTime(0.001, at);
+        ring.gain.exponentialRampToValueAtTime(0.3 * force, at + 0.004);
+        ring.gain.exponentialRampToValueAtTime(0.001, at + gap * 0.6);
+        at += gap;
+      }
+      lasts = at - t;
+      chirp.start(t);
+      chirp.stop(at + 0.05);
+    }
+    source.connect(filter).connect(gain).connect(this.output);
+    source.start(t, Math.random() * 2, lasts + 0.05);
   }
 
   private burst(frequency: number, Q: number, force: number, duration: number) {

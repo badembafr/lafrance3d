@@ -29,7 +29,7 @@ import { finishOf } from "../world/life/cars/finishes.ts";
 import { GARAGE, modelOf } from "../world/life/cars/garage.ts";
 import { PlayerCar } from "../world/life/cars/player-car.ts";
 import { Clouds } from "../world/life/clouds.ts";
-import { Crowd, type Walker } from "../world/life/crowd.ts";
+import { Crowd, type Someone, type Walker } from "../world/life/crowd.ts";
 import { forgetPictures, morePeople } from "../world/life/human.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
 import { Shards } from "../world/life/shards.ts";
@@ -69,7 +69,7 @@ import { lean, type Mode, newCyclist, newWalker, SEEDS, WHEELBASE } from "./stat
 import { Stations } from "./stations.ts";
 import { TireMarks } from "./tire-marks.ts";
 import { type DrivingCar, Traffic } from "./traffic.ts";
-import { sayAloud } from "./voice.ts";
+import { recordingOf, warmVoices } from "./voice.ts";
 
 /** A frame that took more than a quarter of a second is a pause: lost time is not caught up. */
 /** Longer than this, the page was asleep; a very slow machine must still be measured. */
@@ -198,12 +198,14 @@ const WORKSHOP = 18;
 const LIMPS = 0.25;
 /** Without a garage, a car is mended after this long without a blow, in seconds. */
 const MENDS = 60;
-/** One person in three has something to say; then the street is silent for that long, in seconds, twice as long at most. */
-const QUIET = { one: 3, usual: 14, honked: 3 };
+/** One person in so many has something to say; then the street is silent for that long, in seconds, twice as long at most: less after a horn or a blow. */
+const QUIET = { one: 6, usual: 50, honked: 9, blow: 2 };
 /** Nobody farther than this makes the car brake by itself, in meters. */
 const BRAKES_FOR = 40;
 /** How much a lawn holds a car back: about 50 km/h at most. */
 const LAWN = 0.045;
+/** A voice that would start later than this stays silent, in milliseconds. */
+const LATE_MS = 900;
 /** Words said farther than this are not heard, in meters. */
 const HEARD = 18;
 /** A parked car stands like a wall below this speed, in m/s; above, it is pushed. */
@@ -351,13 +353,14 @@ export class Session {
         left: () => this.rides.left,
         open: (x, z) => country.limits.has(x, z),
         road: country.road,
-        honk: (car, length, atPlayer) => this.honked(car, length, atPlayer),
+        honk: (car, calls, atPlayer) => this.honked(car, calls, atPlayer),
         crashed: (car) => {
           const { d } = this.hear(car.object.position);
           if (d > HEARD) return;
           this.speakUp(QUIET.honked, () => {
             const words = this.shouts.say("crashed", car.object, car.model.design.dimensions.height + 0.55);
-            this.aloud(words, Math.round(car.nerve * 1000), d);
+            const who = Math.round(car.nerve * 1000);
+            this.aloud(words, who, d, this.hear(car.object.position).side, who % 2 === 0);
           });
         },
       },
@@ -375,9 +378,9 @@ export class Session {
     });
     const screen = {
       announce: (text: string) => dashboard.announce(text),
-      speak: (words: string, who: number) => {
+      speak: (words: string, who?: Someone) => {
         dashboard.speak(words);
-        sayAloud(words, who, this.sounds.on ? this.settings.volume : 0);
+        if (who) this.aloud(words, who.seed, 1.5, 0, who.woman, 3 * LATE_MS);
       },
     };
     this.encounters = new Encounters(this.crowd, tram, screen, () =>
@@ -1442,14 +1445,22 @@ export class Session {
       why === "fights" ||
       why === "beaten";
     if (!loud && ((why !== "honked" && who % QUIET.one) || !this.crowd.sees(m, this.player))) return;
-    this.speakUp(why === "honked" || loud ? QUIET.honked : QUIET.usual, () => {
+    this.speakUp(loud ? QUIET.blow : why === "honked" ? QUIET.honked : QUIET.usual, () => {
       const words = this.shouts.say(why, m.human.group, 1.95);
-      this.aloud(words, who, Math.hypot(position.x - this.player.x, position.z - this.player.z), m.human.sex === "f");
+      const { d, side } = this.hear(position);
+      this.aloud(words, who, d, side, m.human.sex === "f");
     });
   }
-  /** The same words with a voice, softer from afar; it never cuts somebody who speaks to the player. */
-  private aloud(words: string, who: number, d: number, woman = who % 2 === 0) {
-    if (words && this.sounds.on) sayAloud(words, who, this.settings.volume * clamp(1.15 - d / HEARD, 0.2, 1), woman, false);
+  /** The same words with a voice, softer from afar; it never cuts somebody who speaks. */
+  private aloud(words: string, who: number, d: number, side: number, woman: boolean, patience = LATE_MS) {
+    if (!words || !this.sounds.on || !this.settings.voices || this.sounds.spoken > 0.3) return;
+    const asked = performance.now();
+    recordingOf(words, who, woman)
+      .then((said) => {
+        // The first one may still be on its way: a cry that comes too late is worse than none.
+        if (said && performance.now() - asked < patience) return this.sounds.speak(said, d, side, this.view.seat !== null);
+      })
+      .catch(() => {});
   }
 
   /** One voice at a time in the street, then a silence, in seconds. */
@@ -1461,10 +1472,10 @@ export class Session {
   }
   private silent = 0;
 
-  private honked(car: DrivingCar, length: number, atPlayer: boolean) {
+  private honked(car: DrivingCar, calls: number[], atPlayer: boolean) {
     const { position: p } = car.object;
     const { d, side } = this.hear(p);
-    this.sounds.honk(car.horn, length, d, side);
+    this.sounds.honk(car.horn, calls, d, side);
     const { length: long, height } = car.model.design.dimensions;
     if (atPlayer && d < 24) this.speakUp(QUIET.usual, () => this.shouts.say(long > 9 ? "bus" : "blocked", car.object, height + 0.55));
   }
@@ -1881,9 +1892,14 @@ export class Session {
   }
 
   /** Sounds of the moment: traffic and tram, louder when close and on the right side. */
+  private warmed = false;
   private listening() {
     if (!this.sounds.active) return;
     const inFlyover = this.mode === "flyover";
+    if (!inFlyover && this.settings.voices && !this.warmed) {
+      this.warmed = true;
+      void warmVoices();
+    }
     let tram = { d: 999, v: 0, side: 0 };
     for (const tramset of this.country.tram.tramsets) {
       for (const m of tramset.modules) {

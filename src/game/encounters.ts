@@ -12,8 +12,8 @@ export interface Offer {
   talks?: boolean;
 }
 interface Screen {
-  /** What someone says, or nothing to close the bubble. `who`: their number, for their voice. */
-  speak: (words: string, who: number) => void;
+  /** What someone says, or nothing to close the bubble. */
+  speak: (words: string, who?: Someone) => void;
   announce: (text: string) => void;
 }
 
@@ -84,14 +84,14 @@ export class Encounters {
     const words = talk.lines[talk.said++];
     if (!words) return this.hush();
     talk.until = performance.now() + HEARD.least + words.length * HEARD.letter;
-    this.screen.speak(words, talk.with.seed);
+    this.screen.speak(words, talk.with);
   }
 
   private hush() {
     if (!this.talk) return;
     this.talk.with.listen(false);
     this.talk = null;
-    this.screen.speak("", 0);
+    this.screen.speak("");
   }
 
   /** Car of a stopped tram whose side is close enough to step in. */

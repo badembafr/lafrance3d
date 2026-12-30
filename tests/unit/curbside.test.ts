@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Obstacles } from "../../src/game/obstacles.ts";
 import type { V2 } from "../../src/shared/coordinates.ts";
 import type { Composition } from "../../src/world/buildings/buildings.ts";
 import { raiseGroundFloor } from "../../src/world/buildings/climb.ts";
 import type { Street } from "../../src/world/street/network.ts";
-import { offTheCurb, parkIn, parkingStrips } from "../../src/world/street/parking.ts";
+import { offTheCurb, offTheWalls, parkIn, parkingStrips } from "../../src/world/street/parking.ts";
 import { type Opening, shareOpenings } from "../../src/world/street/shopfronts.ts";
 import { signOf } from "../../src/world/street/trades.ts";
 
@@ -62,6 +63,31 @@ test("no parked car keeps two wheels on a curb", () => {
   const [[, z]] = offTheCurb([[10, 2.9, 0, 1.5]], road);
   assert.ok(z + 0.8 < 3, `its wheels are at ${z + 0.8}`);
   assert.equal(offTheCurb([[10, 0, 0, 1.5]], road).length, 1);
+});
+
+test("no parked car stands in a wall: it moves beside it, or it is not there", () => {
+  const walls = new Obstacles([], { water: [] });
+  walls.addWalls([
+    [
+      [0, 2],
+      [40, 2],
+    ],
+  ]);
+  const road = (_: number, z: number) => (z < 2 ? 1 : 0);
+  const [[, moved]] = offTheWalls([[10, 1.6, 0, 1.5]], walls, road);
+  assert.ok(moved + 0.92 < 2, `its side is at ${moved + 0.92}, the wall at 2`);
+  assert.deepEqual(offTheWalls([[10, 0, 0, 1.5]], walls, road), [[10, 0, 0, 1.5]], "a car in the middle of the road stays there");
+  walls.addWalls([
+    [
+      [0, 0.4],
+      [40, 0.4],
+    ],
+    [
+      [0, -1],
+      [40, -1],
+    ],
+  ]);
+  assert.deepEqual(offTheWalls([[10, 1.2, 0, 1.5]], walls, road), [], "no room between two walls");
 });
 
 const opening = (u0: number, u1: number, v0 = 0.4, v1 = 2.6): Opening => ({ u0, u1, v0, v1 });

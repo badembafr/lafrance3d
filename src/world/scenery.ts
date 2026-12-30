@@ -30,6 +30,7 @@ import { buildFences, type Panel } from "./street/fences.ts";
 import { loadFurniture } from "./street/furniture.ts";
 import { Gates } from "./street/gates.ts";
 import { segments } from "./street/low-walls.ts";
+import { offTheWalls } from "./street/parking.ts";
 import { RAILING } from "./street/platform.ts";
 import { inRamp } from "./street/relief.ts";
 import { placeIn, Rooms } from "./street/rooms.ts";
@@ -183,7 +184,9 @@ export async function buildScenery(
   const offRails = (x: number, z: number) =>
     !land.has(x, z) && !city.ramps.some((r) => inRamp(r, x, z, 1.5) || inRamp({ ...r, length: r.length + 5 }, x, z));
   // The laser flew over on some morning: a car that stood in front of a gate that day would shut it for ever.
-  city.cars = city.cars.filter(([x, z]) => offRails(x, z) && !doors.some(({ a, b }) => d2(a, b) > 2.2 && projected([x, z], a, b).d < CLEAR_OF_GATES));
+  city.cars = offTheWalls(city.cars, walls, city.road).filter(
+    ([x, z]) => offRails(x, z) && !doors.some(({ a, b }) => d2(a, b) > 2.2 && projected([x, z], a, b).d < CLEAR_OF_GATES),
+  );
   plants.trees = plants.trees.filter(([x, , z]) => offRails(x, z));
   // A shrub planted by hand, with its own radius, may grow right behind the wall of a ramp.
   plants.bushes = plants.bushes.filter(([x, , z, , r]) => (r ? !city.ramps.some((ramp) => inRamp(ramp, x, z, 0.3)) : offRails(x, z)));

@@ -1,49 +1,54 @@
-/** Voices made for old screen readers: they sound like robots. The names are those of Apple, in English and in French. */
-const ROBOTS = /^(eddy|flo|grand-?(ma|pa|mère|père)|reed|rocko|sandy|shelley|jacques|fred|ralph|zarvox|bubbles|trinoids|whisper)\b/i;
-/** The best recordings that a device holds: they have to be asked for in its settings. */
-const FINE = [/premium|neural|natur/i, /enhanced|amélior|siri/i];
+import { readFile, readOptionalJSON } from "../data/reading.ts";
 
-/** French voices of this device, the most natural ones only: three people who sound right are better than ten robots. */
-function naturalVoices() {
-  // Some browsers also offer voices that send the text to a server: never those.
-  const french = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("fr") && v.localService);
-  const human = french.filter((v) => !ROBOTS.test(v.name));
-  for (const fine of FINE) {
-    const best = human.filter((v) => fine.test(`${v.name} ${v.voiceURI}`));
-    if (best.length) return best;
-  }
-  return human.length ? human : french;
+/** The recordings made by `tools/sounds/voices.py`: each file holds every sentence, one after the other. */
+const FOLDER = "sounds/voices/";
+const SPEAKERS = { women: ["woman-1", "woman-2"], men: ["man-1"] };
+/** What is said in the street, and what is said once somebody stops to talk. */
+const PARTS = ["street", "talk"];
+
+/** Where each sentence is in its file: first byte, number of bytes. */
+type Places = Record<string, Record<string, [number, number]>>;
+let places: Promise<Places> | null = null;
+const files = new Map<string, Promise<Blob>>();
+
+const speakerOf = (who: number, woman: boolean) => {
+  const speakers = woman ? SPEAKERS.women : SPEAKERS.men;
+  return speakers[Math.abs(who) % speakers.length];
+};
+function kept(name: string) {
+  const file = files.get(name) ?? readFile(`${FOLDER}${name}.mp3`);
+  files.set(name, file);
+  // A lost network: asked again next time.
+  file.catch(() => files.delete(name));
+  return file;
+}
+/** Nothing when this copy of the game has no recordings: what people say is written anyway. */
+function known() {
+  places ??= readOptionalJSON<Places>(`${FOLDER}voices.json`).then((found) => found ?? {});
+  return places;
 }
 
-/** First names that devices give to their French voices. */
-const WOMEN =
-  /am[ée]lie|audrey|aur[ée]lie|marie|virginie|chantal|hortense|julie|denise|[ée]lo[iï]se|c[ée]line|sylvie|caroline|charline|female|femme/i;
-const MEN = /thomas|nicolas|daniel|jacques|paul|claude|henri|alain|antoine|jean|fabrice|gerard|male\b|homme/i;
+/** Gets the voices of the street ready, so that the first cry is not late. */
+export async function warmVoices() {
+  const all = await known();
+  for (const name of [...SPEAKERS.women, ...SPEAKERS.men].map((speaker) => `${speaker}-street`)) if (all[name]) void kept(name).catch(() => {});
+}
 
-/**
- * Says a sentence with a French voice of the device itself: nothing to download, and nothing leaves it. The text is always on screen too.
- * `who`: each person keeps the same voice, pitch and pace. `cuts`: whether it interrupts the one who speaks.
- */
-export function sayAloud(words: string, who: number, volume: number, woman?: boolean, cuts = true) {
-  const voices = window.speechSynthesis;
-  if (!voices) return;
-  if (!cuts && voices.speaking) return;
-  voices.cancel();
-  if (!words || !volume) return;
-  const all = naturalVoices();
-  if (!all.length) return;
-  const alike = woman === undefined ? [] : all.filter((v) => (woman ? WOMEN : MEN).test(v.name));
-  const natural = alike.length ? alike : all;
-  // Without a voice of the right kind, the pitch does what it can.
-  const shifted = woman === undefined || alike.length ? 0 : woman ? 0.18 : -0.2;
-  const speech = new SpeechSynthesisUtterance(words);
-  // A pitch too far from the one of the recording is what makes a voice sound false: a little is enough to tell two people apart.
-  Object.assign(speech, {
-    voice: natural[who % natural.length],
-    lang: "fr-FR",
-    pitch: 0.88 + ((who * 7) % 9) * 0.035 + shifted,
-    rate: 0.94 + ((who * 5) % 7) * 0.035,
-    volume: Math.min(1, volume),
-  });
-  voices.speak(speech);
+export interface Recording {
+  sound: ArrayBuffer;
+  /** A little faster and higher, or slower and lower: with a few recordings, everybody has their own voice. */
+  rate: number;
+}
+/** What somebody says, or nothing when nobody recorded it. `who`: a number that stays theirs. */
+export async function recordingOf(words: string, who: number, woman: boolean): Promise<Recording | null> {
+  const speaker = speakerOf(who, woman);
+  const all = await known();
+  for (const part of PARTS) {
+    const place = all[`${speaker}-${part}`]?.[words];
+    if (!place) continue;
+    const [start, length] = place;
+    const sound = await (await kept(`${speaker}-${part}`)).slice(start, start + length).arrayBuffer();
+    return { sound, rate: 0.92 + ((Math.abs(who) * 7) % 17) / 100 };
+  }
+  return null;
 }

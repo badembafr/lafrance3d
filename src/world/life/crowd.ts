@@ -76,6 +76,7 @@ export interface Someone {
   /** They stop and look at the player, or go on. */
   listen: (yes: boolean) => void;
   seed: number;
+  woman: boolean;
 }
 /** What rushes at people: a vehicle and how fast it goes. */
 export interface Rush extends Box {
@@ -1055,9 +1056,10 @@ export class Crowd {
             m.listening = yes;
           },
           seed: m.tick,
+          woman: m.human.sex === "f",
         };
-    this.frozen.forEach(({ x, z }, i) => {
-      if (closer([x, z])) best = { at: () => [x, z], listen: () => {}, seed: i * 5 };
+    this.frozen.forEach(({ x, z, frozen: { woman } }, i) => {
+      if (closer([x, z])) best = { at: () => [x, z], listen: () => {}, seed: i, woman };
     });
     return best;
   }

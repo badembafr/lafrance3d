@@ -46,10 +46,12 @@ const SURFACES: [number, number, number, number][] = [
   [0x160203, 0.12, 0, 0], // tail light
   [0x160b02, 0.12, 0, 0], // turn signal
 ];
-/** Three characters. Real engines of this size do about the same: 0 to 100 km/h in a little over 3 seconds. */
+/** Characters. Real engines of this size do about the same: 0 to 100 km/h in a little over 3 seconds. */
 const HANDLING: Record<Exclude<Motor, "own">, Handling> = {
   electric: { mass: 2100, power: 270, pull: 10.4, rear: 0.6, grip: 1.12, topSpeed: 72, gears: null },
   inline6: { mass: 1650, power: 225, pull: 9.6, rear: 0.78, grip: 1.12, topSpeed: 81, gears: [14, 21, 29, 38, 48, 59, 70, 82] },
+  straight6: { mass: 1560, power: 220, pull: 9.4, rear: 0.7, grip: 1.12, topSpeed: 82, gears: [17, 27, 38, 50, 64, 82] },
+  boxer4: { mass: 1500, power: 205, pull: 9.8, rear: 0.5, grip: 1.16, topSpeed: 73, gears: [15, 24, 34, 45, 58, 74] },
   v8: { mass: 1750, power: 235, pull: 10, rear: 0.6, grip: 1.1, topSpeed: 84, gears: [15, 23, 31, 40, 51, 62, 73, 85] },
 };
 /** An ordinary car, taken in the street: it was not made to race. */

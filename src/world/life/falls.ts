@@ -24,6 +24,7 @@ export class Fall {
   private readonly doll: Ragdoll;
   private left: number;
   private rises = false;
+  private belly = false;
   /** Out cold: they lie there, and nobody expects them to get up soon. */
   get lies() {
     return this.out && this.doll.still && !this.rises;
@@ -54,7 +55,7 @@ export class Fall {
   /** Returns true once the person is back on their feet. */
   animate(dt: number, floor: Floor, bumpers: Bumper[]): boolean {
     const { human, doll } = this;
-    if (this.rises) return human.getUp(dt);
+    if (this.rises) return human.getUp(dt, this.belly);
     doll.step(dt, floor, bumpers);
     const [x, z] = this.at;
     human.group.position.set(x, floor.ground(x, z), z);
@@ -63,6 +64,7 @@ export class Fall {
     if (out) doll.drag(out[0] * DRAGS * dt, out[1] * DRAGS * dt);
     else if (this.left <= 0) {
       this.rises = true;
+      this.belly = doll.front()[1] < 0;
       human.group.rotation.y = -this.facing();
     }
     human.collapse(doll.at);

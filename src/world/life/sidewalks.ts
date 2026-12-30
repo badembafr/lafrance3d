@@ -16,6 +16,8 @@ export interface Place {
 
 /** Gap between two possible positions, across the sidewalk. */
 const STRIDE = 0.3;
+/** Closer than this to the axis of a track, in meters, there is a lawn or a curb, not a sidewalk: people cross it, nobody strolls there. */
+const TRAM_SIDE = 4.6;
 /** A shorter path leads nowhere. */
 const MIN_LENGTH = 14;
 
@@ -128,7 +130,7 @@ const walkable = (p: V2, axis: V2, frame: Frame, { road, walls, trams }: Place) 
   inFrame(p, frame, 6) &&
   road(...p) < 0.4 &&
   !walls.pushOut({ x: p[0], z: p[1] }, 0.42).hit &&
-  !trams.some((l) => l.chainage(p).d < 2.3) &&
+  !trams.some((l) => l.chainage(p).d < TRAM_SIDE) &&
   walls.isFree(axis, p);
 
 /** Cheapest path through the rows, traced back from the end. */

@@ -38,12 +38,11 @@ export const WORDS = {
     "Oui, oui, j'avance !",
     "C'est bon, je t'ai vu !",
     "Deux secondes !",
-    "Ça réveille, dis donc.",
-    "Salut à toi aussi !",
-    "On se connaît ?",
-    "Joli klaxon !",
-    "Pas la peine de klaxonner !",
+    "J'y vais, j'y vais !",
+    "Ça va, ça va, je me pousse !",
     "Pardon, j'étais dans mes pensées.",
+    "Oh, doucement, hein !",
+    "Voilà, voilà, passe !",
   ],
   thanks: [
     "Merci !",
@@ -128,25 +127,45 @@ export const WORDS = {
     "La prochaine fois, klaxonne !",
   ],
   shocked: [
-    "Oh ! Vous avez vu ça ?",
-    "Ça va ? Rien de cassé ?",
-    "Eh, on s'arrête quand on renverse quelqu'un !",
-    "J'ai tout filmé.",
-    "Quelle cascade...",
-    "On lève le pied, un peu !",
-    "Il faut appeler quelqu'un ?",
-    "Mais ça va pas la tête ?",
-    "Ouf, ça bouge encore.",
+    "Oh ! Mais t'es malade !",
+    "Hé ! Tu viens de renverser quelqu'un !",
+    "Arrête-toi ! Reviens !",
+    "Vite, appelez les secours !",
+    "Non mais ça va pas la tête ?",
+    "Oh là là ! Il bouge plus !",
+    "Hé ! On s'arrête quand on renverse quelqu'un !",
+    "J'ai tout filmé !",
+    "Lève le pied, espèce de fou !",
   ],
   waits: ["Vas-y, passe.", "Passe, je t'en prie.", "Allez-y, j'attends.", "Après toi !", "Je suis pas pressé, vas-y.", "Passe, passe."],
 };
 export type Why = keyof typeof WORDS;
 
+/** How each kind of sentence is said: the recordings are made with it. */
+export type Mood = "calm" | "cross" | "shouted" | "hurt";
+export const MOODS: Record<Why, Mood> = {
+  blocked: "cross",
+  bus: "calm",
+  scared: "shouted",
+  honked: "cross",
+  thanks: "calm",
+  robbed: "shouted",
+  crashed: "shouted",
+  shoved: "shouted",
+  bumped: "cross",
+  hit: "shouted",
+  fights: "shouted",
+  beaten: "hurt",
+  hurt: "hurt",
+  shocked: "shouted",
+  waits: "calm",
+};
+
 /** Draws from a list without ever saying the same thing twice before everything has been said. */
 export class Bag<T> {
   private left: T[] = [];
   private last: T | undefined;
-  constructor(private readonly all: readonly T[]) {}
+  constructor(readonly all: readonly T[]) {}
 
   draw(): T {
     if (!this.left.length) this.left = this.all.filter((x) => x !== this.last || this.all.length === 1);

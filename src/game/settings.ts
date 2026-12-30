@@ -25,11 +25,13 @@ export const FPS_LIMITS: [FpsLimit, string][] = [
 ];
 
 /** Motor of the car: its sound and its gears. "own": the one the car comes with. */
-export type Motor = "own" | "electric" | "inline6" | "v8";
+export type Motor = "own" | "electric" | "inline6" | "straight6" | "boxer4" | "v8";
 export const MOTORS: [Motor, string][] = [
   ["own", "D'origine"],
   ["electric", "Électrique"],
   ["inline6", "6 cylindres"],
+  ["straight6", "6 japonais"],
+  ["boxer4", "Rallye"],
   ["v8", "V8"],
 ];
 
@@ -58,6 +60,8 @@ export interface Settings {
   /** Without a garage, it is mended by itself after a while without any blow. */
   mends: boolean;
   motor: Motor;
+  /** People in the street speak aloud; what they say is written anyway. */
+  voices: boolean;
 }
 export const FINENESS = { min: 0.5, max: 2 };
 export const LOOK = { min: 0.3, max: 2.5 };
@@ -66,7 +70,7 @@ const effects = (quality: Quality) => {
   const yes = quality !== "low";
   return { contact: yes, reflections: yes, blur: yes };
 };
-type Image = Omit<Settings, "limit" | "counter" | "volume" | "look" | "gentle" | "damage" | "mends" | "motor">;
+type Image = Omit<Settings, "limit" | "counter" | "volume" | "look" | "gentle" | "damage" | "mends" | "motor" | "voices">;
 export type Preset = "low" | "medium" | "high" | "ultra";
 export const PRESETS: [Preset, string][] = [
   ["low", "Bas"],
@@ -95,6 +99,7 @@ export const defaultSettings = (mobile: boolean): Settings => ({
   damage: true,
   mends: true,
   motor: "own",
+  voices: true,
 });
 /** Preset that matches the settings exactly, if there is one. */
 export const presetOf = (r: Settings) =>
@@ -130,6 +135,7 @@ export function readSettings(mobile: boolean): Settings {
     gentle: yes(keep.gentle, departure.gentle),
     damage: yes(keep.damage, departure.damage),
     mends: yes(keep.mends, departure.mends),
+    voices: yes(keep.voices, departure.voices),
     motor: MOTORS.find(([v]) => v === keep.motor)?.[0] ?? departure.motor,
   };
 }

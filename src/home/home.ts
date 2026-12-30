@@ -119,8 +119,9 @@ export class Home {
     this.state.textContent = message;
   }
 
-  /** The network is gone: the game tries again by itself after this many seconds, as soon as the network is back, or at a touch on the button. */
-  async lost(seconds: number) {
+  /** Something did not come: the game tries again by itself after this many seconds, as soon as the network is back, or at a touch on the button. `there`: the network works, only a file is missing. */
+  async lost(seconds: number, there: boolean) {
+    const why = there ? "Un fichier n'est pas arrivé" : "Connexion perdue";
     this.label.textContent = "Réessayer";
     this.button.ariaBusy = "false";
     await new Promise<void>((resume) => {
@@ -132,7 +133,7 @@ export class Home {
       };
       const say = () => {
         if (seconds < 0 || this.end.signal.aborted) again();
-        else this.state.textContent = `Connexion perdue. Nouvel essai dans ${seconds--} s.`;
+        else this.state.textContent = `${why}. Nouvel essai dans ${seconds--} s.`;
       };
       const clock = setInterval(say, 1000);
       signal.addEventListener("abort", () => clearInterval(clock));

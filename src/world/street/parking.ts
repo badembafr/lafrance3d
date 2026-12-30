@@ -1,3 +1,4 @@
+import type { Obstacles } from "../../game/obstacles.ts";
 import type { V2 } from "../../shared/coordinates.ts";
 import { inRing } from "../../shared/geometry.ts";
 import { Line, type Street } from "./network.ts";
@@ -211,6 +212,28 @@ export function offTheCurb(cars: number[][], road: (x: number, z: number) => num
           const [px, pz] = [x - Math.sin(heading) * side, z + Math.cos(heading) * side];
           if (wheels(px, pz, heading) === wanted) return [[px, pz, ...car.slice(2)]];
         }
+    return [];
+  });
+}
+
+/** Three discs that hold the whole body of a parked car, mirrors aside: where they are along it, and their radius, in meters. */
+const BODY = { along: [-1.3, 0, 1.3], radius: 0.93 };
+/** What a car may move to leave a wall, along itself and across, in meters: the closest first. */
+const NUDGES = Array.from({ length: 13 }, (_, i) => (i - 6) * 0.2)
+  .flatMap((u) => Array.from({ length: 17 }, (_, j): [number, number] => [u, (j - 8) * 0.2]))
+  .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+/** The laser sees a car half hidden by a wall, or the wall itself: no car stands in one. It moves beside it, all wheels on the same ground, or it is not there. */
+export function offTheWalls(cars: number[][], walls: Pick<Obstacles, "pushOut" | "isFree">, road: (x: number, z: number) => number): number[][] {
+  return cars.flatMap((car) => {
+    const [x, z, heading] = car;
+    const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    const clear = (px: number, pz: number) => !BODY.along.some((u) => walls.pushOut({ x: px + c * u, z: pz + s * u }, BODY.radius).hit);
+    if (clear(x, z)) return [car];
+    const level = (px: number, pz: number) => WHEELS.filter(([u, v]) => road(px + c * u - s * v, pz + s * u + c * v) > 0.7).length % 4 === 0;
+    for (const [u, v] of NUDGES) {
+      const [px, pz] = [x + c * u - s * v, z + s * u + c * v];
+      if (clear(px, pz) && level(px, pz) && walls.isFree([x, z], [px, pz])) return [[px, pz, ...car.slice(2)]];
+    }
     return [];
   });
 }
