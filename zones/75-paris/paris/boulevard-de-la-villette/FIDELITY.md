@@ -4,7 +4,7 @@ A square of 250 m around the Place du Colonel Fabien, in Paris.
 
 **Measured or published.** Buildings and streets: BD TOPO. Roofs, ground, trees, parked cars, dome of the headquarters by Oscar Niemeyer (0.06 m off on average, 0.76 m at the rim): LiDAR HD, flight of 3 March 2023. Colors of roofs and lawns, planted slopes: BD ORTHO. Bikes, crossings, lights, benches, type of shops: OpenStreetMap and Vélib' Métropole.
 
-- Ground of the square: curbs, islands, separators, crossings and markings are traced on a top view computed from 78 panoramic photos of 29 October 2026 (Panoramax, Licence Ouverte), laid on the fronts of the national map; right within about half a meter.
+- Ground of the square: curbs, islands, crossings and markings are traced on a top view computed from 78 panoramic photos of 29 October 2026 (Panoramax, Licence Ouverte), laid on the fronts of the national map; right within about half a meter. The short refuges between the cycle track and the cars are left out: they exist, but as bare slabs they looked like blocks thrown on the road.
 - Curtain wall of the headquarters: storeys, fins and top measured on a straightened photo of 29 October 2026.
 - Fronts drawn window by window, after photos straightened to scale: 70 sides of 27 buildings, first of all the corners of the square and the boulevard. Photos of 2024 to 2026 from Panoramax, each one named with its date in `facades.json`. 15 more sides, seen at an angle or not at all, are marked `assumed` there.
 - Other wall colors: read on free photos when the note of the building names one.
