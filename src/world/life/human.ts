@@ -103,6 +103,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Y = V(0, 1);
 /** Seconds to go from one motion to the next, and to stop looking somewhere. */
 const FADE = 0.28;
+/** Same thing for a jump or a wall, which leave less time. */
+const BLENDS = 0.12;
 
 /** Colors of clothes that replace those of the picture. */
 export interface Look {
@@ -514,20 +516,20 @@ export class Human {
   }
   private side: "left" | "right" = "left";
 
-  /** Walking, running or waiting: v in m/s. `jump`: 1 when the person is in the air. */
-  walk(v: number, dt: number, jump = 0) {
+  /** Walking, running or waiting: v in m/s, below zero to step back. */
+  walk(v: number, dt: number) {
     this.t += dt;
     this.turned += (clamp(this.gaze, -1.2, 1.2) - this.turned) * Math.min(1, dt * 5);
     const spin = this.spun(dt);
-    const wanted = jump ? "leap" : v > 0.06 ? "gait" : (spin ?? this.pastime);
+    const wanted = Math.abs(v) > 0.06 ? "gait" : (spin ?? this.pastime);
     if (wanted !== this.doing) {
       this.before.set(this.now);
       this.fade = this.doing ? 0 : 1;
-      this.clock = wanted === "gait" || wanted === "leap" || spin ? 0 : Math.random() * 2;
+      this.clock = wanted === "gait" || spin ? 0 : Math.random() * 2;
       this.doing = wanted;
     }
     this.clock += dt;
-    this.fade = Math.min(1, this.fade + dt / (jump ? 0.14 : FADE));
+    this.fade = Math.min(1, this.fade + dt / FADE);
     const { now, sex } = this;
     const tall = (this.L[BASIN].y / TALL) * this.scale;
     if (wanted === "gait" && this.limps) {
@@ -536,12 +538,27 @@ export class Human {
       read(name, this.stride, now);
     } else if (wanted === "gait") this.gait.read(v, dt, tall, now);
     else if (wanted === spin) read(`${sex}.${spin}`, (this.angle / (Math.PI / 2)) % 1, now);
-    else if (wanted === "leap") read(`${sex}.sprint`, lasts(`${sex}.sprint`) * FLIGHT, now);
     else read(`${sex}.${wanted}`, this.clock, now);
     this.arms(dt);
     if (this.fade < 1) mix(this.before, now, this.fade * this.fade * (3 - 2 * this.fade), now);
     this.wear(now);
-    if (!jump && v < RUNNING) this.land();
+    if (v < RUNNING) this.land();
+    this.applied();
+  }
+
+  /** Plays one take at `time`, in seconds, starting from whatever the body was doing. `lands`: the feet stay on the ground. */
+  perform(name: string, time: number, dt: number, lands = false) {
+    this.t += dt;
+    if (this.doing !== name) {
+      this.before.set(this.now);
+      this.fade = this.doing ? 0 : 1;
+      this.doing = name;
+    }
+    this.fade = Math.min(1, this.fade + dt / BLENDS);
+    read(name, time, this.now);
+    if (this.fade < 1) mix(this.before, this.now, this.fade * this.fade * (3 - 2 * this.fade), this.now);
+    this.wear(this.now);
+    if (lands) this.land();
     this.applied();
   }
 
@@ -873,80 +890,67 @@ export class Human {
     this.atRest();
     this.applied();
   }
-  /** Fists up and blows, over whatever the legs are doing: called right after `walk`. */
-  spar({ guard, blow, reach, recoil, block = 0 }: Sparring) {
-    const kicks = blow === "kick" ? reach : 0;
-    const punches = blow && blow !== "kick" ? reach : 0;
-    const lefts = blow === "left" || blow === "hook";
-    const tall = this.L[HEAD].y / 1.68;
-    const stands = guard * (this.doing === "gait" ? 0 : 1);
-    const feet = [15, 19].map((i) => this.p[i].clone());
-    if (stands > 0.05) this.squares(stands, punches * (lefts ? 0.7 : 1), blow === "uppercut" ? punches : 0);
-    // The hips and the shoulders give the punch, the back gives way under the ones received.
-    const turned = punches * (lefts ? (blow === "hook" ? 0.95 : -0.3) : 0.75) - 0.36 * stands;
-    const twist = this.rot(0.12 * punches * (lefts ? 1 : -1), turned + 0.3 * recoil, 0.42 * recoil + 0.3 * kicks - 0.12 * guard - 0.1 * punches);
+  /** Fists up, over the legs that go on: recorded blows, and a body that gives way under the ones received. */
+  spar({ guard, blow, done, struck, recoil, block = 0 }: Sparring, dt: number) {
+    const { now, spare } = this;
+    // Standing, the feet take the stance too; they need a moment to get there.
+    this.stands += clamp((this.doing === "gait" ? 0 : 1) - this.stands, -dt / 0.12, dt / 0.2);
+    this.raised += clamp(guard - this.raised, -dt / 0.3, dt / 0.14);
+    if (this.raised > 0) {
+      const [name, time] = blow && blow !== "kick" ? takeOf(blow, done) : ["jab", 0.76 + 0.1 * Math.sin(this.t * 4.6)];
+      read(name as string, time as number, spare);
+      const legs = blow === "hook" ? 1 : this.stands;
+      const whole = this.raised * (blow === "hook" ? LUNGES : 1);
+      const shares = UPPER.map((u) => whole * (u + (1 - u) * legs));
+      mix(now, spare, shares, now);
+    }
+    // A blow received throws the head and the chest back, and opens the guard.
+    if (struck < STRUCK) {
+      const k = struck / STRUCK;
+      read(recoil > 0.9 ? "chest" : "head", struck, spare);
+      const how = Math.min(1, struck / 0.05) * (1 - k * k);
+      const shares = UPPER.map((u, bone) => how * (bone < 5 ? u : u * 0.45));
+      mix(now, spare, shares, now);
+    }
+    this.wear(now);
+    this.land();
+    const kicks = blow === "kick" ? out(done, KICK) : 0;
+    const twist = this.rot(0, 0.3 * recoil, 0.34 * recoil + 0.3 * kicks);
     const half = new THREE.Quaternion().slerp(twist, 0.5);
     this.q[BACK].premultiply(half);
     this.q[TORSO].premultiply(twist);
-    // The eyes stay on the other one, chin down.
-    for (const i of [NECK, HEAD]) this.q[i].premultiply(half.setFromEuler(new THREE.Euler(0, 0.2 * recoil, 0.55 * recoil - 0.16 * guard, "YZX")));
-    this.follow(BACK);
-    this.follow(TORSO);
-    if (stands > 0.05 && !kicks) this.plants(stands, punches * (lefts ? 0 : 1), feet);
+    for (const i of [NECK, HEAD]) this.q[i].premultiply(half.setFromEuler(new THREE.Euler(0, 0.2 * recoil, 0.4 * recoil, "YZX")));
+    for (const i of [BACK, TORSO, 5, 9]) this.follow(i);
+    for (const i of [5, 6, 7, 8, 9, 10, 11, 12]) this.q[i].premultiply(twist);
     if (kicks) {
       // The knee comes up first, then the foot leaves.
-      const { x, y, z } = this.p[13 + 4];
-      const out = clamp((kicks - 0.35) / 0.65, 0, 1);
+      this.follow(17);
+      this.follow(18);
+      const { x, y, z } = this.follow(19);
+      const goes = clamp((kicks - 0.35) / 0.65, 0, 1);
       this.leg(
         1,
-        V(x + 0.3 * Math.min(1, kicks * 2) + 0.55 * out, (y - 0.3 + 0.22 * out) * Math.min(1, kicks * 1.8), z * (1 - kicks)),
+        V(x + 0.3 * Math.min(1, kicks * 2) + 0.55 * goes, (y - 0.3 + 0.22 * goes) * Math.min(1, kicks * 1.8), z * (1 - kicks)),
         V(1, 0.6, 0.1),
         0,
         0.5 * kicks,
       );
     }
-    const up = Math.max(guard, punches, block);
-    if (up > 0.01)
+    // Forearms against the face, to stop a blow.
+    if (block > 0.01)
       for (const k of [0, 1] as const) {
         const s = k ? 1 : -1;
-        const i = 5 + k * 4;
-        const strikes = punches && lefts === !k ? punches : 0;
-        this.follow(i);
-        this.follow(i + 1);
-        this.follow(i + 2);
-        const hangs = this.follow(i + 3).clone();
-        // One fist ahead of the other, both against the cheeks; higher and tighter to stop a blow.
-        const goal = V(k ? 0.25 : 0.37, 1.39 * tall, s * 0.13).lerp(V(0.27, 1.53 * tall, s * 0.075), block);
-        const way = strikes ? PATHS[blow as Fist] : null;
-        if (way) goal.copy(along(goal, V(way.by[0], way.by[1] * tall, s * way.by[2]), V(way.to[0], way.to[1] * tall, s * way.to[2]), strikes));
-        this.arm(
-          k,
-          hangs.lerp(goal, up),
-          way ? V(-0.2, -1 + (way.elbow + 1) * strikes, s * (0.35 + 0.65 * strikes)) : V(-0.2, -1, s * 0.35),
-          way
-            ? V(0.45 + strikes * way.points[0], 0.9 * (1 - strikes) + strikes * way.points[1], s * (-0.15 + strikes * way.points[2]))
-            : V(0.35, 0.95, -s * 0.15),
-          V(-0.3 * (1 - strikes), -strikes, -s * (1 - strikes)),
-        );
+        for (const i of [0, 1, 2]) this.follow(5 + k * 4 + i);
+        const hand = this.follow(8 + k * 4).clone();
+        const goal = V(0.27, 1.53 * (this.L[HEAD].y / 1.68), s * 0.075);
+        this.arm(k, hand.lerp(goal, block), V(-0.2, -1, s * 0.35), V(0.35, 0.95, -s * 0.15), V(-0.3, 0, -s));
       }
     this.atRest();
-    if (up > 0.3) this.fists();
+    if (this.raised > 0.3) this.fists();
     this.applied();
   }
-  /** Boxing stance: hips low and turned, springing a little, and going forward with the blow. */
-  private squares(how: number, strikes: number, rises: number) {
-    const spring = 0.5 + 0.5 * Math.sin(this.t * 8.5);
-    this.p[BASIN].add(V(0.07 * strikes * how, (-0.075 - 0.016 * spring + 0.05 * rises) * how, 0));
-    this.q[BASIN].premultiply(this.rot(0, (-0.4 + 0.5 * strikes) * how, 0));
-  }
-  /** Left foot ahead, right foot behind, whose heel comes up when that side strikes. `was`: where the feet were. */
-  private plants(how: number, pushes: number, was: THREE.Vector3[]) {
-    for (const k of [0, 1] as const) {
-      const rest = V(0, this.L[15 + k * 4].y, 0);
-      const goal = k ? V(-0.21, 0.035 * pushes, 0.15) : V(0.23, 0, -0.1);
-      this.leg(k, was[k].clone().sub(rest).lerp(goal, how), V(1, 0.1, k ? 0.35 : -0.1), (k ? -0.75 + 0.5 * pushes : -0.15) * how, -0.35 * pushes * k);
-    }
-  }
+  private stands = 0;
+  private raised = 0;
   /** Fingers bent into the palms. */
   private fists() {
     FINGERS.forEach((f, k) => {
@@ -954,40 +958,52 @@ export class Human {
       this.q[f].copy(this.q[HANDS[k]]).multiply(new THREE.Quaternion().setFromAxisAngle(across, 1.5));
     });
   }
-  /** Breaststroke, or treading water: `phase` in strokes, `goes` from 0 on the spot to 1 at full speed. Lying down is up to whoever places the person. */
+  /** Breaststroke, or treading water: `phase` in strokes, `goes` from 0 on the spot to 1 at full speed. The feet of the body, its origin, are where the surface is. */
   swim(phase: number, goes: number, dt: number) {
     this.t += dt;
-    const f = ((phase % 1) + 1) % 1;
-    const L = this.L;
-    const smooth = (a: number, b: number, x: number) => {
-      const u = clamp((x - a) / (b - a), 0, 1);
-      return u * u * (3 - 2 * u);
-    };
-    /** Arms: stretched ahead, swept aside, brought back under the chest. */
-    const sweep = smooth(0.32, 0.62, f) - smooth(0.62, 0.95, f);
-    const tuck = smooth(0.5, 0.7, f) - smooth(0.78, 1, f);
-    this.p[BASIN].set(0, L[0].y, 0);
-    this.q[BASIN].copy(this.rot(0, 0, 0.06 * goes));
-    this.q[BACK].copy(this.rot(0, 0, 0.1 * goes + 0.06 * tuck));
-    this.q[TORSO].copy(this.rot(0, 0, (0.16 + 0.14 * tuck) * goes));
-    // The face stays out of the water: the neck bends back as much as the body lies down.
-    this.q[NECK].copy(this.rot(0, -this.turned * 0.3, 0.16 + 0.44 * goes));
-    this.q[HEAD].copy(this.rot(0, -this.turned * 0.6, 0.3 + 0.82 * goes));
-    this.follow(BACK);
-    this.follow(TORSO);
-    const shoulder = L[6].y;
-    const legs = this.thigh + this.shinBone;
-    for (const k of [0, 1] as const) {
-      const s = k ? 1 : -1;
-      const lying = V(0.12 + 0.2 * sweep + 0.12 * tuck, shoulder + 0.56 - 0.52 * Math.max(sweep, tuck), s * (0.07 + 0.52 * sweep * (1 - tuck * 0.6)));
-      const upright = V(0.34, shoulder - 0.12 + 0.07 * Math.sin(this.t * 3 + k), s * (0.42 + 0.14 * Math.sin(this.t * 3 + k * 0.6)));
-      this.arm(k, upright.lerp(lying, goes), V(0.2, -0.6, s), V(0.1, 0.9 * goes + 0.05, s * (1 - goes * 0.8)), V(0.9, -0.2, 0));
-      const flutter = Math.sin(this.t * 4.2 + k * Math.PI) * 0.1;
-      const kick = V(-0.02 - 0.18 * tuck, L[13].y - legs * (0.97 - 0.34 * tuck), s * (0.08 + 0.2 * tuck));
-      const tread = V(0.1 + flutter, L[13].y - legs * (0.88 + flutter * 0.5), s * 0.14);
-      this.leg(k, tread.lerp(kick, goes), V(1, 0.1, s * 0.5), -s * 0.2, -0.7 * goes);
+    if (this.doing !== "swims") {
+      this.before.set(this.now);
+      this.fade = 0;
+      this.doing = "swims";
     }
-    this.atRest();
+    this.fade = Math.min(1, this.fade + dt / FADE);
+    this.turned += (clamp(this.gaze, -0.8, 0.8) - this.turned) * Math.min(1, dt * 5);
+    read("tread", this.t, this.now);
+    if (goes > 0.01) mix(this.now, read("crawl", (phase + PULLS) * lasts("crawl"), this.spare), goes, this.now);
+    if (this.fade < 1) mix(this.before, this.now, this.fade, this.now);
+    this.wear(this.now);
+    this.applied();
+  }
+  /** The origin of the body goes this much lower, in meters, and the body stays where it is. */
+  sinks(by: number) {
+    this.now[1] += by / this.L[BASIN].y;
+  }
+  /** Over a wall, or out of the water: the arms pull the body up to the edge, then the legs come over it. */
+  clamber({ ahead, up, pull, over }: Grip, dt: number) {
+    // Hanging first, one knee up; then tucked above the edge, and running on.
+    if (over > 0) this.perform("hoist", 0.1 + over * 0.5, dt);
+    else this.perform("takeoff", 0.24, dt);
+    const holds = over > 0 ? clamp(1 - over / 0.45, 0, 1) : clamp(pull / 0.12, 0, 1);
+    if (holds > 0) {
+      for (const k of [0, 1] as const) {
+        const s = k ? 1 : -1;
+        const hand = this.follow(8 + k * 4).clone();
+        this.arm(
+          k,
+          hand.lerp(V(ahead + 0.04, up + 0.03, s * 0.24), holds),
+          V(-0.5, over > 0 ? 0.3 : -0.8, s * 0.7),
+          V(0.95, 0.1 - 0.4 * (1 - over), 0),
+          V(0, -1, 0),
+        );
+        // The feet walk on the wall while the arms pull.
+        if (over > 0) continue;
+        const step = 0.5 + 0.5 * Math.sin(pull * 13 + k * Math.PI);
+        const foot = this.follow(15 + k * 4).clone();
+        const goal = V(ahead - 0.13, 0.05 + 0.34 * step, s * 0.13);
+        this.leg(k, foot.sub(V(0, this.L[15 + k * 4].y)).lerp(goal, holds), V(1, 0.3, s * 0.3), -s * 0.1, 0.5 * holds);
+      }
+      this.atRest();
+    }
     this.applied();
   }
   /** On a ladder: hands and feet go up by turns. `phase` in rungs. */
@@ -1144,31 +1160,45 @@ export class Human {
     this.applied();
   }
 }
-/** Height of the pelvis of the recorded body; speed above which both feet leave the ground, in m/s; moment of a stride when they are the highest. */
+/** Height of the pelvis of the recorded body; speed above which both feet leave the ground, in m/s. */
 const TALL = 0.895;
 const RUNNING = 2;
-const FLIGHT = 0.36;
 const TURN = new THREE.Quaternion();
 const ACROSS = V(0, 0, 1);
-type Fist = "left" | "right" | "hook" | "uppercut";
-export type Blow = Fist | "kick";
-/** Way of a fist, from the guard: what it curves by, where it lands (ahead, up, out of the axis), how high the elbow goes, where the fingers point. */
-const PATHS: Record<Fist, { by: Triple; to: Triple; elbow: number; points: Triple }> = {
-  left: { by: [0.55, 1.44, 0.1], to: [0.78, 1.47, -0.02], elbow: -0.35, points: [1, 0, 0] },
-  right: { by: [0.5, 1.45, 0.12], to: [0.8, 1.47, -0.04], elbow: -0.3, points: [1, 0, 0] },
-  hook: { by: [0.5, 1.4, 0.72], to: [0.56, 1.5, -0.14], elbow: 0.25, points: [0.35, 0, -1] },
-  uppercut: { by: [0.42, 0.78, 0.2], to: [0.5, 1.56, -0.04], elbow: -0.9, points: [0.25, 1, 0] },
+export type Blow = "jab" | "cross" | "hook" | "kick";
+/** The take of a blow, and its time in seconds, when a share `done` of it is over: a hook has one to strike and one to come back. */
+function takeOf(blow: Exclude<Blow, "kick">, done: number): [string, number] {
+  if (blow !== "hook") return [blow, done * lasts(blow)];
+  const time = done * (lasts("hook") + lasts("unhook"));
+  return time < lasts("hook") ? ["hook", time] : ["unhook", time - lasts("hook")];
+}
+/** The kick is not recorded: when it is the furthest; and how far it is, from 0 to 1. */
+export const KICK = 0.45;
+const out = (done: number, furthest: number) => {
+  const k = done < furthest ? done / furthest : (1 - done) / (1 - furthest);
+  return k * k * (3 - 2 * k);
 };
-type Triple = [number, number, number];
-/** A point on the curve that goes from `a` to `c`, pulled by `b`. */
-const along = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, t: number) => a.clone().lerp(b, t).lerp(b.clone().lerp(c, t), t);
-/** Somebody who fights: fists up from 0 to 1, a blow and how far it goes, how much they have just been shaken, and forearms up to stop a blow. */
+/** The hook is recorded with a lunge as low as in a show: this much of it is enough in the street. */
+const LUNGES = 0.72;
+/** How long a body gives way under a blow, in seconds. */
+const STRUCK = 0.42;
+/** Between the arms that pull in the recording and the strokes that push the swimmer, in strokes. */
+const PULLS = 0.2;
+/** Somebody who fights: fists up from 0 to 1, a blow and the share of it that is over, seconds since they were hit, how much they are still shaken, and forearms up to stop a blow. */
 export interface Sparring {
   block?: number;
   guard: number;
   blow: Blow | null;
-  reach: number;
+  done: number;
+  struck: number;
   recoil: number;
+}
+/** Hands on an edge: how far ahead of the feet it is and how high above them, in meters; then the share of the way up by the arms, and over it. */
+export interface Grip {
+  ahead: number;
+  up: number;
+  pull: number;
+  over: number;
 }
 /** What someone who does not walk is doing. */
 export type Attitude = "wait" | "phone" | "parle" | "listening" | "seated" | "seatedPhone" | "steeringWheel" | "accoude" | "hold" | "poches";

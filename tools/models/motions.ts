@@ -1,5 +1,5 @@
 /**
- * How people move: motions recorded on real actors, from the Microsoft Rocketbox library (MIT), reduced to the 24 bones of the game.
+ * How people move: motions recorded on real actors, from the Microsoft Rocketbox library (MIT), and what it lacks from the library of Quaternius (`universal.ts`, CC0), reduced to the 24 bones of the game.
  * Turns are stored against the body at rest, so that any person of `characters.ts` can play any motion.
  * Usage: npx tsx tools/models/motions.ts
  */
@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import * as THREE from "three";
 import { BONES, direction, place, scene, toGame, turnToGame } from "./rocketbox.ts";
+import { type Library, universal } from "./universal.ts";
 
 const FOLDER = "Animations/all_animations_max_motextr_";
 /** Whose body is the reference, and who else checks it. */
@@ -18,7 +19,7 @@ const SPIN = 24;
 
 interface Take {
   /** `xy`: moves forward; `static`: on the spot; `xyz`: turns or sits down. */
-  from: "xy" | "static" | "xyz";
+  from: "xy" | "static" | "xyz" | Library;
   file: string;
   /** Once, without coming back to its start. */
   once?: boolean;
@@ -32,6 +33,8 @@ const both = (from: Take["from"], names: Record<string, string>, more: Partial<T
   Object.entries(names).flatMap(([name, file]) =>
     ["m", "f"].map((sex): [string, Take] => [`${sex}.${name}`, { from, file: `${sex}_${file}`, ...more }]),
   );
+const one = (from: Library, names: Record<string, string>, once = true) =>
+  Object.entries(names).map(([name, file]): [string, Take] => [name, { from, file, quick: true, ...(once && { once }) }]);
 
 /** Name in the game, and the recording. */
 const TAKES = Object.fromEntries<Take>([
@@ -101,12 +104,25 @@ const TAKES = Object.fromEntries<Take>([
   ["m.door", { from: "static", file: "m_try_door_outwards", once: true, quick: true }],
   ...both("xyz", { sitdown: "sit_down_chair_01", standup: "sit_stand_up_chair_01" }, { once: true, quick: true }),
   ...both("static", { crouch: "crouch_idle" }, { most: 6 }),
+  // One take for everybody: blows and how they are received, jumps, water, walls.
+  ...one("UAL1_Standard", {
+    jab: "Punch_Jab",
+    cross: "Punch_Cross",
+    chest: "Hit_Chest",
+    head: "Hit_Head",
+    takeoff: "Jump_Start",
+    landing: "Jump_Land",
+    roll: "Roll",
+  }),
+  ...one("UAL2_Standard", { hook: "Melee_Hook", unhook: "Melee_Hook_Rec", hoist: "ClimbUp_1m" }),
+  ...one("UAL1_Standard", { crawl: "Swim_Fwd_Loop", tread: "Swim_Idle_Loop" }, false),
 ]);
 
 const body = await scene(MODEL);
 const bones = (group: THREE.Group) => BONES.map((name) => group.getObjectByName(name) as THREE.Object3D);
 const bind = bones(body).map((b) => turnToGame(direction(b)));
-const tall = toGame(place(bones(body)[0])).y;
+const rest = bones(body).map((b) => toGame(place(b)));
+const tall = rest[0].y;
 
 interface Clip {
   fps: number;
@@ -141,28 +157,36 @@ function byAngle<T extends { pelvis: THREE.Vector3; turns: THREE.Quaternion[] }>
   });
 }
 
+/** A take of the Rocketbox library: how long it lasts, and the body at any time. */
+async function recorded(take: Take) {
+  const group = await scene(`${FOLDER}${take.from}/${take.file}.max.fbx`);
+  const [{ duration }] = group.animations;
+  const mixer = new THREE.AnimationMixer(group);
+  mixer.clipAction(group.animations[0]).play();
+  const own = bones(group);
+  return {
+    duration,
+    pose(t: number) {
+      mixer.setTime(Math.min(t, duration - 1e-4));
+      group.updateMatrixWorld(true);
+      return {
+        pelvis: toGame(place(own[0])),
+        foot: toGame(place(own[15])),
+        turns: own.map((b, k) => turnToGame(direction(b)).multiply(bind[k].clone().invert()).normalize()),
+      };
+    },
+  };
+}
+
 const clips: Record<string, Clip> = {};
 const series: number[] = [];
 
 for (const [name, take] of Object.entries(TAKES)) {
-  const group = await scene(`${FOLDER}${take.from}/${take.file}.max.fbx`);
-  const [animation] = group.animations;
-  const mixer = new THREE.AnimationMixer(group);
-  mixer.clipAction(animation).play();
-  const own = bones(group);
+  const { duration, pose } = take.from.startsWith("UAL") ? await universal(take.from as Library, take.file, rest, tall) : await recorded(take);
   const fps = take.quick ? QUICK : CALM;
-  const long = Math.min(animation.duration, take.most ?? 99);
+  const long = Math.min(duration, take.most ?? 99);
   let frames = Math.round(long * fps) + (take.once ? 1 : 0);
-  const pose = (t: number) => {
-    mixer.setTime(Math.min(t, animation.duration - 1e-4));
-    group.updateMatrixWorld(true);
-    return {
-      pelvis: toGame(place(own[0])),
-      foot: toGame(place(own[15])),
-      turns: own.map((b, k) => turnToGame(direction(b)).multiply(bind[k].clone().invert()).normalize()),
-    };
-  };
-  const speed = take.from === "xy" ? (pose(animation.duration).pelvis.x - pose(0).pelvis.x) / animation.duration : 0;
+  const speed = take.from === "xy" ? (pose(duration).pelvis.x - pose(0).pelvis.x) / duration : 0;
   let poses = Array.from({ length: frames }, (_, k) => {
     const t = (k / (take.once ? frames - 1 : frames)) * long;
     const p = pose(t);
@@ -182,7 +206,7 @@ for (const [name, take] of Object.entries(TAKES)) {
   const mean = new THREE.Vector3();
   if (!take.once) for (const p of poses) mean.addScaledVector(p.pelvis, 1 / frames);
   // A recording cut before its end comes back to its start over the last half second.
-  if (!take.once && long < animation.duration) {
+  if (!take.once && long < duration) {
     const n = Math.round(fps * 0.6);
     const start = pose(0);
     for (let k = 1; k <= n; k++) {

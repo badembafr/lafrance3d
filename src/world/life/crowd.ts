@@ -38,6 +38,8 @@ export interface Walker {
   stuck: number;
   /** Getting out of the way: direction, speed, and seconds left. */
   leap: { x: number; z: number; v: number; t: number };
+  /** Seconds since they threw themselves aside, onto their hands; below zero when they did not. */
+  dive: number;
   /** They have just got out of the way, and stay aside for this many seconds. */
   wary: number;
   /** Somebody has bumped into them: how much they still sway, from 1 to 0, and where it came from. */
@@ -121,6 +123,8 @@ const FASTER = 6;
 const REFLEX = 0.85;
 /** They step aside from a slow one, leap from a fast one, and dive if there is no time left; in m/s. */
 const LEAP = { calm: 1.9, usual: 3.4, most: 4.3, slow: 3 };
+/** A dive: from which pace somebody needs it, in m/s, how far it goes in meters, and how long until they are back on their feet, in seconds. */
+const DIVE = { from: 3.9, far: 2.3, lasts: 1.25 };
 /** Nobody walks back to where a car nearly hit them: they wait this long, in seconds, as long as it rolls this close, in meters. */
 const WARY = { waits: 2.2, near: 9 };
 /** Faster than this, in m/s, whoever runs into somebody makes them stagger, then fall. */
@@ -655,6 +659,7 @@ export class Crowd {
       pause: 0,
       stuck: 0,
       leap: { x: 0, z: 0, v: 0, t: 0 },
+      dive: -1,
       wary: 0,
       sways: 0,
       going: 0,
@@ -813,6 +818,12 @@ export class Crowd {
         const pace = clamp(missing / left, speed < LEAP.slow ? LEAP.calm : LEAP.usual, LEAP.most);
         one.leap = { x: -s * side, z: c * side, v: pace, t: missing / pace };
         if (speed < LEAP.slow) continue;
+        const further: V2 = [px - s * side * DIVE.far, pz + c * side * DIVE.far];
+        if (missing / left > DIVE.from && missing < DIVE.far && this.standable([px, pz], further)) {
+          one.leap.t = DIVE.far / pace;
+          one.dive = 0;
+          one.pause = DIVE.lasts;
+        }
         // Out of reach, they do not stroll on: they run a few steps more.
         one.hurry = Math.max(one.hurry, 3.2 + this.random());
         this.around.says(one, "scared");
@@ -1169,7 +1180,14 @@ export class Crowd {
     }
     // The legs go at the speed the body really has: held back or pushed, nobody walks on the spot, and nobody slides.
     m.going += (Math.min(d2([x, z], [px, pz]) / Math.max(dt, 1e-3), speed + SIDEWAYS) - m.going) * Math.min(1, dt * every * 9);
+    const lead = m.follow ?? m;
+    if (lead.dive >= 0) {
+      if (lead === m) m.dive += dt * every;
+      m.human.perform("roll", 0.12 + lead.dive * 1.08, dt * every);
+      if (lead.dive > DIVE.lasts) lead.dive = -1;
+      return;
+    }
     m.human.walk(m.going > CREEP ? m.going : 0, dt * every);
-    if (m.sways && distance < DETAILS[1]) m.human.spar({ guard: 0, blow: null, reach: 0, recoil: m.sways });
+    if (m.sways && distance < DETAILS[1]) m.human.spar({ guard: 0, blow: null, done: 0, struck: 9, recoil: m.sways }, dt * every);
   }
 }

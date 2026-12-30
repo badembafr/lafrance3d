@@ -1,5 +1,6 @@
 import type { Area, V2 } from "../shared/coordinates.ts";
-import { clamp, wrapAngle } from "../shared/geometry.ts";
+import { clamp, d2, wrapAngle } from "../shared/geometry.ts";
+import type { Grip } from "../world/life/human.ts";
 import type { Itinerary } from "./itinerary.ts";
 import type { Obstacles } from "./obstacles.ts";
 import type { Struck } from "./shoving.ts";
@@ -108,9 +109,11 @@ export function ride(c: Cyclist, k: Command, dt: number, terrain: Terrain) {
 const PACE = { walk: 2, run: 6.6 };
 
 /** Highest thing one climbs over, how far it is reached from, and room needed behind it; in meters. */
-const CLIMB = { top: 1.55, reach: 1.3, beyond: [0.5, 0.8, 1.1], drop: 1.4 };
+const CLIMB = { top: 2.6, reach: 1.3, beyond: [0.5, 0.8, 1.1], drop: 1.4 };
+/** A wall higher than this, in meters, is climbed by the arms: how far from it the body hangs, how far below the edge the feet are when the arms have done their part. */
+const HANGS = { over: 1.2, off: 0.42, below: 1 };
 
-/** Climbs over the low wall or the fence right ahead, if there is room behind it. */
+/** Climbs over the wall or the fence right ahead, if there is room behind it. */
 export function climb(p: Mobile, { walls, ground, water }: Terrain) {
   if (p.over || p.h > 0) return false;
   const at = (d: number): V2 => [p.x + Math.cos(p.heading) * d, p.z + Math.sin(p.heading) * d];
@@ -121,18 +124,47 @@ export function climb(p: Mobile, { walls, ground, water }: Terrain) {
     .map((d) => at(wall + d))
     .find((q) => !walls.pushOut({ x: q[0], z: q[1] }, 0.28, true).hit && walls.isFree(at(wall + 0.02), q));
   if (!landing || (!water?.(landing) && Math.abs(ground(...landing) - ground(p.x, p.z)) > CLIMB.drop)) return false;
-  p.over = { from: [p.x, p.z], to: landing, top: height, done: 0, lasts: 0.4 + height * 0.25 };
+  p.over = { from: [p.x, p.z], to: landing, wall, top: height, done: 0, lasts: spent(height).arms + spent(height).legs };
   return true;
+}
+
+/** Height that the legs save when they are tucked over the edge, in meters. */
+const TUCKED = 0.32;
+/** Seconds that a wall takes: the arms first, for a high one, then the legs and the fall on the other side. */
+const spent = (top: number) => (top > HANGS.over ? { arms: 0.45 + top * 0.25, legs: 0.35 + top * 0.25 } : { arms: 0, legs: 0.42 + top * 0.2 });
+/** Of the way over a wall: the share of the arms that is done, then the one of the legs. */
+function shares({ top }: { top: number }, done: number) {
+  const { arms, legs } = spent(top);
+  const t = done * (arms + legs);
+  return { pull: arms ? Math.min(1, t / arms) : 1, over: Math.max(0, (t - arms) / legs) };
+}
+/** Where the hands go, for the body of somebody who climbs. */
+export function gripOf(p: Mobile): Grip | null {
+  if (!p.over) return null;
+  const { from, wall, top, done } = p.over;
+  return { ahead: wall - d2(from, [p.x, p.z]), up: top - p.h, ...shares(p.over, done) };
 }
 
 /** On foot, keys go in the direction of the look (`yaw`): the character turns toward where they walk. */
 export function walk(p: Mobile, k: Command, dt: number, terrain: Terrain, yaw: number) {
   if (p.over) {
-    const { from, to, top, lasts } = p.over;
+    const { from, to, wall, top, lasts } = p.over;
     p.over.done += dt / lasts;
     const done = Math.min(1, p.over.done);
-    [p.x, p.z] = [from[0] + (to[0] - from[0]) * done, from[1] + (to[1] - from[1]) * done];
-    p.h = (top + 0.08) * Math.min(1, 1.7 * Math.sin(Math.PI * done));
+    const { pull, over } = shares(p.over, done);
+    const far = d2(from, to);
+    const close = (wall - HANGS.off) / far;
+    const hangs = top > HANGS.over;
+    // By the arms: straight up along the wall, then over it. A low one is passed on the way.
+    const way = hangs ? close * Math.min(1, pull * 3) + (1 - close) * over : done;
+    [p.x, p.z] = [from[0] + (to[0] - from[0]) * way, from[1] + (to[1] - from[1]) * way];
+    const low = hangs ? Math.max(0, top - HANGS.below) : 0;
+    const crest = Math.max(0.1, top - TUCKED);
+    // Up to the crest, over the wall, then down like anything that falls.
+    const passes = hangs ? (wall / far - close) / (1 - close) : wall / far;
+    const rise = Math.sin(Math.min(1, over / (passes * 0.85)) * (Math.PI / 2));
+    if (hangs && !over) p.h = low * (1 - (1 - pull) ** 1.6);
+    else p.h = over < passes ? low + (crest - low) * rise : crest * (1 - ((over - passes) / (1 - passes)) ** 2);
     if (done === 1) p.over = null;
     return;
   }

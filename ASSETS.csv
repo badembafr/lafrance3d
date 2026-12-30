@@ -11,6 +11,7 @@ public/models/cars/sedan.json,kulonee,CC BY-SA 4.0,https://sketchfab.com/3d-mode
 public/models/furniture.json,Cyberbotics Ltd. (Webots),CC BY 4.0,https://github.com/cyberbotics/webots
 public/models/people/*,Microsoft (Rocketbox Avatar Library),MIT,https://github.com/microsoft/Microsoft-Rocketbox
 public/models/motions.json,Microsoft (Rocketbox Avatar Library),MIT,https://github.com/microsoft/Microsoft-Rocketbox
+public/models/motions.json,Quaternius (Universal Animation Library 1 and 2),CC0 1.0,https://quaternius.com/packs/universalanimationlibrary.html
 public/materials/people/*,Microsoft (Rocketbox Avatar Library),MIT,https://github.com/microsoft/Microsoft-Rocketbox
 public/materials/furniture-*,Cyberbotics Ltd. (Webots),CC BY 4.0,https://github.com/cyberbotics/webots
 public/materials/walls-*,Cyberbotics Ltd. (Webots),Apache 2.0,https://github.com/cyberbotics/webots

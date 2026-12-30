@@ -11,8 +11,8 @@ export interface Mobile {
   /** Jump: height above the ground and vertical speed. */
   h: number;
   vh: number;
-  /** Climbing over a low wall: the way there, and the share already covered. */
-  over?: { from: [number, number]; to: [number, number]; top: number; done: number; lasts: number } | null;
+  /** Climbing over a wall: the way there, how far ahead the wall is and how high, and the share already covered. */
+  over?: { from: [number, number]; to: [number, number]; wall: number; top: number; done: number; lasts: number } | null;
 }
 export interface Cyclist extends Mobile {
   steering: number;

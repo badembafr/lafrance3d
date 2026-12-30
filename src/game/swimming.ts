@@ -1,5 +1,6 @@
 import type { V2 } from "../shared/coordinates.ts";
 import { clamp, d2, wrapAngle } from "../shared/geometry.ts";
+import type { Grip } from "../world/life/human.ts";
 import type { Ladder } from "../world/nature/ladders.ts";
 import type { Waterway } from "../world/nature/waterway.ts";
 import type { Command, Terrain } from "./riding.ts";
@@ -12,6 +13,8 @@ const BANK = { high: 1.15, near: 1.25 };
 const CATCH = 1.7;
 /** Seconds spent pushing against a bank before getting out by oneself. */
 const INSISTS = 0.35;
+/** By the arms, onto a bank: seconds it takes, the share spent pulling, how far ahead the edge is, and how deep the feet hang while one swims; in meters. */
+const HOISTS = { lasts: 1.25, share: 0.45, edge: 0.45, deep: 1.25 };
 /** Rungs climbed per second, one every 30 cm. */
 const RUNGS = 3.6;
 
@@ -57,6 +60,18 @@ export class Swimmer {
   get climbs() {
     return this.climbing !== null;
   }
+  /** Pulling oneself up onto a bank: where the hands hold, and how high the feet are. */
+  hoist({ x, z }: Mobile): { grip: Grip; feet: number } | null {
+    const c = this.climbing;
+    if (!c || c.ladder) return null;
+    const pull = Math.min(1, c.done / HOISTS.share);
+    const over = Math.max(0, (c.done - HOISTS.share) / (1 - HOISTS.share));
+    const [deep, low, crest] = [c.y0 - HOISTS.deep, c.y - 1, c.y - 0.25];
+    const feet = over
+      ? low + (crest - low) * Math.sin(Math.min(1, over * 2) * (Math.PI / 2)) + 0.25 * Math.max(0, over * 2 - 1)
+      : deep + (low - deep) * (1 - (1 - pull) ** 1.6);
+    return { grip: { ahead: HOISTS.edge - d2(c.from, [x, z]), up: c.y - feet, pull, over }, feet };
+  }
 
   stop() {
     this.wet = false;
@@ -97,7 +112,7 @@ export class Swimmer {
     // On a ladder, the body hangs in front of the wall.
     const from: V2 = ladder ? [ladder.at[0] - ladder.land[0] * 0.46, ladder.at[1] - ladder.land[1] * 0.46] : [p.x, p.z];
     const y0 = p.y;
-    this.climbing = { ...by, from, y0, done: 0, lasts: ladder ? Math.max(0.6, (by.y - y0) / 0.3 / RUNGS) + 0.5 : 0.75 };
+    this.climbing = { ...by, from, y0, done: 0, lasts: ladder ? Math.max(0.6, (by.y - y0) / 0.3 / RUNGS) + 0.5 : HOISTS.lasts };
     p.heading = Math.atan2(to[1] - from[1], to[0] - from[0]);
     p.v = p.h = p.vh = 0;
     p.over = null;
@@ -162,8 +177,8 @@ export class Swimmer {
   private goUp(p: Mobile, dt: number) {
     const c = this.climbing!;
     c.done = Math.min(1, c.done + dt / c.lasts);
-    // Up along the ladder first, then onto the quay; on a low bank, both at once.
-    const steps = c.ladder ? clamp((c.done - 0.82) / 0.18, 0, 1) : c.done;
+    // Up along the ladder first, then onto the quay; the arms do the same on a low bank.
+    const steps = c.ladder ? clamp((c.done - 0.82) / 0.18, 0, 1) : clamp((c.done - HOISTS.share) / (1 - HOISTS.share), 0, 1);
     const rises = c.ladder ? clamp(c.done / 0.88, 0, 1) : Math.sin(Math.min(1, c.done * 1.35) * Math.PI * 0.5);
     [p.x, p.z] = [c.from[0] + (c.to[0] - c.from[0]) * steps, c.from[1] + (c.to[1] - c.from[1]) * steps];
     p.y = c.y0 + (c.y - c.y0) * rises;

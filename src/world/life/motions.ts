@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { bytes, readJSON } from "../../data/reading.ts";
 import { clamp } from "../../shared/geometry.ts";
 
-/** Motions recorded on real people (Microsoft Rocketbox, MIT), written by tools/models/motions.ts: turns of the bones against the body at rest. */
+/** Motions recorded on real people (Microsoft Rocketbox, MIT) or made by hand (Quaternius, CC0), written by tools/models/motions.ts: turns of the bones against the body at rest. */
 interface Clip {
   fps: number;
   frames: number;
@@ -107,8 +107,9 @@ export class Gait {
     const name = `${this.sex}.${GAITS[k]}`;
     return this.own && clips[`${name}2`] ? `${name}2` : name;
   };
-  /** `v` in m/s for a body `tall` times the size of the model. */
-  read(v: number, dt: number, tall: number, into: Pose): Pose {
+  /** `v` in m/s for a body `tall` times the size of the model; below zero, the same steps the other way. */
+  read(velocity: number, dt: number, tall: number, into: Pose): Pose {
+    const v = Math.abs(velocity);
     const speeds = GAITS.map((_, k) => clips[this.named(k)].speed * tall);
     let k = 0;
     while (k < speeds.length - 2 && v > speeds[k + 1]) k++;
@@ -117,7 +118,7 @@ export class Gait {
     if (GAITS[k + 1] === "jog") w = clamp((v - RUNS.from * tall) / RUNS.over, 0, 1);
     const [slow, fast] = [clips[this.named(k)], clips[this.named(k + 1)]];
     const stride = (c: Clip) => (c.speed * tall * c.frames) / c.fps;
-    this.phase += (v * dt) / (stride(slow) * (1 - w) + stride(fast) * w);
+    this.phase += (velocity * dt) / (stride(slow) * (1 - w) + stride(fast) * w);
     read(this.named(k), (this.phase * slow.frames) / slow.fps, this.a);
     read(this.named(k + 1), (this.phase * fast.frames) / fast.fps, this.b);
     return mix(this.a, this.b, w, into);

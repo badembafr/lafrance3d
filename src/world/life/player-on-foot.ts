@@ -1,8 +1,9 @@
 import type * as THREE from "three";
+import { gripOf } from "../../game/riding.ts";
 import type { Mobile } from "../../game/state.ts";
 import { clamp, wrapAngle } from "../../shared/geometry.ts";
 import { Fall } from "./falls.ts";
-import { Human, PLAYER, type Sparring } from "./human.ts";
+import { type Grip, Human, PLAYER, type Sparring } from "./human.ts";
 import type { Floor } from "./ragdoll.ts";
 
 /** What the body does when it does not walk. `on`: the boat that carries it. */
@@ -11,10 +12,10 @@ export type Posture =
   | { kind: "wheel"; center: THREE.Vector3; radius: number; turn: number; on: THREE.Object3D }
   | { kind: "swim"; strokes: number; goes: number }
   | { kind: "climb"; rung: number }
+  | { kind: "scale"; grip: Grip; feet: number }
   | { kind: "board"; seated: number; seat: number; hand: THREE.Vector3 | null; at: THREE.Vector3; turned: THREE.Quaternion };
-/** Height of the shoulders, which stay at the surface; how much the body lies down, on the spot then at full speed. */
-const SHOULDERS = 1.4;
-const LIES = { still: 0.3, going: 1.2 };
+/** A jump: seconds of the take already gone when the feet leave the ground, how fast it plays, how long before the ground the body gets ready for it, how fast it stands up again, and until which moment of that take, standing or already leaving. */
+const JUMP = { from: 0.12, pace: 0.8, ready: 0.12, rises: 1.6, bends: 0.95, leaves: 0.22 };
 
 /** The player on foot: a cap, a tracksuit, and a body that leans when it starts, stops or turns while running. */
 export class PlayerOnFoot {
@@ -23,6 +24,9 @@ export class PlayerOnFoot {
   private last = { v: 0, heading: 0 };
   private roll = 0;
   private pitch = 0;
+  /** Seconds since the feet left the ground, and since they are about to come back. */
+  private air = 0;
+  private lands = Number.POSITIVE_INFINITY;
 
   constructor() {
     this.group.rotation.order = "YXZ";
@@ -61,10 +65,31 @@ export class PlayerOnFoot {
     this.pitch += (clamp(push * 0.02, -0.1, 0.13) - this.pitch) * Math.min(1, dt * 6);
     this.group.position.set(x, y + h, z);
     this.group.rotation.set(this.roll, -heading, -this.pitch);
-    this.human.walk(Math.abs(v), dt, h > 0 ? 1 : 0);
-    if (fights) this.human.spar(fights);
+    const grip = gripOf(m);
+    if (grip) {
+      this.human.clamber(grip, dt);
+      this.lands = 0.1;
+    } else if (!this.jumps(m, dt)) {
+      this.human.walk(Math.abs(v), dt);
+      if (fights) this.human.spar(fights, dt);
+    }
+  }
+  /** In the air, then knees that bend. Returns false once the legs can walk again. */
+  private jumps({ h, vh, v }: Mobile, dt: number) {
+    if (h > 0 && (vh > 0 || h > -vh * JUMP.ready)) {
+      this.air += dt;
+      this.lands = 0;
+      this.human.perform("takeoff", JUMP.from + this.air * JUMP.pace, dt);
+      return true;
+    }
+    this.air = 0;
+    this.lands += dt * JUMP.rises;
+    if (h <= 0 && this.lands > (Math.abs(v) > 0.5 ? JUMP.leaves : JUMP.bends)) return false;
+    this.human.perform("landing", this.lands, dt, h <= 0);
+    return true;
   }
 
+  private hoisted = false;
   private pose({ x, y, z, v, heading }: Mobile, dt: number, p: Posture) {
     const { group, human } = this;
     this.last = { v, heading };
@@ -88,12 +113,17 @@ export class PlayerOnFoot {
       human.climb(p.rung);
       return;
     }
-    // The shoulders stay at the surface, and the body hangs below or stretches behind.
-    const lies = LIES.still + (LIES.going - LIES.still) * p.goes;
-    const back = SHOULDERS * Math.sin(lies) - 0.2;
-    const bob = Math.sin(p.strokes * Math.PI * 2) * 0.03 - 0.05;
-    group.position.set(x - Math.cos(heading) * back, y - SHOULDERS * Math.cos(lies) + bob, z - Math.sin(heading) * back);
-    group.rotation.set(0, -heading, -lies);
+    group.rotation.set(0, -heading, 0);
+    this.lands = Number.POSITIVE_INFINITY;
+    if (p.kind === "scale") {
+      if (!this.hoisted) human.sinks(y - p.feet);
+      this.hoisted = true;
+      group.position.y = p.feet;
+      human.clamber(p.grip, dt);
+      return;
+    }
+    this.hoisted = false;
+    group.position.y = y + Math.sin(p.strokes * Math.PI * 2) * 0.03 - 0.03;
     human.swim(p.strokes, p.goes, dt);
   }
 

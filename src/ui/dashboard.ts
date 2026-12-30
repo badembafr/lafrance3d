@@ -99,7 +99,7 @@ const TIPS: Partial<Record<Mode, string[]>> = {
   foot: [
     "{ride} devant une portière : la voiture est à toi, garée ou au feu rouge.",
     "{strike} ou le clic : coup de poing. Certains se défendent !",
-    "{jump} face à un muret : tu passes par-dessus.",
+    "{jump} face à un mur ou un grillage : tu l'escalades.",
     "{jump} au bord de l'eau : tu plonges.",
     "Approche-toi d'un passant et parle-lui avec {act}.",
     "La barque et la péniche se pilotent : {ride} à côté.",

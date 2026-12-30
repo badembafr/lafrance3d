@@ -209,6 +209,8 @@ export class Canal {
     }
     if (boat) return { kind: "wheel", center: this.wheel, radius: BARGE.wheel, turn: boat.helm * 2.4, on: boat.model.group };
     if (swimmer.rung !== null) return { kind: "climb", rung: swimmer.rung };
+    const hoist = swimmer.hoist(p);
+    if (hoist) return { kind: "scale", ...hoist };
     return swimmer.wet && !swimmer.climbs && p.h <= 0 ? { kind: "swim", strokes: swimmer.strokes, goes: swimmer.goes } : null;
   }
 }
