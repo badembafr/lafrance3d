@@ -128,6 +128,8 @@ export class Line {
   }
 }
 
+/** Points that a track borrows from the next district, at each end. */
+const JOINS = 2;
 /** Tells which points are followed. */
 export type Within = (p: V2) => boolean;
 /** OpenStreetMap tram tracks, joined end to end in their direction of travel, as far as `within` says: the district, unless told otherwise. */
@@ -150,7 +152,8 @@ export function tramTracks(zone: Pick<Zone, "osm" | "frame">, within: Within = (
       const a = l.findIndex(within);
       let b = l.length - 1;
       while (b > a && !within(l[b])) b--;
-      return a >= 0 && b - a > 60 ? new Line(l.slice(a, b + 1)) : null;
+      // One more point at each end: the rails of two districts meet instead of leaving a gap.
+      return a >= 0 && b - a > 60 ? new Line(l.slice(Math.max(0, a - JOINS), b + 1 + JOINS)) : null;
     })
     .filter((line): line is Line => !!line);
 }

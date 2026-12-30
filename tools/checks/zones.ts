@@ -11,7 +11,7 @@ import { discreetIn, refusedIn } from "../zone/sensitive.ts";
 import { touching } from "../zone/zone-index.ts";
 import type { Check, Defect, RepoFile } from "./common.ts";
 
-const FILES = ["zone.json", "city.json", "trees.json", "volumes.json", "ortho.webp", "ground.webp", "lighting-day.webp", "lighting-night.webp"];
+const FILES = ["zone.json", "city.json", "trees.json", "volumes.json", "ortho.webp", "ground.webp", "indirect-day.webp", "indirect-night.webp"];
 const MB = 1e6;
 const LIMITS = { file: 5 * MB, district: 12 * MB, repo: 800 * MB };
 

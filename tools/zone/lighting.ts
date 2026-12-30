@@ -457,25 +457,30 @@ export async function lighting(district: Scenery, timesOfDay: TimeOfDay[], mater
   prec = v1;
   pass(256, vol);
 
-  // Four blocks side by side, one storey per row; square root for the dark tones.
+  // Four blocks side by side, one storey per row; square root for the dark tones. Around each, its last cells again: without them, the compression
+  // mixes the colors of two blocks, and the sides of a district turn green.
   const infos: Record<string, unknown> = { cx, cz, ne, y0, hv: Hv, sky: {} };
   let bytes = 0;
   for (let m = 0; m < nm; m++) {
-    const W = cx * 4;
-    const im = Buffer.alloc(W * cz * ne * 3);
+    const { gutter } = VOLUME;
+    const [wide, deep] = [cx + 2 * gutter, cz + 2 * gutter];
+    const W = wide * 4;
+    const im = Buffer.alloc(W * deep * ne * 3);
+    const within = (v: number, n: number) => Math.min(n - 1, Math.max(0, v - gutter));
     const ma = [VOLUME.maxSky, VOLUME.maxBounce];
-    for (let k = 0, id = 0; k < ne; k++)
-      for (let j = 0; j < cz; j++)
-        for (let i = 0; i < cx; i++, id++)
+    for (let k = 0; k < ne; k++)
+      for (let j = 0; j < deep; j++)
+        for (let i = 0; i < wide; i++)
           for (let b = 0; b < 4; b++) {
+            const id = (k * cz + within(j, cz)) * cx + within(i, cx);
             const o = (id * nm + m) * 12 + b * 3;
-            const p = ((k * cz + j) * W + b * cx + i) * 3;
+            const p = ((k * deep + j) * W + b * wide + i) * 3;
             for (let w = 0; w < 3; w++)
               im[p + w] = Math.round(255 * Math.min(1, Math.max(0, b % 2 ? vol[o + w] * 0.5 + 0.5 : Math.sqrt(vol[o + w] / ma[b >> 1]))));
           }
-    const f = await sharp(im, { raw: { width: W, height: cz * ne, channels: 3 } })
+    const f = await sharp(im, { raw: { width: W, height: deep * ne, channels: 3 } })
       .webp({ quality: 93, smartSubsample: true, effort: 5 })
-      .toFile(path.join(folder, `lighting-${M[m].name}.webp`));
+      .toFile(path.join(folder, `indirect-${M[m].name}.webp`));
     bytes += f.size;
     const mo = M[m];
     (infos.sky as Record<string, number>)[mo.name] = +(0.3 * mo.avg[0] + 0.6 * mo.avg[1] + 0.1 * mo.avg[2]).toFixed(4);

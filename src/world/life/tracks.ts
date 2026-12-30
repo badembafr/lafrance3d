@@ -30,11 +30,12 @@ const MASTS = 34;
 const SLIDE = 15;
 
 /**
- * Where the masts stand. A mast read on a photo is kept as it is. Elsewhere they are guessed: between two tracks far enough apart, otherwise beside them,
+ * Where the masts stand. A mast read on a photo is kept, off the rails. Elsewhere they are guessed: between two tracks far enough apart, otherwise beside them,
  * and never where somebody drives or walks: on a street, a crossing or a platform, it slides along the track, or is left out.
  */
 export function mastFeet(zone: Pick<Zone, "osm" | "roads">, lines: Line[], road: Field, surveyed: V2[]): V2[] {
   const [line, other] = lines;
+  surveyed = surveyed.map((p) => offTheRails(p, lines));
   if (!other) return surveyed;
   const crossings = zone.osm.filter((o) => o.pts.length === 1 && /crossing/.test(`${o.tags.highway} ${o.tags.railway}`)).map((o) => o.pts[0]);
   const slabs = zone.osm
@@ -68,6 +69,17 @@ export function mastFeet(zone: Pick<Zone, "osm" | "roads">, lines: Line[], road:
     }
   }
   return feet;
+}
+/** Closer than this to the middle of a track, in meters, a mast would touch the tram. */
+const TOUCHES = 1.9;
+/** Seen from a plane a mast leans over the rails: between two tracks it goes back to their middle, elsewhere it steps aside. */
+export function offTheRails(p: V2, lines: Line[]): V2 {
+  const near = lines.map((line) => ({ line, ...line.chainage(p) })).sort((a, b) => a.d - b.d);
+  if (!near.length || near[0].d >= TOUCHES) return p;
+  const [a, b] = near.map(({ line, s }) => line.p[s]);
+  if (b && Math.abs(near[0].d + near[1].d - d2(a, b)) < 0.4 && d2(a, b) < 7) return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const l = near[0].d || 1;
+  return [a[0] + ((p[0] - a[0]) / l) * 2.4, a[1] + ((p[1] - a[1]) / l) * 2.4];
 }
 /** Foot of a mast that stands beside the tracks, on the side away from the other one. */
 const beside = (p: { x: number; z: number; heading: number }, other: V2): V2 => {

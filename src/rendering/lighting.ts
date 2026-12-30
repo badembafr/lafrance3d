@@ -137,7 +137,7 @@ export interface LightingInfo {
   ne: number;
   sky: Record<string, number>;
 }
-/** Reads a volume stored as an image: four blocks side by side, one storey per row. */
+/** Reads a volume stored as an image: four blocks side by side, one storey per row, each with a margin where compression mixes neighbors. */
 async function readVolume(url: string) {
   const im = await readImage(url).catch(() => null);
   if (!im) return null;
@@ -151,15 +151,16 @@ async function readVolume(url: string) {
   if ("close" in im) im.close();
   const s = context.getImageData(0, 0, W, H).data;
   const ne = VOLUME.storeys;
-  const cx = W / 4;
-  const cz = H / ne;
-  const d = new Uint8Array(W * H * 4);
+  const { gutter } = VOLUME;
+  const cx = W / 4 - 2 * gutter;
+  const cz = H / ne - 2 * gutter;
+  const d = new Uint8Array(cx * cz * ne * 16);
   const s32 = new Uint32Array(s.buffer);
   const d32 = new Uint32Array(d.buffer);
   for (let k = 0; k < ne; k++)
     for (let j = 0; j < cz; j++)
       for (let b = 0; b < 4; b++) {
-        const o = (k * cz + j) * W + b * cx;
+        const o = (k * (cz + 2 * gutter) + gutter + j) * W + b * (cx + 2 * gutter) + gutter;
         d32.set(s32.subarray(o, o + cx), ((b * ne + k) * cz + j) * cx);
       }
   const texture = new THREE.Data3DTexture(d, cx, cz, ne * 4);
@@ -191,7 +192,7 @@ export class PlaceLight {
 
   /** Loads the volume of a time of day; only once, even if asked again. */
   async load(m: TimeOfDay) {
-    const underway = this.volumes.get(m) ?? readVolume(`${this.base}lighting-${m}.webp`);
+    const underway = this.volumes.get(m) ?? readVolume(`${this.base}indirect-${m}.webp`);
     this.volumes.set(m, underway);
     const texture = await underway;
     if (texture) this.ready.set(m, texture);

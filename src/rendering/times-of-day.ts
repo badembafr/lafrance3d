@@ -138,4 +138,4 @@ export const towardSun = (r: Setting): [number, number, number] => {
   return [Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)];
 };
 /** Light volume: 3 m cells, storeys closer together near the ground, four stacked blocks (sky, its direction, bounces, their direction). */
-export const VOLUME = { stride: 3, storeys: 22, maxSky: 1.6, maxBounce: 1.6 };
+export const VOLUME = { stride: 3, storeys: 22, maxSky: 1.6, maxBounce: 1.6, gutter: 2 };
