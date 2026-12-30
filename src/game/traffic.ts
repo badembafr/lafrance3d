@@ -117,6 +117,11 @@ const ASIDE = { car: [1.5, 2.1, 2.7, -1.6, -2.4, -3.1], bus: [2.5, 2, 1.5], faci
 const URGES = { memory: 5, most: 3, chase: 16 };
 /** How long a driver stays aside, in seconds, how slowly meanwhile, in m/s, and how long they may cross at a red light. */
 const GIVES = { lasts: 6, pace: 3.2, crosses: 4 };
+/**
+ * Nose to nose with the player: how far a driver sees it coming, how close they are when they start to back up, and the room they need to steer aside, in meters; how slow they are by
+ * then and how fast they back, in m/s; how long they look at somebody who does not move, and for how long they back each time, in seconds.
+ */
+const FACES = { sees: 26, near: 9, steers: 4.5, slow: 1.2, backs: 2.6, looks: 2, lasts: 0.7 };
 /** Whoever comes this close to a crossing, in meters, faster than a walk, keeps the others from going through the red light. */
 const CROSSING = { reach: 24, tram: 45 };
 /** A cyclist rides on the right of the lane, in meters from its middle, and even closer to the curb when asked. */
@@ -175,6 +180,8 @@ export interface DrivingCar {
   /** Time spent unable to drive, and still to spend backing up. */
   stuck: number;
   back: number;
+  /** Time spent face to face with the player, in seconds. */
+  faced: number;
   /** Everybody drives in their own way: 1 for the average driver, more for the ones in a hurry. */
   nerve: number;
   horn: Horn;
@@ -305,6 +312,7 @@ export class Traffic {
         aim: 0,
         stuck: 0,
         back: 0,
+        faced: 0,
         nerve: heavy ? CALM : 0.86 + ((i * 0.618) % 1) * 0.32 + (shape.extra === "taxi" ? 0.1 : 0),
         horn: hornOf(shape.extra === "truck" || heavy ? "truck" : shape.kind === "hatchback" ? "small" : "big", ((i + 1) * 0.7548) % 1),
         manner: DRIVERS[(i * 5) % DRIVERS.length],
@@ -445,6 +453,7 @@ export class Traffic {
     this.quiet = Math.max(0, this.quiet - dt);
     others.length = 0;
     others.push(street.player());
+    this.approach(dt);
     const left = street.left();
     if (left) others.push(left);
     for (const q of street.pedestrians()) others.push({ x: q.x, z: q.z, heading: 0, half: 0.35, wide: 0.35 });
@@ -530,6 +539,63 @@ export class Traffic {
     }
     if (!facing && over && this.redLight(v, time) < 16 && this.crossingIsFree(v)) v.crosses = GIVES.crosses;
     else if (facing && v.urged > 2 && ahead < 10 && v.v < 0.6 && !v.back) v.back = 2.5;
+  }
+
+  /** How fast the player goes, forward, in m/s, from one image to the next. */
+  private approach(dt: number) {
+    const { x, z, heading } = this.others[0];
+    const [dx, dz] = [x - this.last[0], z - this.last[1]];
+    this.last = [x, z];
+    const ahead = dx * Math.cos(heading) + dz * Math.sin(heading);
+    // Put down elsewhere, the player has not driven there.
+    if (dt > 0) this.coming = Math.hypot(dx, dz) > 6 ? 0 : ahead / dt;
+  }
+  private last: V2 = [0, 0];
+  private coming = 0;
+
+  /**
+   * The player drives toward this car, in its own lane: against the traffic, or in a street too narrow for two. Nobody needs a horn for that:
+   * the driver moves over; where there is no room, they back up as long as the player comes on, and those behind them do the same.
+   */
+  private face(v: DrivingCar, list: Box[], dt: number, time: number) {
+    const here = this.boxes.get(v);
+    const player = this.others[0];
+    if (!here || player.half < 0.8) return;
+    const [c, s] = [Math.cos(here.heading), Math.sin(here.heading)];
+    const [dx, dz] = [player.x - here.x, player.z - here.z];
+    const [ahead, across] = [dx * c + dz * s, dz * c - dx * s];
+    const gap = ahead - here.half - player.half;
+    const against = Math.abs(wrapAngle(player.heading - here.heading)) > 2.3;
+    if (!against || ahead < 0 || gap > FACES.sees || Math.abs(across) > here.wide + player.wide + 0.2) {
+      v.faced = 0;
+      return;
+    }
+    v.faced += dt;
+    if (this.coming > 0.5 || v.faced > FACES.looks) v.giving = Math.max(v.giving, 1);
+    if (gap > FACES.near || v.v > FACES.slow || (this.coming < 0.4 && v.faced < FACES.looks)) return;
+    // Far enough again to steer: they tuck in as soon as there is a place beside.
+    if (v.back > 0 && gap > FACES.steers) {
+      this.giveWay(v, list, time);
+      if (Math.abs(v.aim) > 0.5) v.back = 0;
+    }
+    // Already on their way aside: they finish that first.
+    if (Math.abs(v.aim) > 0.5 && Math.abs(v.aim - v.side) > 0.3 && v.stuck < 1 && gap > 3) return;
+    v.back = Math.max(v.back, FACES.lasts);
+    this.passesOn(v, list);
+  }
+  /** Whoever waits right behind a car that backs up backs up too, and so on. */
+  private passesOn(v: DrivingCar, list: Box[]) {
+    const behind = this.boxOf(v, v.d - 3, v.side);
+    for (const [o, box] of this.boxes)
+      if (
+        o !== v &&
+        !o.back &&
+        o.v < FACES.slow &&
+        list.includes(box) &&
+        touch(behind, box, 0.3) &&
+        Math.abs(wrapAngle(box.heading - behind.heading)) < 0.8
+      )
+        o.back = FACES.lasts * 1.5;
   }
 
   /** Nobody drives, rides or rolls toward the crossing ahead of this car. */
@@ -817,10 +883,13 @@ export class Traffic {
     v.answer = Math.max(0, v.answer - dt);
     v.giving = Math.max(0, v.giving - dt);
     v.crosses = Math.max(0, v.crosses - dt);
+    this.face(v, list, dt, time);
     if (v.back > 0) {
       v.back -= dt;
+      if (v.faced) this.passesOn(v, list);
       const behind = this.boxOf(v, v.d - 0.9, v.side);
-      v.v = v.d < 8 || list.some((o) => touch(behind, o, 0.4)) ? 0 : 1.2;
+      const fastest = v.faced ? clamp(this.coming + 0.4, 1.2, FACES.backs) : 1.2;
+      v.v = v.d < 8 || list.some((o) => touch(behind, o, 0.4)) ? 0 : Math.min(fastest, v.v + 3 * dt);
       v.d -= v.v * dt;
     } else {
       const free = this.room(v, v.aim, v.stuck > 3 ? list : [...list, ...this.priorities(v)]);
@@ -1004,6 +1073,7 @@ export class Traffic {
       aim: 0,
       stuck: 0,
       back: 0,
+      faced: 0,
       waiting: 0,
       behind: 0,
       halt: 0,
@@ -1090,6 +1160,13 @@ export class Traffic {
     const free = room(c.aim);
     c.stuck = free < 1.6 ? c.stuck + dt : 0;
     c.giving = Math.max(0, c.giving - dt);
+    // Against the traffic, the player comes straight at them: they squeeze to the right, then get off and back away.
+    const player = this.others[0];
+    const [ex, ez] = [player.x - here.x, player.z - here.z];
+    const [cos, sin] = [Math.cos(here.heading), Math.sin(here.heading)];
+    const [ahead, across] = [ex * cos + ez * sin, ez * cos - ex * sin];
+    const faced = player.half > 0.8 && ahead > 0 && ahead < 16 && Math.abs(across) < 1.6 && Math.abs(wrapAngle(player.heading - here.heading)) > 2.3;
+    if (faced) c.giving = Math.max(c.giving, 1);
     // Now and then only: the place to ride does not change at each image.
     if (Math.random() < dt * 4 || c.stuck > 1) {
       const aim = c.giving ? SQUEEZES.find(passes) : [KEEPS_RIGHT, KEEPS_RIGHT * 0.5].find(onRoad);
@@ -1099,8 +1176,8 @@ export class Traffic {
       else if (room(0) >= 7) c.aim = 0;
     }
     // Too close to what blocks the way to steer around it: off the saddle, aside with the bike, or back.
-    if (c.stuck > ON_FOOT.after) {
-      const step = ON_FOOT.pace * dt;
+    if (c.stuck > (faced ? 0.5 : ON_FOOT.after)) {
+      const step = (faced ? 1.4 : ON_FOOT.pace) * dt;
       const fits = (d: number, side: number) => !list.some((o) => touch(at(d, side), o, 0.1)) && !walls.pushOut(at(d, side), 0.4).hit;
       const goal = [1, -1, 1.6, -1.6, 2.2, -2.2].find((way) => fits(c.d, c.side + Math.sign(way) * 0.3) && fits(c.d + 1.6, c.side + way));
       if (goal) c.side += Math.sign(goal) * step;
