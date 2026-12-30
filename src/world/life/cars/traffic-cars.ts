@@ -21,6 +21,19 @@ import { VAN } from "./van.ts";
 
 const DESIGNS = { sedan: SEDAN, estate: ESTATE, hatchback: HATCHBACK, suv: SUV, oldtimer: OLDTIMER, van: VAN, bus: BUS, refuse: REFUSE };
 export type Kind = keyof typeof DESIGNS;
+/** Empty, in kilograms. */
+const MASS: Record<Kind, number> = {
+  oldtimer: 850,
+  hatchback: 1150,
+  sedan: 1450,
+  estate: 1550,
+  suv: 1850,
+  van: 2200,
+  bus: 12500,
+  refuse: 16000,
+};
+/** What a box and its load add to a van. */
+const LOAD = 1300;
 export const heightOf = (kind: Kind) => DESIGNS[kind].dimensions.height;
 
 /** Common colors in France: a lot of white, grey and black. */
@@ -28,6 +41,8 @@ export const TINTS = [
   0xe9eae8, 0xe9eae8, 0xdfe1e0, 0x9a9ea2, 0x74797e, 0x5a5f65, 0x33373c, 0x16181b, 0x0e0f11, 0x1d2c44, 0x2d4a72, 0x7b1b1a, 0x4b5249, 0xa89c86,
 ];
 const DIRT = 0.35;
+/** One blink of the hazard lights, in milliseconds. */
+const BLINK = 760;
 /** Turns of the steering wheel for one turn of the front wheels. */
 const TURNS = 7;
 /** A moving car is drawn in detail up to this distance, in meters. */
@@ -83,8 +98,12 @@ export interface TrafficCar {
   design: CarDesign;
   /** Half its width, in meters. */
   wide: number;
+  /** In kilograms. */
+  mass: number;
   /** `flash`: full beam. */
   roll: (d: number, steer: number, brake: number, flash: boolean) => void;
+  /** Hazard lights, which blink by themselves. */
+  warns: (yes: boolean) => void;
   /** At a distance from the camera, in meters: beyond a few steps, the car is drawn with far fewer triangles. */
   seen: (from: number) => void;
   /** Somebody can be guessed at the wheel, or nobody. */
@@ -114,7 +133,7 @@ export function trafficCar(
 ): TrafficCar {
   const { design, near, far, shell } = modelOf(kind);
   const group = new THREE.Group();
-  const lights = { value: new THREE.Vector2() };
+  const lights = { value: new THREE.Vector3() };
   const someone = 0.13 + ((hue * 0.6180339) % 0.85);
   const driver = { value: someone };
   const steering = { value: 0 };
@@ -159,6 +178,7 @@ export function trafficCar(
     going,
     doors,
     wide: (size.track + 0.13) * wide,
+    mass: MASS[kind] * long * tall * wide + (extra === "truck" ? LOAD : 0),
     design: {
       ...design,
       dimensions: { ...size, length: size.length * long, height: size.height * tall },
@@ -173,7 +193,10 @@ export function trafficCar(
       steering.value = steer * TURNS;
       refuse?.flash();
       const night = shared.night.value > 0.1;
-      lights.value.set(flash ? 24 : night ? 6 : 0.4, (night ? 2.6 : 0.3) + brake * 5);
+      lights.value.set(flash ? 24 : night ? 6 : 0.4, (night ? 2.6 : 0.3) + brake * 5, lights.value.z);
+    },
+    warns: (yes) => {
+      lights.value.z = yes && performance.now() % BLINK < BLINK / 2 ? 9 : 0;
     },
     seen: (from) => {
       const now = from > (lite ? CLOSE.lite : CLOSE.full);
@@ -265,7 +288,7 @@ const doorOf = ({ x, z, heading, kind, wide = 1 }: ParkedCar): V2 => {
 /** Parked cars: a single draw call per kind; the detailed one is only used up close. */
 export function parkedCars(cars: ParkedCar[], lite: boolean) {
   const group = new THREE.Group();
-  const off = { value: new THREE.Vector2() };
+  const off = { value: new THREE.Vector3() };
   const rubber = colored(false);
   const placed = cars.map((p) => ({
     ...p,
@@ -325,7 +348,22 @@ export function parkedCars(cars: ParkedCar[], lite: boolean) {
       const near = batches.flatMap(({ close, list }) => (close ? list.filter((p) => gap(p) < reach) : []));
       return near.sort((a, b) => gap(a) - gap(b))[0] ?? null;
     },
-    /** Somebody drives it away. */
+    /** The one that a disc touches. */
+    touched: ({ x, z }: { x: number; z: number }, radius: number): ParkedCar | null => {
+      for (const { close, list } of batches) {
+        if (!close) continue;
+        for (const p of list) {
+          const [dx, dz] = [x - p.x, z - p.z];
+          if (Math.abs(dx) + Math.abs(dz) > 6 || gone.has(p)) continue;
+          const [c, s] = [Math.cos(p.heading), Math.sin(p.heading)];
+          const { length, track } = DESIGNS[p.kind].dimensions;
+          const [along, across] = [Math.abs(dx * c + dz * s), Math.abs(dz * c - dx * s)];
+          if (along < (length * (p.long ?? 1)) / 2 + radius && across < (track + 0.13) * (p.wide ?? 1) + radius) return p;
+        }
+      }
+      return null;
+    },
+    /** Somebody drives it away, or runs into it. */
     remove: (car: ParkedCar) => {
       for (const { close, list, still } of batches) {
         const i = list.indexOf(car as (typeof list)[number]);

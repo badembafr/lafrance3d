@@ -76,7 +76,7 @@ const H = 1 / 120;
 const ROUNDS = 7;
 const GRAVITY = 9.81;
 /** Friction of clothes on tarmac. */
-const RUBS = 0.6;
+const RUBS = 0.72;
 /** Below this speed, in m/s, for this long, in seconds, the body lies still. Nobody rolls for longer than `most`. */
 const REST = { speed: 0.5, time: 0.4, most: 5 };
 
@@ -85,7 +85,9 @@ const ROUNDED = 3.5;
 /** Room under a car, in meters: it passes over what lies lower than that. */
 const UNDER = 0.27;
 /** Fastest speed upward given by a hood, in m/s. */
-const LIFT = 3;
+const LIFT = 2.1;
+/** A bumper gives no more than this speed, in m/s: beyond, the body rolls over the car instead of flying ahead of it. */
+const THROWS = 8;
 
 /** What a body falls on. `push`: how far a point must move to leave the walls. */
 export interface Floor {
@@ -282,7 +284,7 @@ export class Ragdoll {
         at[i + 2] += s * way * ahead;
         // Whatever the bumper touches leaves at its speed.
         const own = (at[i] - was[i]) * c + (at[i + 2] - was[i + 2]) * s;
-        const extra = own - v * H;
+        const extra = own - Math.max(-THROWS, Math.min(THROWS, v)) * H;
         was[i] += c * extra;
         was[i + 2] += s * extra;
       } else {

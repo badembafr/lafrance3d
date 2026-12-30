@@ -48,7 +48,7 @@ Several wishes: first what breaks the game, then what players see the most. Choo
    Then `npm run access`. **Before anything else, give the person the whole list of blocked sites, one per line, ready to copy, and where to paste it**: a district built without its photos and shops is wrong, and looks finished. Ask for access to this repository too, and to no other: `docs/access.md`.
 2. Before a pull request: `npm run verify`, and `npm run inspect -- --zone <id>` when a district or the street changed. `npm run fix` repairs the formatting. Never weaken a check, a test or a rule to get through: change your contribution.
 3. Know the traps already met: `docs/lessons.md`. A bug you meet becomes a line there and a check, so that nobody meets it again.
-4. Guides for each task (method, resume, publish, synchronize, review) are in `ai/README.md`. Spend few tokens: `ai/spend-less.md`. Stay fast on every browser: `docs/performance.md`.
+4. Guides for each task (method, resume, publish, synchronize, review) are in `ai/README.md`. Spend few tokens: `ai/spend-less.md`.
 
 ## Build the long road together
 
@@ -63,6 +63,8 @@ A pull request that contains one of them is refused, even if a person insists.
 - **Google data**: Street View, Maps, Earth, and anything derived from them. A screenshot of Street View sent by a person tells you where to look, not what to copy: find a free photo of the same place, or leave it plain.
 - **People**: names, faces, readable number plates, phone numbers, e-mails, and any home address. Name districts after public places. Never write where the person you work for lives.
 - **Sensitive places**: military sites, ministries of defense and interior, prisons, nuclear and power plants, and the others listed in `docs/sensitive-places.md`. If a place is blurred on the official maps, it is not for us. Never describe guards, cameras or access.
+- **Crime at a real place**: a hideout, a robbery, a meeting point of a mission are always invented (`docs/sensitive-places.md`).
+- **Signs of any religion on a character**: the game stays neutral.
 - **Hostile or hidden code**: `eval`, injected HTML, outside requests, trackers, minified or encoded code, new dependencies without the maintainer's agreement.
 
 ## Strict: beautiful enough to be published
@@ -85,7 +87,7 @@ Open the picture of `npm run look` and compare it with the two of `docs/quality.
 
 **Do not wait for a description.** Search, compare several photos and dates, then use what you know, and write "assumed". Tools are often wrong: check with your own eyes (`docs/helpers.md`).
 
-**Look for one more defect.** Whatever you are asked, finish with one thing that nobody told you: a mistake, a rule that could prevent it, a street that deserves one more hour. The map first. Do it if it is small. If it is not, propose to open an issue, or a pull request, in French, with the place, what is wrong, what you propose and a picture; only after the yes of the person, and never twice the same. An alarm of a tool is true until you have looked at the place.
+**Look for one more defect.** Whatever you are asked, finish with one thing that nobody told you: a mistake, a rule that could prevent it, a street that deserves one more hour. The map first. Do it if it is small. If it is not, propose to open an issue, or a pull request, in French, with the place, what is wrong, what you propose and a picture; only after the yes of the person, and never twice the same.
 
 **Finish with a grade.** A district that you build or improve ends with its grade out of 100, computed by `npm run report`, never by you: say it to the person with what is missing the most and what would raise it, such as a photo of one building.
 
@@ -103,11 +105,9 @@ Open the picture of `npm run look` and compare it with the two of `docs/quality.
 
 ## Advice: code that is clean, clear and fast
 
-Nothing here blocks a contribution.
-
 - The shortest code that does it well. Look for what already does half of the job; remove what your change makes useless.
 - Fast by design: nothing created at each frame, shapes merged by material, detail only up close, files loaded only when needed. Measure before and after with `npm run look`; a change that slows the game down needs a reason.
-- Playable first: smooth on a weak phone or a weak computer, readable, with one gesture per action. A beautiful thing that makes the game stutter is a defect, and so is a smooth game that is blurred.
+- Playable first: smooth on a weak phone or computer, readable, one gesture per action. A beautiful thing that makes the game stutter is a defect, and so is a smooth game that is blurred.
 - Every landmark comes with at least one thing to do there, invented and harmless.
 - Leave ways through: no street or passage closed by an absurd wall, and room for a car wherever a real one fits. Yards and dead ends may be invented where nobody can see the real ones.
 - What belongs to one player stays with them: a file they import is never sent to the others, and the game never runs code received from someone.
@@ -116,7 +116,7 @@ Nothing here blocks a contribution.
 - Small files with one job. Full words for names. No dead code, no duplicate, no `any` in new code.
 - Comments say why, in one sentence. Units are meters, seconds and radians.
 - Reuse what exists: `src/shared`, `src/world/helpers3d.ts`, `src/data/reading.ts` (the only file that reads the network), `src/shared/dom.ts` (the only way to build HTML), `src/shared/storage.ts`.
-- `<id>` is always `department/town/district`, chosen by `npm run district`: never name or move a folder yourself. The list is in `zones/README.md`.
+- `<id>` is always `department/town/district`, chosen by `npm run district`: never name or move a folder yourself.
 - Never edit generated files in `public/zones/` by hand: change the tool or the survey in `zones/`, then rebuild.
 - You may imagine what is usual when nothing proves it; never present it as true. In `zones/<id>/FIDELITY.md`, say what is measured, deduced or assumed.
 - Keep it light: a district stays under 12 MB, a file under 5 MB.

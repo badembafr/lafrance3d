@@ -16,7 +16,10 @@ export interface Handling {
   topSpeed: number;
   /** Speed reached at the redline in each gear, in m/s; none for an electric car. */
   gears: number[] | null;
+  /** In kilograms: what it weighs when it hits another car. */
+  mass?: number;
 }
+const USUAL_MASS = 1600;
 
 /** The player's car. `v` is its speed along its axis, `drift` across it, `spin` around itself. */
 export interface Driver extends Mobile {
@@ -187,7 +190,7 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, peop
   if (p.v > most) p.v = most;
   shiftGears(p, dt, car);
 
-  collide(p, terrain, dt);
+  collide(p, terrain, dt, car.mass ?? USUAL_MASS);
   const held = terrain.limits.hold(p.x, p.z);
   if (held[0] !== p.x || held[1] !== p.z) p.v *= Math.exp(-dt * 12);
   [p.x, p.z] = held;
@@ -278,7 +281,7 @@ function roll(p: Driver, handbrake: boolean, reversing: boolean, dt: number, car
 }
 
 /** Four discs cover the body: it slides along a wall, bounces a little, and turns when only one corner hits. */
-function collide(p: Driver, terrain: Terrain, dt: number) {
+function collide(p: Driver, terrain: Terrain, dt: number, mass: number) {
   for (const d of [1.45, 0.5, -0.5, -1.45]) {
     const [cx, cz] = [Math.cos(p.heading), Math.sin(p.heading)];
     const at = { x: p.x + cx * d, z: p.z + cz * d };
@@ -302,10 +305,15 @@ function collide(p: Driver, terrain: Terrain, dt: number) {
     if (l < 1e-6) continue;
     const [nx, nz] = [impact.x / l, impact.z / l];
     // Speed of this corner toward the obstacle.
-    const vx = cx * p.v - cz * (p.drift + p.spin * d);
-    const vz = cz * p.v + cx * (p.drift + p.spin * d);
-    const toward = -(vx * nx + vz * nz);
-    if (toward <= 0) continue;
+    const { met } = impact;
+    const [ox, oz] = met?.velocity ?? [0, 0];
+    const vx = cx * p.v - cz * (p.drift + p.spin * d) - ox;
+    const vz = cz * p.v + cx * (p.drift + p.spin * d) - oz;
+    const closing = -(vx * nx + vz * nz);
+    if (closing <= 0) continue;
+    // Two cars share the blow: the lighter one takes most of it. A wall keeps nothing for itself.
+    const share = met ? met.mass / (mass + met.mass) : 1;
+    const toward = closing * Math.min(1, share * 1.5);
     p.impact = Math.max(p.impact, toward);
     p.damage = Math.min(1, p.damage + hurt(toward) * (impact.narrow ? DIGS : 1));
     if (toward > 3) {
@@ -322,7 +330,11 @@ function collide(p: Driver, terrain: Terrain, dt: number) {
       if (toward > 9 && Math.abs(d) > 1) wear(p, (d > 0 ? 0 : 2) + (right < 0 ? 1 : 0), (toward - 9) * 0.06);
     }
     const lever = d * (cx * nz - cz * nx);
-    const kick = (toward * 1.18) / (1 + (lever * lever) / INERTIA);
+    const kick = (closing * share * 1.18) / (1 + (lever * lever) / INERTIA);
+    if (met) {
+      const given = (kick * mass) / met.mass;
+      met.shove([-nx * given, -nz * given], [at.x - nx * HALF_WIDTH, at.z - nz * HALF_WIDTH]);
+    }
     p.v += (nx * cx + nz * cz) * kick;
     p.drift += (nz * cx - nx * cz) * kick;
     p.spin = clamp(p.spin + (lever * kick) / INERTIA, -3.5, 3.5);

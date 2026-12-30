@@ -136,7 +136,7 @@ export class Tram {
   }
 
   /** Moves the trams: station stops, slowing in curves, braking for whoever is on the track. `inTheWay`: what must not be run over, as [x, z, radius]. */
-  advance(dt: number, inTheWay: Iterable<readonly [number, number, number]>) {
+  advance(dt: number, inTheWay: Iterable<readonly [x: number, z: number, radius: number, ...rest: unknown[]]>) {
     const obstacles = [...inTheWay];
     for (const r of this.tramsets) {
       if (r.waiting > 0) {

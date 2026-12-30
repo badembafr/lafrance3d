@@ -1,5 +1,5 @@
 /** Something to walk around: [x, z, radius]. */
-export type Body = readonly [number, number, number];
+export type Body = readonly [x: number, z: number, radius: number, ...rest: unknown[]];
 
 /** Half the width of someone who walks, with a little room, then when they turn their shoulders to pass. */
 const SELF = 0.36;

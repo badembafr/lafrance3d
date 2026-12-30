@@ -65,6 +65,16 @@ export const WORDS = {
     "Attention, elle tire à droite !",
     "Y a mon doudou à l'arrière !",
   ],
+  crashed: [
+    "Mais regarde où tu vas !",
+    "Ma voiture ! Elle est toute neuve !",
+    "On fait un constat ?",
+    "T'as eu ton permis à la fête foraine ?",
+    "Et le frein, c'est pour décorer ?",
+    "Super. Et mon rendez-vous ?",
+    "Ouvre les yeux !",
+    "Je note ta plaque, hein.",
+  ],
   shoved: [
     "Hé ! Je travaille, moi !",
     "Et les poubelles, tu vas les vider ?",
@@ -72,6 +82,16 @@ export const WORDS = {
     "Attends-moi, chef !",
     "Trois rues à pied, merci bien !",
     "J'avais une bonne place, là-haut !",
+  ],
+  bumped: [
+    "Hé, doucement !",
+    "Tu peux pas faire attention ?",
+    "Y a un feu quelque part ?",
+    "Pardon, surtout !",
+    "Oh ! Mon café !",
+    "Le trottoir est assez large, non ?",
+    "Regarde devant toi !",
+    "T'es pressé, toi.",
   ],
   hit: [
     "Aïe ! Mais t'es pas bien !",

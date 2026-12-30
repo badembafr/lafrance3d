@@ -2,6 +2,7 @@ import type { Area, V2 } from "../shared/coordinates.ts";
 import { clamp, wrapAngle } from "../shared/geometry.ts";
 import type { Itinerary } from "./itinerary.ts";
 import type { Obstacles } from "./obstacles.ts";
+import type { Struck } from "./shoving.ts";
 import { type Cyclist, GRAVITY, type Mobile, WHEELBASE } from "./state.ts";
 
 /** What the player asks for, whatever the device. */
@@ -19,8 +20,8 @@ export interface Command {
   /** The thumb is on the touch stick. */
   touch: boolean;
 }
-/** Space taken by a moving object: [x, z, radius]. */
-export type Circle = [number, number, number];
+/** Space taken by a moving object: x, z, radius, and what it is when it can be pushed or pushes back. */
+export type Circle = [x: number, z: number, radius: number, struck?: Struck];
 export interface Terrain {
   ground: (x: number, z: number) => number;
   walls: Obstacles;
@@ -42,8 +43,9 @@ export interface Terrain {
 export function push({ walls, movers }: Terrain, p: { x: number; z: number }, radius: number, over = 0) {
   const wall = walls.pushOut(p, radius, true, over);
   let { x, z, hit } = wall;
+  let met: Struck | undefined;
   // Down in a car park, the traffic passes overhead.
-  for (const [cx, cz, r] of walls.cellar(p.x, p.z) ? [] : movers()) {
+  for (const [cx, cz, r, struck] of walls.cellar(p.x, p.z) ? [] : movers()) {
     const nx = p.x + x - cx;
     const nz = p.z + z - cz;
     const l = Math.hypot(nx, nz);
@@ -51,8 +53,9 @@ export function push({ walls, movers }: Terrain, p: { x: number; z: number }, ra
     x += (nx / l) * (r + radius - l);
     z += (nz / l) * (r + radius - l);
     hit = true;
+    met = struck ?? met;
   }
-  return { x, z, hit, narrow: wall.narrow };
+  return { x, z, hit, narrow: wall.narrow, met: wall.hit ? undefined : met };
 }
 
 function keepInside(p: { x: number; z: number }, limits: Area) {

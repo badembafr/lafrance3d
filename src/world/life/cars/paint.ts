@@ -4,8 +4,8 @@ import { GLSL_PASSENGERS, GLSL_VOLUMES } from "../../buildings/interior.ts";
 import type { CarDesign } from "./design.ts";
 
 export interface PaintOptions {
-  /** Strength of the headlights and of the tail lights. */
-  lights: { value: THREE.Vector2 };
+  /** Strength of the headlights, of the tail lights and of the hazard lights. */
+  lights: { value: THREE.Vector3 };
   /** The car moves: its pixels are marked for motion blur. */
   moving: boolean;
   /** Distant car: no varnish, closed wheel arches, and nothing behind the windows unless `inside` asks for it. */
@@ -27,7 +27,7 @@ const TOOLS = /* glsl */ `
   varying vec3 vCar, vEye;
   varying vec4 vPiece;
   varying float vAround;
-  uniform vec2 lamps2;
+  uniform vec3 lamps2;
   uniform float opening;
   float stroke(float d, float l) { return 1. - smoothstep(l, l + fwidth(d) * 1.3, abs(d)); }
   float within(float v, float a, float b) {
@@ -194,7 +194,8 @@ export function paint(design: CarDesign, o: PaintOptions) {
         "#include <emissivemap_fragment>",
         /* glsl */ `
           #include <emissivemap_fragment>
-          totalEmissiveRadiance += vec3(1., .95, .86) * white * lamps2.x + vec3(1., .035, .015) * red * lamps2.y;
+          totalEmissiveRadiance += vec3(1., .95, .86) * white * lamps2.x + vec3(1., .035, .015) * red * lamps2.y
+            + vec3(1., .36, .03) * max(white, red) * smoothstep(${(d.track - 0.16).toFixed(2)}, ${(d.track - 0.04).toFixed(2)}, az) * lamps2.z;
           ${withInside ? `if (pane > .5) totalEmissiveRadiance += throughGlass(vCar, normalize(vCar - vEye), 1. - night) * ${interior.glass.toFixed(2)};` : ""}
         `,
       );

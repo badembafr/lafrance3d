@@ -9,7 +9,7 @@ import { fineness } from "../rendering/lighting.ts";
 import { Pace } from "../rendering/pace.ts";
 import { Rescue, Resolution } from "../rendering/resolution.ts";
 import { TIMES_OF_DAY } from "../rendering/times-of-day.ts";
-import type { Box } from "../shared/boxes.ts";
+import { type Box, touch } from "../shared/boxes.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { clamp, wrapAngle } from "../shared/geometry.ts";
 import { between, cardReady, painted } from "../shared/pacing.ts";
@@ -203,6 +203,13 @@ const BRAKES_FOR = 40;
 const LAWN = 0.045;
 /** Words said farther than this are not heard, in meters. */
 const HEARD = 18;
+/** A parked car stands like a wall below this speed, in m/s; above, it is pushed. */
+const LOOSENS = 2.6;
+/** What rolls faster than this throws the player to the ground, never at more than that, in m/s. */
+const HITS = 1.6;
+const THROWN = 7;
+/** Time left to somebody who gets up beside a tram, in seconds. */
+const SHIELD = 3;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
 const GONG = 9;
 const TOWED = 22;
@@ -350,6 +357,14 @@ export class Session {
         open: (x, z) => country.limits.has(x, z),
         road: country.road,
         honk: (car, length, atPlayer) => this.honked(car, length, atPlayer),
+        crashed: (car) => {
+          const { d } = this.hear(car.object.position);
+          if (d > HEARD) return;
+          this.speakUp(QUIET.honked, () => {
+            const words = this.shouts.say("crashed", car.object, car.model.design.dimensions.height + 0.55);
+            this.aloud(words, Math.round(car.nerve * 1000), d);
+          });
+        },
       },
       mobile,
     );
@@ -434,10 +449,13 @@ export class Session {
       water: (p) => country.water(p) !== null,
       knock: (at, radius, vx, vz) => {
         if (walls.cellar(at.x, at.z)) return 0;
-        const people = this.mode === "car" && !this.settings.gentle ? this.crowd.knock(at, radius, vx, vz) : 0;
+        if (this.mode === "car") {
+          if (!this.settings.gentle) this.runInto(at, radius, vx, vz);
+          if (Math.hypot(vx, vz) > LOOSENS) this.rides.loosen(at, radius);
+        }
         const here = country.at(at.x, at.z)!;
         const things = this.breakables.get(here)?.knock(at, radius, vx, vz) ?? 0;
-        return Math.hypot(people, things, this.crumbling.get(here)?.knock(at, radius, vx, vz) ?? 0);
+        return Math.hypot(things, this.crumbling.get(here)?.knock(at, radius, vx, vz) ?? 0);
       },
     };
 
@@ -1209,6 +1227,10 @@ export class Session {
     this.canal?.flow(dt, this.time, steps);
     const carried = steps && !aboard && this.canal?.carry(p, steps, dt, this.view.yaw);
     if (steps && !aboard && !carried) walk(p, steps, dt, this.terrain, this.view.yaw);
+    if (steps && this.crowd.topple(p)) {
+      p.v *= 0.35;
+      this.view.shaken = 0.5;
+    }
     fall(c, dt);
     fall(p, dt);
     this.rides.boarding?.animate(dt, p, (x, z) => this.clear(x, z, 0.28));
@@ -1227,10 +1249,15 @@ export class Session {
       const opening = gates.animate(dt, this.player, this.mode === "car" || this.mode === "bike");
       if (opening) this.sounds.gate(Math.hypot(opening[0] - x, opening[1] - z));
     }
+    this.getHit();
     tram.advance(dt, this.onTracks());
     if (tram.tramsets.some((t) => t.held > TOWED)) this.freeTrack();
     if (mode === "foot") this.encounters.advance(p);
     const { boarding } = this.rides;
+    const { target: foe } = this.brawl;
+    // Whoever the player fights stays in the picture, unless they look elsewhere.
+    if (mode === "foot" && foe && !this.controls.lookingManually && Math.abs(p.v) < 1)
+      this.view.yaw += wrapAngle(Math.atan2(foe[1] - p.z, foe[0] - p.x) - this.view.yaw) * Math.min(1, dt * 2.6);
     if (boarding && !this.controls.lookingManually) this.view.yaw += wrapAngle(boarding.shownFrom - this.view.yaw) * Math.min(1, dt * 3.5);
     this.view.shot = aboard || this.rides.bus ? SHOTS.tram : boarding ? SHOTS.door : mode === "foot" ? this.onWater(dt) : null;
     for (const { railway } of country.districts) railway.advance(dt);
@@ -1331,6 +1358,55 @@ export class Session {
     if (mode === "foot" && !this.elsewhere) yield [p.x, p.z, 0.3];
   }
 
+  /** The car hits somebody, on foot or on a bike: it slows down, and hardly suffers. */
+  private runInto(at: { x: number; z: number }, radius: number, vx: number, vz: number) {
+    const pace = Math.hypot(vx, vz);
+    let spent = this.crowd.knock(at, radius, vx, vz);
+    const rider = this.traffic.unseat(at, radius, vx, vz);
+    if (rider) {
+      this.crowd.unseated(rider.who, rider.at, rider.heading, rider.v, vx, vz);
+      this.sounds.crash(Math.min(0.6, pace / 22));
+      spent = Math.max(spent, pace * 0.12);
+    }
+    if (!spent) return;
+    const kept = Math.sqrt(Math.max(0, 1 - (spent / pace) ** 2));
+    this.driver.v *= kept;
+    this.driver.drift *= kept;
+    this.driver.impact = Math.max(this.driver.impact, Math.min(3, spent * 0.6));
+  }
+  /** Nobody is hit twice before they have had the time to walk away. */
+  private shielded = 0;
+  /** A tram or a car that does not stop in time throws the player to the ground. */
+  private getHit() {
+    const { mode, walker: p, cyclist: c } = this;
+    if ((mode !== "foot" && mode !== "bike") || this.elsewhere || this.rides.boarding) return;
+    if (this.pedestrian.fallen) this.shielded = this.time + SHIELD;
+    if (this.time < this.shielded) return;
+    const me = this.footprint();
+    for (const o of this.traffic.vehicles()) {
+      if (Math.abs(o.v) < HITS || Math.abs(o.x - me.x) > 12 || Math.abs(o.z - me.z) > 12 || !touch(o, me, 0.12)) continue;
+      const [cx, cz] = [Math.cos(o.heading) * Math.sign(o.v), Math.sin(o.heading) * Math.sign(o.v)];
+      const [dx, dz] = [me.x - o.x, me.z - o.z];
+      // Walking against its side is nobody's fault.
+      if (dx * cx + dz * cz < o.half - 0.8) continue;
+      const side = Math.sign(dz * cx - dx * cz) || 1;
+      const pace = Math.min(Math.abs(o.v), THROWN);
+      if (mode === "bike") {
+        const { x, z } = c;
+        this.pass("foot");
+        Object.assign(p, { x, z });
+      }
+      this.brawl.stop();
+      this.pedestrian.group.position.set(p.x, p.y, p.z);
+      this.pedestrian.fall(cx * pace * 0.8 - cz * side * 4, cz * pace * 0.8 + cx * side * 4);
+      this.view.shaken = 1.6;
+      this.sounds.thud(1);
+      this.sounds.crash(0.35);
+      this.dashboard.announce("Aïe ! Regarde des deux côtés avant de traverser");
+      return;
+    }
+  }
+
   /** What the player cannot go through. In a car, people have leapt aside already, and the car brakes for them. */
   private *movers(): Generator<Circle> {
     yield* this.traffic.circles();
@@ -1347,9 +1423,24 @@ export class Session {
     if (why === "waits" && this.mode !== "car") return;
     const who = this.crowd.walkers.indexOf(m);
     // In a real street most people say nothing, and nobody speaks to someone who comes from behind.
-    const loud = why === "hurt" || why === "shocked" || why === "robbed" || why === "shoved" || why === "hit" || why === "fights" || why === "beaten";
+    const loud =
+      why === "hurt" ||
+      why === "shocked" ||
+      why === "robbed" ||
+      why === "shoved" ||
+      why === "bumped" ||
+      why === "hit" ||
+      why === "fights" ||
+      why === "beaten";
     if (!loud && ((why !== "honked" && who % QUIET.one) || !this.crowd.sees(m, this.player))) return;
-    this.speakUp(why === "honked" || loud ? QUIET.honked : QUIET.usual, () => this.shouts.say(why, m.human.group, 1.95));
+    this.speakUp(why === "honked" || loud ? QUIET.honked : QUIET.usual, () => {
+      const words = this.shouts.say(why, m.human.group, 1.95);
+      this.aloud(words, who, Math.hypot(position.x - this.player.x, position.z - this.player.z), m.human.sex === "f");
+    });
+  }
+  /** The same words with a voice, softer from afar; it never cuts somebody who speaks to the player. */
+  private aloud(words: string, who: number, d: number, woman = who % 2 === 0) {
+    if (words && this.sounds.on) sayAloud(words, who, this.settings.volume * clamp(1.15 - d / HEARD, 0.2, 1), woman, false);
   }
 
   /** One voice at a time in the street, then a silence, in seconds. */

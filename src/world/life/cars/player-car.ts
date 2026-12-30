@@ -48,12 +48,26 @@ const SURFACES: [number, number, number, number][] = [
 ];
 /** Three characters. Real engines of this size do about the same: 0 to 100 km/h in a little over 3 seconds. */
 const HANDLING: Record<Exclude<Motor, "own">, Handling> = {
-  electric: { power: 270, pull: 10.4, rear: 0.6, grip: 1.12, topSpeed: 72, gears: null },
-  inline6: { power: 225, pull: 9.6, rear: 0.78, grip: 1.12, topSpeed: 81, gears: [14, 21, 29, 38, 48, 59, 70, 82] },
-  v8: { power: 235, pull: 10, rear: 0.6, grip: 1.1, topSpeed: 84, gears: [15, 23, 31, 40, 51, 62, 73, 85] },
+  electric: { mass: 2100, power: 270, pull: 10.4, rear: 0.6, grip: 1.12, topSpeed: 72, gears: null },
+  inline6: { mass: 1650, power: 225, pull: 9.6, rear: 0.78, grip: 1.12, topSpeed: 81, gears: [14, 21, 29, 38, 48, 59, 70, 82] },
+  v8: { mass: 1750, power: 235, pull: 10, rear: 0.6, grip: 1.1, topSpeed: 84, gears: [15, 23, 31, 40, 51, 62, 73, 85] },
 };
 /** An ordinary car, taken in the street: it was not made to race. */
 const EVERYDAY: Handling = { power: 95, pull: 4.6, rear: 0, grip: 0.98, topSpeed: 50, gears: [12, 20, 29, 38, 51] };
+/** The one that EVERYDAY describes, in kilograms: a small old car is nimble and slow, a loaded truck is slow in everything. */
+const FAMILY = 1450;
+const ordinary = (mass: number): Handling => {
+  const light = Math.min(1.25, FAMILY / mass);
+  const { power, pull, grip } = EVERYDAY;
+  return {
+    ...EVERYDAY,
+    mass,
+    power: power * light ** 0.4,
+    pull: pull * light ** 0.5,
+    grip: grip * light ** 0.15,
+    topSpeed: Math.min(50, 24 + mass / 55),
+  };
+};
 const LAMP = { head: 10, tail: 11, signal: 12 };
 /** Where the eye of the driver is in the cabin file. */
 const CABIN_EYE = [0.36, 0.995];
@@ -274,6 +288,7 @@ export class PlayerCar {
     if (this.borrowed === other) return;
     this.borrowed?.group.removeFromParent();
     this.borrowed = other;
+    this.everyday = other && ordinary(other.mass);
     for (const o of [this.shell, ...this.wheels.map((w) => w.steered)]) o.visible = !other;
     this.dimensions = this.size;
     this.lamps = this.seat.lamps;
@@ -325,8 +340,10 @@ export class PlayerCar {
   }
 
   get handling() {
-    return this.borrowed ? EVERYDAY : HANDLING[this.motor];
+    return this.everyday ?? HANDLING[this.motor];
   }
+  /** How the borrowed car drives. */
+  private everyday: Handling | null = null;
 
   /** Sheet metal gives way, lamps and mirrors break. */
   dent(blow: Blow) {

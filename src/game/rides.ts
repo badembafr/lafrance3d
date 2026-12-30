@@ -154,12 +154,23 @@ export class Rides {
 
   /** A parked car: it takes the place of the one that was drawn with all the others. */
   private steal(row: Street["parked"], parked: ParkedCar) {
+    const car = this.loose(row, parked);
+    if (car) this.board(car);
+  }
+  private loose(row: Street["parked"], parked: ParkedCar) {
     const { traffic, country } = this.host;
     const car = traffic.wake(parked);
-    if (!car) return;
+    if (!car) return null;
     row.remove(parked);
     for (const disc of parked.discs ?? []) country.walls.removeDisc(disc);
-    this.board(car);
+    return car;
+  }
+  /** Hit hard enough, a parked car is no longer a wall: it moves like the others. */
+  loosen(at: { x: number; z: number }, radius: number) {
+    for (const { street } of this.host.country.near(at.x, at.z, AROUND)) {
+      const parked = street.parked.touched(at, radius);
+      if (parked) this.loose(street.parked, parked);
+    }
   }
 
   /** The player walks to the driver's door and takes the wheel, of their own car or of `other`; whoever drove it ends up on the street. */

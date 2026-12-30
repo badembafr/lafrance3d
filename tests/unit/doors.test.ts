@@ -72,6 +72,7 @@ test("whoever is hit enough falls, and nobody is hit from afar", () => {
     facing: (p: [number, number], _: number, reach: number) => (near(p, reach) ? [group.position.x, group.position.z] : null),
     reached: (p: [number, number], _: number, reach: number) => (near(p, reach) ? stranger : null),
     hold: () => {},
+    alarm: () => {},
     letGo: () => {},
     stand: (_: Walker, [x, z]: [number, number]) => group.position.set(x, 0, z),
     fell: (m: Walker) => fallen.push(m),

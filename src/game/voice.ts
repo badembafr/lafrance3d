@@ -15,21 +15,34 @@ function naturalVoices() {
   return human.length ? human : french;
 }
 
-/** Says a sentence with a French voice of the device itself: nothing to download, and nothing leaves it. The text is always on screen too. */
-export function sayAloud(words: string, who: number, volume: number) {
+/** First names that devices give to their French voices. */
+const WOMEN =
+  /am[ée]lie|audrey|aur[ée]lie|marie|virginie|chantal|hortense|julie|denise|[ée]lo[iï]se|c[ée]line|sylvie|caroline|charline|female|femme/i;
+const MEN = /thomas|nicolas|daniel|jacques|paul|claude|henri|alain|antoine|jean|fabrice|gerard|male\b|homme/i;
+
+/**
+ * Says a sentence with a French voice of the device itself: nothing to download, and nothing leaves it. The text is always on screen too.
+ * `who`: each person keeps the same voice, pitch and pace. `cuts`: whether it interrupts the one who speaks.
+ */
+export function sayAloud(words: string, who: number, volume: number, woman?: boolean, cuts = true) {
   const voices = window.speechSynthesis;
   if (!voices) return;
+  if (!cuts && voices.speaking) return;
   voices.cancel();
   if (!words || !volume) return;
-  const natural = naturalVoices();
-  if (!natural.length) return;
+  const all = naturalVoices();
+  if (!all.length) return;
+  const alike = woman === undefined ? [] : all.filter((v) => (woman ? WOMEN : MEN).test(v.name));
+  const natural = alike.length ? alike : all;
+  // Without a voice of the right kind, the pitch does what it can.
+  const shifted = woman === undefined || alike.length ? 0 : woman ? 0.18 : -0.2;
   const speech = new SpeechSynthesisUtterance(words);
-  // A pitch far from the one of the recording is what makes a voice sound false.
+  // A pitch too far from the one of the recording is what makes a voice sound false: a little is enough to tell two people apart.
   Object.assign(speech, {
     voice: natural[who % natural.length],
     lang: "fr-FR",
-    pitch: 0.95 + ((who * 7) % 5) * 0.025,
-    rate: 0.98 + ((who * 3) % 4) * 0.03,
+    pitch: 0.88 + ((who * 7) % 9) * 0.035 + shifted,
+    rate: 0.94 + ((who * 5) % 7) * 0.035,
     volume: Math.min(1, volume),
   });
   voices.speak(speech);

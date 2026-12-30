@@ -12,6 +12,7 @@ import type { HornKind } from "./horn.ts";
 import { Itinerary, type ItineraryOptions } from "./itinerary.ts";
 import type { Obstacles } from "./obstacles.ts";
 import type { Circle } from "./riding.ts";
+import { resting, type Slide, type Struck, shove, slideOn } from "./shoving.ts";
 import { lean, SEEDS } from "./state.ts";
 
 /** What drives by, with its color when it matters: no two of them look the same. On a phone, only the first ones. */
@@ -100,6 +101,18 @@ const PASSING = [-2, -2.5, -3];
 /** The door of a car slower than this can be opened, in m/s; and an empty car is forgotten this far away, in meters. */
 const OPENS = 1.6;
 const FORGOTTEN = 70;
+/** Hit, a driver stays there for so many seconds, hazard lights on, before going on; beyond this distance from their way, in meters, or that angle, in radians, they wait until nobody looks. */
+const SHAKEN = { waits: [4, 9] as const, far: 6, turned: 1.9 };
+/** A blow faster than this is remembered, in m/s: below, a car is only pushed. */
+const FELT = 1.2;
+/** The nose comes back to the road over this many meters. */
+const STRAIGHTENS = 2.6;
+/** A car faster than this throws a cyclist off, in m/s; and the bike slides to a halt, in m/s². */
+const UNSEATS = 2.2;
+const SCRAPES = 5.5;
+/** Nobody moves a tram, in kilograms; and it only matters this close, in meters. */
+const TRAM = 48000;
+const TRAM_NEAR = 60;
 /** Sideways meters per meter driven. */
 const SWERVE = 0.32;
 
@@ -147,6 +160,13 @@ export interface DrivingCar {
   empty: boolean;
   /** It was parked: it goes away for good once it is out of sight. */
   parked?: boolean;
+  /** It has been hit, and slides or rests out of its way; how long its driver stays there, in seconds. */
+  slide: Slide | null;
+  shaken: number;
+  /** Angle left between its nose and its way, in radians. */
+  skew: number;
+  /** What whoever hits it meets. */
+  body: Struck;
 }
 export interface RidingCyclist {
   itinerary: Itinerary;
@@ -159,6 +179,8 @@ export interface RidingCyclist {
   side: number;
   aim: number;
   stuck: number;
+  /** Knocked down: the bike lies there, and slides at first, in m/s. Its rider belongs to the crowd until nobody looks. */
+  down: { vx: number; vz: number; way: 1 | -1 } | null;
 }
 /** Everything vehicles need to drive without hitting anything. */
 export interface Street {
@@ -179,6 +201,8 @@ export interface Street {
   open: (x: number, z: number) => boolean;
   /** 0 on the sidewalk, 1 on the carriageway. */
   road: (x: number, z: number) => number;
+  /** A car has just been hit hard, with somebody inside. */
+  crashed: (car: DrivingCar) => void;
   /** A driver honks. `atPlayer`: because of the player. */
   honk: (car: DrivingCar, length: number, atPlayer: boolean) => void;
 }
@@ -248,7 +272,12 @@ export class Traffic {
         hurry: 0,
         answer: 0,
         empty: false,
+        slide: null,
+        shaken: 0,
+        skew: 0,
+        body: null!,
       };
+      car.body = this.bodyOf(car);
       this.boxes.set(car, this.boxOf(car, 10, 0));
       // Nobody starts inside somebody else.
       for (let d = 10 + i * 9; d < itinerary.length - 12; d += 7) if (this.settle(car, d)) break;
@@ -262,7 +291,7 @@ export class Traffic {
       const underBike = shadow(2.1, 0.75, 0.55);
       bike.group.rotation.order = "YZX";
       scene.add(bike.group, underBike);
-      this.cyclists.push({ itinerary, habits, bike, shadow: underBike, d: 12 + i * 40, v: 4, steering: 0, side: 0, aim: 0, stuck: 0 });
+      this.cyclists.push({ itinerary, habits, bike, shadow: underBike, d: 12 + i * 40, v: 4, steering: 0, side: 0, aim: 0, stuck: 0, down: null });
     });
   }
 
@@ -320,15 +349,24 @@ export class Traffic {
 
   /** Space taken by vehicles and trams, as circles. */
   *circles(): Generator<Circle> {
-    for (const { object, model } of this.cars) {
+    for (const { object, model, body } of this.cars) {
       const { wide } = model;
       const end = model.design.dimensions.length / 2 - wide;
       const n = Math.max(2, Math.round((end * 2) / 1.7));
-      for (let i = 0; i <= n; i++) yield [...along(object, -end + (end * 2 * i) / n), wide];
+      for (let i = 0; i <= n; i++) yield [...along(object, -end + (end * 2 * i) / n), wide, body];
     }
-    for (const { bike } of this.cyclists) yield [bike.group.position.x, bike.group.position.z, 0.45];
+    for (const { bike, down } of this.cyclists) if (!down) yield [bike.group.position.x, bike.group.position.z, 0.45];
     for (const tramset of this.street.tramsets()) {
-      for (const module of tramset.modules) if (module.visible) for (const k of [-2.2, 0, 2.2]) yield [...along(module, k), 1.45];
+      for (const module of tramset.modules) {
+        if (!module.visible) continue;
+        const { x, z } = module.position;
+        const pushes: Struck = {
+          mass: TRAM,
+          velocity: [Math.cos(module.rotation.y) * tramset.v, -Math.sin(module.rotation.y) * tramset.v],
+          shove: () => {},
+        };
+        if (d2([x, z], this.watched) < TRAM_NEAR) for (const k of [-2.2, 0, 2.2]) yield [...along(module, k), 1.45, pushes];
+      }
     }
   }
 
@@ -338,8 +376,11 @@ export class Traffic {
     for (const t of this.street.tramsets()) for (const m of t.modules) if (m.visible) yield { ...tramBox(m), v: t.v };
   }
 
+  /** Where the player was at the last image: nobody meets a tram from the other end of the street. */
+  private watched: V2 = [0, 0];
   /** `around`: where the player is or looks; the cars live in the streets nearby. */
   advance(dt: number, time: number, camera: THREE.Vector3, frustum: THREE.Frustum, around: V2) {
+    this.watched = around;
     const { others, street } = this;
     this.frustum = frustum;
     this.quiet = Math.max(0, this.quiet - dt);
@@ -358,7 +399,8 @@ export class Traffic {
     if (this.lost.length) this.learn(dt, camera, around);
     for (const v of this.cars) {
       v.model.seen(v.object.position.distanceTo(camera));
-      if (!v.empty) this.rollOn(v, dt, time, camera, around);
+      if (v.slide) this.slides(v, v.slide, dt, camera, around);
+      else if (!v.empty) this.rollOn(v, dt, time, camera, around);
     }
     this.reclaim(camera, around);
     for (const c of this.cyclists) this.pedal(c, dt, camera);
@@ -428,7 +470,8 @@ export class Traffic {
     const model = trafficCar(shape, tint, this.mobile);
     const underBody = underside(model.design.dimensions.length, 1.8);
     this.scene.add(model.group, underBody);
-    const v: DrivingCar = { ...other, model, object: model.group, shadow: underBody, horn: "small", parked: true };
+    const v: DrivingCar = { ...other, model, object: model.group, shadow: underBody, horn: "small", parked: true, slide: null, skew: 0 };
+    v.body = this.bodyOf(v);
     this.leave(v, { x, y, z, heading });
     return v;
   }
@@ -440,7 +483,9 @@ export class Traffic {
     if (lost >= 0) this.lost.splice(lost, 1);
     v.shadow.visible = false;
     v.model.seen(0);
-    v.model.going.value = v.v = 0;
+    v.model.going.value = v.v = v.skew = 0;
+    v.slide = null;
+    v.model.warns(false);
   }
   /** The player is done with a car: it stays there, empty. */
   leave(v: DrivingCar, { x, y, z, heading }: { x: number; y: number; z: number; heading: number }) {
@@ -455,7 +500,7 @@ export class Traffic {
   }
   /** Out of sight, an empty car finds a driver again, on its way. */
   private reclaim(camera: THREE.Vector3, around: V2) {
-    const v = this.cars.find((c) => c.empty);
+    const v = this.cars.find((c) => c.empty && !c.slide);
     if (!v || d2([v.object.position.x, v.object.position.z], around) < FORGOTTEN || !this.unseen(v.object.position, camera)) return;
     if (v.parked) {
       this.take(v);
@@ -466,6 +511,85 @@ export class Traffic {
     if (!this.elsewhere(v, camera, around)) return;
     v.empty = false;
     v.model.occupied(true);
+  }
+
+  /** What a car opposes to whoever hits it: its weight, its speed, and a driver who does not like it. */
+  private bodyOf(v: DrivingCar): Struck {
+    const speed = (): V2 => {
+      if (v.slide) return [v.slide.vx, v.slide.vz];
+      const way = v.back > 0 ? -v.v : v.v;
+      return [Math.cos(v.object.rotation.y) * way, -Math.sin(v.object.rotation.y) * way];
+    };
+    return {
+      mass: v.model.mass,
+      get velocity() {
+        return speed();
+      },
+      shove: (by, at) => {
+        const box = this.boxes.get(v);
+        if (!box) return;
+        if (!v.slide) {
+          const [vx, vz] = speed();
+          v.slide = Object.assign(resting(), { vx, vz });
+          v.v = 0;
+        }
+        shove(v.slide, box, by, at);
+        if (v.empty || Math.hypot(...by) < FELT) return;
+        if (!v.shaken) this.street.crashed(v);
+        v.shaken = between(SHAKEN.waits);
+      },
+    };
+  }
+
+  /** A car that has been hit slides, then its driver collects themselves and goes back to the road. */
+  private slides(v: DrivingCar, slide: Slide, dt: number, camera: THREE.Vector3, around: V2) {
+    const { walls, ground } = this.street;
+    const box = slideOn(slide, this.boxes.get(v)!, dt, walls);
+    // It pushes the next one in its turn.
+    if (!slide.rests)
+      for (const [o, other] of this.boxes) {
+        if (o === v || !touch(box, other)) continue;
+        const share = v.model.mass / (v.model.mass + o.model.mass);
+        const [vx, vz] = o.body.velocity;
+        const by: V2 = [(slide.vx - vx) * share, (slide.vz - vz) * share];
+        const middle: V2 = [(box.x + other.x) / 2, (box.z + other.z) / 2];
+        if (by[0] * (other.x - box.x) + by[1] * (other.z - box.z) <= 0) continue;
+        o.body.shove(by, middle);
+        slide.vx -= (slide.vx - vx) * (1 - share);
+        slide.vz -= (slide.vz - vz) * (1 - share);
+      }
+    this.boxes.set(v, box);
+    const moved = Math.hypot(box.x - v.object.position.x, box.z - v.object.position.z);
+    v.model.roll(moved * 0.4, 0, 1, false);
+    v.model.warns(!v.empty && v.shaken > 0);
+    const y = ground(box.x, box.z);
+    v.object.position.set(box.x, y, box.z);
+    v.object.rotation.set(0, -box.heading, v.object.rotation.z, "YZX");
+    v.shadow.position.set(box.x, y + 0.04, box.z);
+    v.shadow.rotation.y = -box.heading;
+    if (slide.rests < 0.3) return;
+    if (v.empty) {
+      v.slide = null;
+      return;
+    }
+    v.shaken = Math.max(0, v.shaken - dt);
+    if (v.shaken) return;
+    const { itinerary } = v;
+    let best = { d: v.d, gap: Infinity };
+    for (let d = Math.max(2, v.d - 14); d < Math.min(itinerary.end(v.d) - ROAD_END, v.d + 14); d += 0.5) {
+      const q = itinerary.en(d);
+      const gap = d2([q.x, q.z], [box.x, box.z]);
+      if (gap < best.gap) best = { d, gap };
+    }
+    const q = itinerary.en(best.d);
+    const skew = wrapAngle(box.heading - q.heading);
+    if (best.gap > SHAKEN.far || Math.abs(skew) > SHAKEN.turned) {
+      if (!this.unseen(v.object.position, camera) || !this.elsewhere(v, camera, around)) return;
+    } else {
+      const side = (box.z - q.z) * Math.cos(q.heading) - (box.x - q.x) * Math.sin(q.heading);
+      Object.assign(v, { slide: null, d: best.d, side, aim: 0, skew, v: 0, stuck: 0, back: 0 });
+    }
+    v.model.warns(false);
   }
 
   /** Where a car would be at a distance along its itinerary, `side` meters to the right of it. */
@@ -619,7 +743,9 @@ export class Traffic {
     if (Math.random() < dt * 0.6 && d2([v.object.position.x, v.object.position.z], around) > LEFT_BEHIND) this.elsewhere(v, camera, around);
     if (Math.abs(v.d - from) > 3) from = v.d;
 
+    v.skew *= Math.exp(-Math.abs(v.d - from) / STRAIGHTENS);
     const p = this.boxOf(v, v.d, v.side);
+    p.heading += v.skew;
     this.boxes.set(v, p);
     const heading = p.heading + (v.back > 0 || v.v < 0.2 ? 0 : clamp((v.aim - v.side) * 0.4, -SWERVE, SWERVE));
     const steering = clamp(wrapAngle(v.itinerary.en(v.d + 2.6).heading - p.heading) * 0.9 + heading - p.heading, -0.55, 0.55);
@@ -716,7 +842,7 @@ export class Traffic {
     const box = this.boxOf(v, d, 0);
     for (const [o, other] of this.boxes) if (o !== v && touch(box, other, 3)) return false;
     if (this.others.some((o) => touch(box, o, 3))) return false;
-    Object.assign(v, { d, v: 4, side: 0, aim: 0, stuck: 0, back: 0, waiting: 0, behind: 0, halt: 0, served: -1 });
+    Object.assign(v, { slide: null, skew: 0, d, v: 4, side: 0, aim: 0, stuck: 0, back: 0, waiting: 0, behind: 0, halt: 0, served: -1 });
     v.model.going.value = 0;
     v.object.rotation.y = -box.heading;
     v.model.refuse?.back();
@@ -724,7 +850,49 @@ export class Traffic {
     return true;
   }
 
+  /** The player's car hits a cyclist at the velocity (`vx`, `vz`): the bike falls, and whoever was on it is given back, where they were. */
+  unseat(
+    { x, z }: { x: number; z: number },
+    radius: number,
+    vx: number,
+    vz: number,
+  ): { at: THREE.Vector3; heading: number; v: number; who: string } | null {
+    const speed = Math.hypot(vx, vz);
+    if (speed < UNSEATS) return null;
+    for (const c of this.cyclists) {
+      const { group } = c.bike;
+      const [dx, dz] = [group.position.x - x, group.position.z - z];
+      if (c.down || !group.visible || Math.hypot(dx, dz) > radius + 0.6 || dx * vx + dz * vz <= 0) continue;
+      const heading = -group.rotation.y;
+      const v = c.v;
+      c.down = { vx: vx * 0.55, vz: vz * 0.55, way: Math.sin(heading) * vx - Math.cos(heading) * vz > 0 ? -1 : 1 };
+      c.v = 0;
+      c.bike.mount(false);
+      return { at: group.position.clone(), heading, v, who: c.bike.cyclist!.name };
+    }
+    return null;
+  }
+  /** The bike slides on its side, then lies there until nobody looks. */
+  private lies(c: RidingCyclist, down: NonNullable<RidingCyclist["down"]>, dt: number, camera: THREE.Vector3) {
+    const { group } = c.bike;
+    const speed = Math.hypot(down.vx, down.vz);
+    const kept = speed > 0 ? Math.max(0, 1 - (SCRAPES * dt) / speed) : 0;
+    [down.vx, down.vz] = [down.vx * kept, down.vz * kept];
+    const p = { x: group.position.x + down.vx * dt, z: group.position.z + down.vz * dt };
+    const out = this.street.walls.pushOut(p, 0.5, true);
+    group.position.set(p.x + out.x, this.street.ground(p.x, p.z) + 0.06, p.z + out.z);
+    group.rotation.x += (down.way * 1.42 - group.rotation.x) * Math.min(1, dt * 7);
+    group.rotation.y += speed * 0.35 * dt * down.way;
+    c.shadow.position.set(group.position.x, group.position.y - 0.03, group.position.z);
+    if (speed > 0.1 || !this.unseen(group.position, camera)) return;
+    c.down = null;
+    group.rotation.x = 0;
+    c.bike.mount(true);
+    Object.assign(c, { d: (c.d + 140) % (c.itinerary.length - 10), stuck: 0, side: 0, aim: 0 });
+  }
+
   private pedal(c: RidingCyclist, dt: number, camera: THREE.Vector3) {
+    if (c.down) return this.lies(c, c.down, dt, camera);
     const { itinerary } = c;
     const at = (d: number, side: number): Box => {
       const q = itinerary.en(d);

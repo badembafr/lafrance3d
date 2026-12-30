@@ -65,7 +65,7 @@ export interface Scenery {
   seats: Pose[];
   watch: (here: THREE.Vector3, F: THREE.Frustum) => void;
   /** Cars parked along the street, that somebody can drive away. */
-  parked: Pick<ReturnType<typeof parkedCars>, "within" | "remove">;
+  parked: Pick<ReturnType<typeof parkedCars>, "within" | "touched" | "remove">;
   visibleLenses: (t: number) => Source[];
 }
 

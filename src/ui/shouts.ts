@@ -25,12 +25,15 @@ export class Shouts {
   private time = 0;
   private readonly bags = Object.fromEntries(Object.entries(WORDS).map(([why, words]) => [why, new Bag(words)])) as Record<Why, Bag<string>>;
 
-  say(why: Why, over: THREE.Object3D, height: number) {
-    if (this.bubbles.some((b) => b.over === over)) return;
+  /** Returns the words, for whoever says them aloud, or nothing when there is no room left. */
+  say(why: Why, over: THREE.Object3D, height: number): string {
+    if (this.bubbles.some((b) => b.over === over)) return "";
     const bubble = this.bubbles.find((b) => !b.over);
-    if (!bubble) return;
-    bubble.element.textContent = this.bags[why].draw();
+    if (!bubble) return "";
+    const words = this.bags[why].draw();
+    bubble.element.textContent = words;
     Object.assign(bubble, { over, height, until: this.time + LASTS });
+    return words;
   }
 
   /** Every frame: each bubble follows the one who speaks. */

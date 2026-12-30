@@ -20,4 +20,6 @@ La France 3D shows streets anyone can walk in. It never helps anyone prepare som
 
 **Invented insides** are fine when they look nothing like the real plan: a hospital where the player is treated, an evening class for adults. Never a pupil, never a child, never a real person.
 
+**Crime is always somewhere else.** The hideout, the robbery, the cash truck or the meeting point of a mission takes place at an invented spot: never at a real address, in a real bank or in a real shop, never on the real route or at the real time of anything, and nothing tells which place inspired it. The same goes for hidden places and shortcuts that would lead into somebody's home.
+
 **When in doubt**, look at the aerial photo on [cartes.gouv.fr](https://cartes.gouv.fr): if the place is blurred there, it is not for us. The State publishes the list of areas where aerial data may not be collected, known as ZICAD, on [data.gouv.fr](https://www.data.gouv.fr/datasets/zones-interdites-a-la-captation-aerienne-des-donnees-zicad), and changes it regularly. Our list is not complete: the maintainer may refuse a place that is not on it.

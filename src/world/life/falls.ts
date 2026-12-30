@@ -24,15 +24,22 @@ export class Fall {
   private readonly doll: Ragdoll;
   private left: number;
   private rises = false;
+  /** Out cold: they lie there, and nobody expects them to get up soon. */
+  get lies() {
+    return this.out && this.doll.still && !this.rises;
+  }
+  private readonly out: boolean;
 
-  /** `walks`: velocity of the person before the blow, in m/s; `blow`: speed of what hit them. */
+  /** `walks`: velocity of the person before the blow, in m/s; `blow`: speed of what hit them; `out`: seconds they stay down at least, for whoever is knocked out. */
   constructor(
     private readonly human: Human,
     walks: V2,
     blow: number,
+    out = 0,
   ) {
     this.doll = new Ragdoll(human.joints(), () => [walks[0], 0, walks[1]]);
-    this.left = Math.min(LIES.most, LIES.least + LIES.each * blow);
+    this.left = Math.max(out, Math.min(LIES.most, LIES.least + LIES.each * blow));
+    this.out = out > 0;
   }
   private joint(k: number): [number, number, number] {
     const { at } = this.doll;

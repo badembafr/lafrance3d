@@ -38,6 +38,10 @@ export interface Walker {
   stuck: number;
   /** Getting out of the way: direction, speed, and seconds left. */
   leap: { x: number; z: number; v: number; t: number };
+  /** They have just got out of the way, and stay aside for this many seconds. */
+  wary: number;
+  /** Somebody has bumped into them: how much they still sway, from 1 to 0, and where it came from. */
+  sways: number;
   /** Someone is talking to them. */
   listening: boolean;
   /** They walk faster because they were asked to, for this many seconds. */
@@ -111,7 +115,11 @@ const FASTER = 6;
 /** People leap away from a vehicle this long before it reaches them, in seconds: earlier, they would seem to know what the player is about to do. */
 const REFLEX = 0.85;
 /** They step aside from a slow one, leap from a fast one, and dive if there is no time left; in m/s. */
-const LEAP = { calm: 1.9, usual: 3.4, most: 4.6, slow: 3 };
+const LEAP = { calm: 1.9, usual: 3.4, most: 5.4, slow: 3 };
+/** Nobody walks back to where a car nearly hit them: they wait this long, in seconds, as long as it rolls this close, in meters. */
+const WARY = { waits: 2.2, near: 9 };
+/** Faster than this, in m/s, whoever runs into somebody makes them stagger, then fall. */
+const BUMPS = { staggers: 1.2, falls: 5.2 };
 /** Nobody goes farther than this from their path, in meters: beyond, there is a wall, a street or a track. */
 const STRAY = 2.4;
 /** One pedestrian in three takes the crossing they walk past. */
@@ -127,8 +135,14 @@ const HURRY = 1.7;
 const KNOCKS = { from: 2.2, cost: 0.3, body: 0.24 };
 /** After a fall, people limp for this long, in seconds, at this share of their pace. */
 const LIMPS = { time: 22, pace: 0.62 };
+/** Hit faster than this, in m/s, people do not get up while somebody is there: they stay down this long at least, in seconds. */
+const OUT = { from: 7.5, least: 30, beaten: 14 };
+/** Height of the seat of a bike above the feet of whoever falls from it, in meters. */
+const SADDLE = 0.35;
+/** Those who sit or wait near a fight and stand up to run away, at most. */
+const RISE = 3;
 /** Who sees an accident from this close, in meters, runs away or stops to look; so many of them run. */
-const SHOCK = { reach: 15, runs: 0.55 };
+const SHOCK = { reach: 18, runs: 0.55, fight: 0.8 };
 /** Nobody moves in the instant they see a car come: this long at least, and at most, in seconds. From behind, half of them notice nothing; on the phone, nobody does. */
 const SURPRISE = { least: 0.22, most: 0.6, behind: 0.5 };
 /** One in so many talks on the phone while walking, and one in so many reads it. */
@@ -277,6 +291,16 @@ export class Crowd {
       if (this.held.has(m)) continue;
       const fall = this.falls.get(m);
       if (fall) {
+        // Whoever stays on the ground is taken care of once nobody looks: somebody else walks elsewhere.
+        if (fall.lies && this.offscreen(m, focus, camera, seen)) {
+          this.falls.delete(m);
+          this.robbed.delete(m);
+          this.beaten.delete(m);
+          m.hurt = 0;
+          m.human.limps = false;
+          if (this.replace(m, focus, camera, seen)) continue;
+          this.falls.set(m, fall);
+        }
         this.tumble(m, fall, dt);
         continue;
       }
@@ -337,7 +361,7 @@ export class Crowd {
     }
     for (const m of victims) {
       const pace = (m.follow ?? m).pace * Math.abs(m.v);
-      this.falls.set(m, new Fall(m.human, [Math.cos(m.heading) * pace, Math.sin(m.heading) * pace], speed));
+      this.falls.set(m, new Fall(m.human, [Math.cos(m.heading) * pace, Math.sin(m.heading) * pace], speed, speed > OUT.from ? OUT.least : 0));
       m.leap.t = 0;
       this.shock(m, speed);
       this.around.struck(m, speed);
@@ -356,6 +380,28 @@ export class Crowd {
     spare.human.detail(0);
     this.held.add(spare);
     return spare;
+  }
+  /** Somebody falls from a bike that the player's car has just hit. */
+  unseated(who: string, at: THREE.Vector3, heading: number, v: number, vx: number, vz: number) {
+    const m = this.driver(at.x, at.z, who);
+    if (!m) return;
+    const { group } = m.human;
+    group.position.copy(at);
+    group.position.y += SADDLE;
+    group.rotation.set(0, -heading, 0);
+    this.held.delete(m);
+    m.heading = heading;
+    m.pace = m.leap.t = 0;
+    m.human.board(0.9, SADDLE);
+    const speed = Math.hypot(vx, vz);
+    this.robbed.delete(m);
+    this.beaten.delete(m);
+    this.falls.set(
+      m,
+      new Fall(m.human, [vx * 0.6 + Math.cos(heading) * v * 0.6, vz * 0.6 + Math.sin(heading) * v * 0.6], speed, speed > OUT.from ? OUT.least : 0),
+    );
+    this.shock(m, speed);
+    this.around.struck(m, speed);
   }
   /** They are thrown on the street, at this velocity, and will not be happy about it. */
   throwOut(m: Walker, vx: number, vz: number, from: V2, why: "robbed" | "shoved" = "robbed") {
@@ -378,8 +424,8 @@ export class Crowd {
     return found.sort((a, b) => a.d - b.d)[0] ?? null;
   }
   /** Where the one that a blow would aim at is. */
-  facing(p: V2, heading: number, reach: number): V2 | null {
-    return this.inFront(p, heading, reach, 1.2)?.at ?? null;
+  facing(p: V2, heading: number, reach: number, wide = 1.2): V2 | null {
+    return this.inFront(p, heading, reach, wide)?.at ?? null;
   }
   /** The one that a blow reaches. Somebody who sat or waited stands up for it. */
   reached(p: V2, heading: number, reach: number): Walker | null {
@@ -422,14 +468,14 @@ export class Crowd {
   /** They fall under a blow that came from there; people around react. */
   fell(m: Walker, vx: number, vz: number, from: V2) {
     this.held.delete(m);
-    this.falls.set(m, new Fall(m.human, [vx, vz], 4));
+    this.falls.set(m, new Fall(m.human, [vx, vz], 4, OUT.beaten));
     this.beaten.set(m, from);
     this.shock(m, LEAP.slow + 1);
   }
   /** Those who will run as soon as they are back on their feet, and from where. */
   private readonly beaten = new Map<Walker, V2>();
   /** Those who have just lost their car or their place on a truck, and where whoever did it was. */
-  private readonly robbed = new Map<Walker, { from: V2; why: "robbed" | "shoved" }>();
+  private readonly robbed = new Map<Walker, { from: V2; why: "robbed" | "shoved" | "bumped" }>();
 
   /** A walker who can disappear from their path: alone, and out of sight. */
   private spare(x: number, z: number): Walker | null {
@@ -501,19 +547,33 @@ export class Crowd {
   /** Those around an accident run away from it, or stop and look, some of them through their phone. */
   private shock(victim: Walker, speed: number) {
     const at = position(victim);
+    this.panic(victim, at, SHOCK.runs);
+    if (speed > LEAP.slow) {
+      const witness = this.walkers.find((m) => m !== victim && m.stares && d2(position(m), at) < SHOCK.reach);
+      if (witness) this.around.says(witness, "shocked");
+    }
+  }
+  /** Somebody has just been hit: most of those who see it run away from whoever did it, those who sat or waited too. */
+  alarm(victim: Walker, from: V2) {
+    this.panic(victim, from, SHOCK.fight);
+    const near = this.frozen.filter(({ x, z }) => d2([x, z], from) < SHOCK.reach).sort((a, b) => d2([a.x, a.z], from) - d2([b.x, b.z], from));
+    for (const resident of near.slice(0, RISE)) {
+      const m = this.uproot(resident);
+      if (!m) return;
+      this.backOnPath(m, position(m));
+      this.runFrom(m, from);
+    }
+  }
+  /** `runs`: share of those who run. */
+  private panic(victim: Walker, at: V2, runs: number) {
     for (const m of this.walkers) {
       if (m === victim || m.follow || this.falls.has(m) || this.held.has(m)) continue;
-      const p = position(m);
-      if (d2(p, at) > SHOCK.reach || !m.human.group.visible) continue;
-      if (this.random() < SHOCK.runs) this.runFrom(m, at);
+      if (d2(position(m), at) > SHOCK.reach || !m.human.group.visible) continue;
+      if (this.random() < runs) this.runFrom(m, at);
       else if (!m.passage?.road) {
         Object.assign(m, { pause: 5 + this.random() * 5, stares: at });
         m.human.pastime = SHOCKED[Math.floor(this.random() * SHOCKED.length)];
       }
-    }
-    if (speed > LEAP.slow) {
-      const witness = this.walkers.find((m) => m !== victim && m.stares && d2(position(m), at) < SHOCK.reach);
-      if (witness) this.around.says(witness, "shocked");
     }
   }
 
@@ -567,6 +627,8 @@ export class Crowd {
       pause: 0,
       stuck: 0,
       leap: { x: 0, z: 0, v: 0, t: 0 },
+      wary: 0,
+      sways: 0,
       listening: false,
       hurry: 0,
       hurt: 0,
@@ -697,11 +759,13 @@ export class Crowd {
       if (this.falls.has(m)) continue;
       const [px, pz] = position(m);
       const [dx, dz] = [px - x, pz - z];
+      if (m.wary > 0 && Math.hypot(dx, dz) < WARY.near) m.wary = WARY.waits;
       const ahead = dx * c + dz * s;
       const across = dz * c - dx * s;
       if (ahead < -half || ahead > half + 0.6 + speed * REFLEX || Math.abs(across) > wide + 0.55) continue;
       const one = m.follow ?? m;
       if (one.leap.t > 0) continue;
+      one.wary = WARY.waits;
       // A fast car surprises them, more so from behind: that is when somebody gets hit.
       if (dt && speed > LEAP.slow) {
         const left = (this.alarms.get(one) ?? this.surprise(one, { x, z })) - dt;
@@ -718,7 +782,10 @@ export class Crowd {
         const left = Math.max(0.12, (ahead - half) / Math.max(0.5, speed));
         const pace = clamp(missing / left, speed < LEAP.slow ? LEAP.calm : LEAP.usual, LEAP.most);
         one.leap = { x: -s * side, z: c * side, v: pace, t: missing / pace };
-        if (speed >= LEAP.slow) this.around.says(one, "scared");
+        if (speed < LEAP.slow) continue;
+        // Out of reach, they do not stroll on: they run a few steps more.
+        one.hurry = Math.max(one.hurry, 3.2 + this.random());
+        this.around.says(one, "scared");
         continue;
       }
       const q = one.line.en(one.s);
@@ -754,22 +821,51 @@ export class Crowd {
     return ((x - px) * Math.cos(heading) + (z - pz) * Math.sin(heading)) * way > -0.3;
   }
 
-  /** Whoever a player on foot walks into is the one who gives way, by a step aside. Returns those who have nowhere to go: they hold. */
-  *shove({ x, z, v }: { x: number; z: number; v: number }, reach: number): Generator<V2> {
+  /**
+   * Whoever a player on foot walks into gives way by a step aside; faster, they stagger and turn round; at a sprint, they fall.
+   * Returns those who have nowhere to go: they hold.
+   */
+  *shove({ x, z, v, heading }: { x: number; z: number; v: number; heading: number }, reach: number): Generator<V2> {
     for (const m of this.walkers) {
       const p = position(m);
       const [dx, dz] = [p[0] - x, p[1] - z];
       const d = Math.hypot(dx, dz);
-      if (d > reach || !m.human.group.visible) continue;
+      if (d > reach || !m.human.group.visible || this.falls.has(m)) continue;
       const [ux, uz] = d > 0.05 ? [dx / d, dz / d] : [1, 0];
+      const into = v * (ux * Math.cos(heading) + uz * Math.sin(heading));
+      if (into > BUMPS.falls) {
+        this.bumped.push(m);
+        continue;
+      }
       const missing = reach - d + 0.12;
       const one = m.follow ?? m;
       if (!this.standable(p, [p[0] + ux * missing, p[1] + uz * missing])) yield p;
       else if (one.leap.t <= 0) {
-        const pace = LEAP.calm + Math.abs(v) * 0.6;
+        const pace = LEAP.calm + Math.abs(v) * 0.35;
         one.leap = { x: ux, z: uz, v: pace, t: missing / pace };
       }
+      if (into < BUMPS.staggers || m.sways > 0.2) continue;
+      m.sways = Math.min(1, 0.45 + into * 0.14);
+      Object.assign(one, { pause: 1.6 + this.random() * 1.6, stares: [x, z], wary: WARY.waits });
+      one.human.pastime = "angry";
+      this.around.says(m, "bumped");
     }
+  }
+  /** Those whom the player has just run into: they fall at the next image, not in the middle of a loop. */
+  private readonly bumped: Walker[] = [];
+  /** Returns whether somebody was run into. */
+  topple({ x, z, v, heading }: { x: number; z: number; v: number; heading: number }) {
+    const victims = this.bumped.splice(0, Infinity);
+    for (const m of victims) {
+      if (this.falls.has(m) || this.held.has(m)) continue;
+      const push = v * 0.55;
+      this.falls.set(m, new Fall(m.human, [Math.cos(heading) * push, Math.sin(heading) * push], v * 0.5));
+      m.leap.t = 0;
+      this.beaten.delete(m);
+      this.robbed.set(m, { from: [x, z], why: "bumped" });
+      this.around.struck(m, v * 0.4);
+    }
+    return victims.length > 0;
   }
 
   /** People who sit, wait or chat, and stay where they are. */
@@ -852,7 +948,7 @@ export class Crowd {
             (onRoad || road(...p) < 0.5) && !walls.pushOut({ x: p[0], z: p[1] }, 0.24).hit && !trams.some((l) => l.chainage(p).d < TRAM_GAP - 0.3)
           );
         });
-      const step = { ...q, way, now: m.side, wish: room(m.shifted, !!m.passage?.road) ? m.shifted : 0 } as const;
+      const step = { ...q, way, now: m.side, wish: m.wary > 0 ? m.side : room(m.shifted, !!m.passage?.road) ? m.shifted : 0 } as const;
       const others = [...this.others(m, [q.x, q.z])];
       // A car across the sidewalk leaves no choice but the edge of the road.
       const crossing = !!m.passage?.road;
@@ -887,7 +983,7 @@ export class Crowd {
   /** Everybody and everything within reach of someone. */
   private *others(m: Walker, [x, z]: V2): Generator<Body> {
     const near = (bx: number, bz: number, r: number) => Math.abs(bx - x) < LOOK + r + 1 && Math.abs(bz - z) < LOOK + r + 1;
-    for (const b of this.bodies) if (near(...b)) yield b;
+    for (const b of this.bodies) if (near(b[0], b[1], b[2])) yield b;
     for (const o of this.walkers) {
       if (o === m || o.follow === m || m.follow === o) continue;
       const [ox, oz] = position(o);
@@ -988,6 +1084,8 @@ export class Crowd {
     const [px, pz] = position(m);
     let x = q.x - Math.sin(q.heading) * m.side;
     let z = q.z + Math.cos(q.heading) * m.side;
+    m.wary = Math.max(0, m.wary - dt);
+    m.sways = m.sways > 0.02 ? m.sways * Math.exp(-dt * 3.2) : 0;
     // Around a corner, people walk to their new path instead of jumping onto it.
     const jump = d2([x, z], [px, pz]);
     const { leap } = m.follow ?? m;
@@ -998,8 +1096,14 @@ export class Crowd {
     const dodging = m.pace > 0.2 ? clamp((m.aim - m.side) * 0.9, -0.6, 0.6) : 0;
     if (m.pause <= 0) m.stares = null;
     const looks = m.listening ? player : m.stares;
-    const wanted = looks ? Math.atan2(looks[1] - z, looks[0] - x) : q.heading + (m.v < 0 ? Math.PI - dodging : dodging);
-    m.heading += wrapAngle(wanted - m.heading) * Math.min(1, dt * 5);
+    // Whoever runs away from a car turns that way and runs: nobody slides sideways.
+    const runs = leap.t > 0 && leap.v >= LEAP.usual;
+    const wanted = runs
+      ? Math.atan2(leap.z, leap.x)
+      : looks
+        ? Math.atan2(looks[1] - z, looks[0] - x)
+        : q.heading + (m.v < 0 ? Math.PI - dodging : dodging);
+    m.heading += wrapAngle(wanted - m.heading) * Math.min(1, dt * (runs ? 14 : 5));
     group.rotation.y = -m.heading;
     m.shadow.position.set(group.position.x, y + 0.03, group.position.z);
 
@@ -1018,5 +1122,6 @@ export class Crowd {
       m.human.limps = m.hurt > 0;
     }
     m.human.walk(leap.t > 0 ? leap.v : paceOf(m), dt * every);
+    if (m.sways && distance < DETAILS[1]) m.human.spar({ guard: 0, blow: null, reach: 0, recoil: m.sways });
   }
 }

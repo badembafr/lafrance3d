@@ -6,28 +6,35 @@ import type { Blow, Sparring } from "../world/life/human.ts";
 import type { Mobile } from "./state.ts";
 
 /** One after the other, as long as the player goes on. */
-const COMBO: Blow[] = ["left", "right", "left", "kick"];
+const COMBO: Blow[] = ["left", "right", "hook", "uppercut", "left", "kick"];
 /** Of each blow: how long it takes in seconds, when it lands, how far it reaches in meters, what it takes from the other. */
 const BLOWS: Record<Blow, { lasts: number; lands: number; reach: number; hurts: number }> = {
   left: { lasts: 0.36, lands: 0.4, reach: 1.15, hurts: 1 },
   right: { lasts: 0.42, lands: 0.42, reach: 1.2, hurts: 1 },
+  hook: { lasts: 0.46, lands: 0.5, reach: 1.1, hurts: 1.5 },
+  uppercut: { lasts: 0.52, lands: 0.52, reach: 1.1, hurts: 2 },
   kick: { lasts: 0.62, lands: 0.45, reach: 1.45, hurts: 2 },
 };
 /** Fists stay up this long after the last blow; and a new combination starts after that long, in seconds. */
-const GUARD = 2.6;
+const GUARD = 3.2;
 const PAUSE = 0.9;
 /** The player turns to whoever is this close, and steps in until this distance, in meters. */
-const LOCKS = 2.4;
+const LOCKS = { rival: 4.5, other: 3, wide: 1.9 };
 const CLOSE = 0.82;
-const STEP = 3.4;
+const STEP = 6;
+const REACHES = 0.34;
+/** Slower than this, in m/s, the player keeps facing the one they fight. */
+const HOLDS_STILL = 0.4;
 /** What people do about it: so many hit back, so many run; the others take it and complain. */
-const NERVE = { fights: 0.42, flees: 0.4 };
+const NERVE = { fights: 0.58, flees: 0.32 };
 /** Blows that somebody takes before they fall. */
-const HOLDS = { fights: 7, others: 2, player: 7 };
+const HOLDS = { fights: 7, others: 2, player: 11 };
 /** Somebody who fights: walking pace, seconds between two blows, distance at which they give up, seconds without a blow after which they calm down. */
-const RIVAL = { pace: 2.3, waits: [0.55, 1.5], leaves: 11, calms: 9 };
+const RIVAL = { pace: 2.6, waits: [0.5, 1.4], leaves: 13, calms: 11 };
+/** How often they strike twice in a row, or stop a blow with their forearms, and what is left of it; how long the arms stay up, in seconds. */
+const SKILL = { again: 0.45, blocks: 0.22, through: 0.35, covers: 0.55 };
 /** The player catches their breath, in points per second. */
-const RECOVERS = 0.2;
+const RECOVERS = 0.45;
 
 /** A blow that goes out and comes back. */
 class Swing {
@@ -66,6 +73,8 @@ interface Rival {
   wait: number;
   calm: number;
   next: number;
+  /** Time left with the forearms up, in seconds. */
+  covers: number;
 }
 export interface Ring {
   crowd: Crowd;
@@ -81,10 +90,14 @@ export interface Ring {
 export class Brawl {
   private readonly swing = new Swing();
   private combo = 0;
+  /** The player closes in before the blow leaves, for this long at most; Infinity when nothing was asked. */
+  private closes = Number.POSITIVE_INFINITY;
   private since = 99;
   private recoil = 0;
   private left = HOLDS.player;
   private readonly rivals = new Map<Walker, Rival>();
+  /** Where the one that the player fights is: the look goes there by itself. */
+  target: V2 | null = null;
 
   constructor(private readonly ring: Ring) {}
 
@@ -97,9 +110,9 @@ export class Brawl {
 
   /** The player strikes, as soon as the previous blow is over. */
   strike() {
-    if (this.swing.blow) return;
+    if (this.swing.blow || this.closes < REACHES) return;
     this.combo = this.since > PAUSE ? 0 : (this.combo + 1) % COMBO.length;
-    this.swing.start(COMBO[this.combo]);
+    this.closes = 0;
     this.since = 0;
   }
 
@@ -108,6 +121,8 @@ export class Brawl {
     for (const { m } of this.rivals.values()) this.ring.crowd.letGo(m, null);
     this.rivals.clear();
     this.swing.blow = null;
+    this.target = null;
+    this.closes = Number.POSITIVE_INFINITY;
     this.since = 99;
   }
 
@@ -116,20 +131,40 @@ export class Brawl {
     this.since += dt;
     this.recoil *= Math.exp(-dt * 7);
     this.left = Math.min(HOLDS.player, this.left + RECOVERS * dt);
-    if (this.swing.blow) this.stepIn(dt, p, blocked);
+    this.target = this.since < GUARD ? this.aimed(p) : null;
+    if (this.target) this.stepIn(this.target, dt, p, blocked);
+    if (this.closes < REACHES) {
+      this.closes += dt;
+      const gap = this.target ? d2(this.target, [p.x, p.z]) : 0;
+      const blow = COMBO[this.combo];
+      if (gap < BLOWS[blow].reach - 0.1 || this.closes >= REACHES) {
+        this.closes = Number.POSITIVE_INFINITY;
+        this.swing.start(blow);
+      }
+    }
     const landed = this.swing.animate(dt);
     if (landed) this.land(landed, p);
     for (const rival of this.rivals.values()) this.answer(rival, dt, p, blocked);
   }
 
-  /** The player turns to the closest one, and comes within reach. */
-  private stepIn(dt: number, p: Mobile, blocked: (x: number, z: number) => [number, number]) {
-    const at = this.ring.crowd.facing([p.x, p.z], p.heading, LOCKS);
-    if (!at) return;
+  /** Whoever fights the player, wherever they stand; otherwise somebody ahead, more or less. */
+  private aimed(p: Mobile): V2 | null {
+    let [best, gap]: [V2 | null, number] = [null, LOCKS.rival];
+    for (const { m, next } of this.rivals.values()) {
+      const { x, z } = m.human.group.position;
+      const d = d2([x, z], [p.x, p.z]) + (next ? 1 : 0);
+      if (d < gap) [best, gap] = [[x, z], d];
+    }
+    return best ?? this.ring.crowd.facing([p.x, p.z], p.heading, LOCKS.other, LOCKS.wide);
+  }
+  /** The player turns to that one, and comes within reach to strike. */
+  private stepIn(at: V2, dt: number, p: Mobile, blocked: (x: number, z: number) => [number, number]) {
+    const strikes = this.swing.blow !== null || this.closes < REACHES;
+    if (!strikes && Math.abs(p.v) > HOLDS_STILL) return;
     const [dx, dz] = [at[0] - p.x, at[1] - p.z];
-    p.heading += wrapAngle(Math.atan2(dz, dx) - p.heading) * Math.min(1, dt * 16);
+    p.heading += wrapAngle(Math.atan2(dz, dx) - p.heading) * Math.min(1, dt * (strikes ? 20 : 9));
     const gap = Math.hypot(dx, dz) - CLOSE;
-    if (gap <= 0) return;
+    if (gap <= 0 || !strikes) return;
     const step = Math.min(gap, STEP * dt) / (gap + CLOSE);
     [p.x, p.z] = blocked(p.x + dx * step, p.z + dz * step);
   }
@@ -140,11 +175,20 @@ export class Brawl {
     const m = crowd.reached([p.x, p.z], p.heading, reach);
     if (!m) return;
     const { x, z } = m.human.group.position;
-    lands(hurts / 2, [x, z]);
-    const rival = this.rivals.get(m) ?? this.provoke(m);
-    rival.left -= hurts;
-    rival.recoil = 1;
+    const known = this.rivals.get(m);
+    const rival = known ?? this.provoke(m);
+    if (!known) crowd.alarm(m, [p.x, p.z]);
     rival.calm = 0;
+    // Somebody who fights sees some of them coming.
+    const stopped = known && !rival.next && !rival.swing.blow && Math.random() < SKILL.blocks;
+    lands((hurts / 2) * (stopped ? SKILL.through : 1), [x, z]);
+    rival.left -= hurts * (stopped ? SKILL.through : 1);
+    rival.recoil = stopped ? 0.3 : Math.min(1.3, 0.6 + hurts * 0.35);
+    if (stopped) {
+      rival.covers = SKILL.covers;
+      rival.wait = Math.min(rival.wait, 0.25);
+      if (rival.left > 0) return;
+    }
     // A blow that lands stops the one that was coming.
     rival.swing.blow = null;
     rival.wait = Math.max(rival.wait, 0.35);
@@ -162,7 +206,7 @@ export class Brawl {
     crowd.hold(m);
     const dice = Math.random();
     const fights = dice < NERVE.fights;
-    const rival = { m, swing: new Swing(), left: fights ? HOLDS.fights : HOLDS.others, recoil: 0, wait: 0.7, calm: 0, next: 0 };
+    const rival = { m, swing: new Swing(), left: fights ? HOLDS.fights : HOLDS.others, recoil: 0, wait: 0.6, calm: 0, next: 0, covers: 0 };
     this.rivals.set(m, rival);
     says(m, fights ? "fights" : "hit");
     if (fights) return rival;
@@ -181,6 +225,7 @@ export class Brawl {
     const gap = Math.hypot(dx, dz);
     rival.recoil *= Math.exp(-dt * 6);
     rival.calm += dt;
+    rival.covers = Math.max(0, rival.covers - dt);
     const over = rival.next ? rival.calm > 0.55 : gap > RIVAL.leaves || rival.calm > RIVAL.calms;
     if (over) {
       this.rivals.delete(m);
@@ -195,11 +240,12 @@ export class Brawl {
     crowd.stand(m, [nx, nz]);
     m.human.walk(Math.max(0, wants), dt);
     if (rival.next) m.human.spar({ guard: 0, blow: null, reach: 0, recoil: rival.recoil });
-    else m.human.spar({ guard: 1, blow: swing.blow, reach: swing.reach, recoil: rival.recoil });
+    else m.human.spar({ guard: 1, blow: swing.blow, reach: swing.reach, recoil: rival.recoil, block: Math.min(1, rival.covers * 6) });
     rival.wait -= dt;
     if (rival.wait <= 0 && gap < CLOSE + 0.35) {
-      swing.start(Math.random() < 0.2 ? "kick" : Math.random() < 0.5 ? "left" : "right");
-      rival.wait = RIVAL.waits[0] + Math.random() * (RIVAL.waits[1] - RIVAL.waits[0]) + 0.4;
+      swing.start(COMBO[Math.floor(Math.random() * COMBO.length)]);
+      const again = Math.random() < SKILL.again;
+      rival.wait = 0.5 + (again ? 0 : RIVAL.waits[0] + Math.random() * (RIVAL.waits[1] - RIVAL.waits[0]));
     }
     const blow = swing.animate(dt);
     if (!blow || d2([p.x, p.z], [nx, nz]) > BLOWS[blow].reach || p.h > 0.5) return;
