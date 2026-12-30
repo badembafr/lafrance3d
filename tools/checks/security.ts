@@ -11,6 +11,7 @@ const ALLOWED: [RegExp, RegExp][] = [
   [/^src\//, /\.(ts|css)$/],
   [/^public\/materials\//, /\.(webp|ktx2|json)$/],
   [/^public\/(zones|surroundings)\//, /\.(webp|json)$/],
+  [/^public\/sounds\//, /\.(mp3|json)$/],
   [/^public\/models\//, /\.json$/],
   [/^public\/fonts\//, /\.(woff2|txt)$/],
   [/^public\/(images\/[\w-]+\.jpg|icon\.svg)$/, /./],
@@ -96,7 +97,26 @@ function code(f: RepoFile): Defect[] {
   return defects;
 }
 
-/** An image or a font that is not one, or that has something appended to it. */
+/** Bits per second and samples per second of MPEG 1 and MPEG 2 sound, layer 3, in the order of their headers. */
+const MPEG = {
+  1: { kbps: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], hertz: [44100, 48000, 32000], samples: 144 },
+  2: { kbps: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], hertz: [22050, 24000, 16000], samples: 72 },
+};
+/** A sound is read slice by slice to its very end: nothing before, between or after them, no title, no picture, no message. */
+export function isPlainSound(o: Buffer): boolean {
+  let at = 0;
+  while (at + 4 <= o.length) {
+    const [a, b, c] = [o[at], o[at + 1], o[at + 2]];
+    if (a !== 0xff || (b & 0xe6) !== 0xe2 || !((b >> 3) & 2)) return false;
+    const { kbps, hertz, samples } = MPEG[(b >> 3) & 1 ? 1 : 2];
+    const [rate, frequency] = [kbps[c >> 4], hertz[(c >> 2) & 3]];
+    if (!rate || !frequency) return false;
+    at += Math.floor((samples * rate * 1000) / frequency) + ((c >> 1) & 1);
+  }
+  return o.length > 0 && at === o.length;
+}
+
+/** An image, a sound or a font that is not one, or that has something appended to it. */
 function binary({ filePath: path, bytes: o }: RepoFile): Defect[] {
   if (/\.(webp|woff2|jpg)$/.test(path) && o.length < 16) return [{ filePath: path, message: "empty or broken file" }];
   if (path.endsWith(".webp")) {
@@ -111,6 +131,7 @@ function binary({ filePath: path, bytes: o }: RepoFile): Defect[] {
     );
     if (Math.max(0, ...ends) !== o.length) return [{ filePath: path, message: "not a KTX2 texture, or it holds something else" }];
   }
+  if (path.endsWith(".mp3") && !isPlainSound(o)) return [{ filePath: path, message: "not a plain MP3 sound, or it holds something else" }];
   if (path.endsWith(".woff2") && (o.toString("latin1", 0, 4) !== "wOF2" || o.readUInt32BE(8) !== o.length)) {
     return [{ filePath: path, message: "not a WOFF2 font, or it holds something else" }];
   }

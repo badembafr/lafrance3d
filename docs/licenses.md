@@ -6,7 +6,7 @@ This page is a working rule, not legal advice.
 
 **What is not ours keeps its own license**: map data from OpenStreetMap stays under ODbL and can be reused by anyone, even for business; the same goes for each file of `ASSETS.csv`. Never write that the license of the code covers them.
 
-**Allowed licenses, for what you add:** Own work, CC0 1.0, Public domain, MIT, Apache 2.0, OFL 1.1, CC BY 3.0, CC BY 4.0, CC BY-SA 4.0 (models only: the file and its changes keep that license), Licence Ouverte 2.0 (etalab-2.0), ODbL 1.0 (map data only). The author must be credited.
+**Allowed licenses, for what you add:** Own work, CC0 1.0, Public domain, MIT, Apache 2.0, OFL 1.1, CC BY 3.0, CC BY 4.0, CC BY-SA 4.0 (3D models and recorded voices only: the file and its changes keep that license), Licence Ouverte 2.0 (etalab-2.0), ODbL 1.0 (map data only). The author must be credited.
 
 **Refused:** NC and ND licenses, "free for personal use", unknown license, screenshots of games or films, anything from Google.
 

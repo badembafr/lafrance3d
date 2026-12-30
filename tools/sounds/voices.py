@@ -33,6 +33,13 @@ VOICES = {
     "woman-2": ("upmc", 0),
     "man-1": ("upmc", 1),
 }
+"""Other people, made from the same recordings: whose, tone, size of the throat, pace. A larger throat is an older or heavier person."""
+CHARACTERS = {
+    "man-2": ("man-1", 0.82, 0.9, 0.9),
+    "man-3": ("man-1", 1.2, 1.09, 1.1),
+    "woman-3": ("woman-2", 0.84, 0.92, 0.92),
+    "woman-4": ("woman-1", 1.14, 1.08, 1.08),
+}
 # speed, how free the voice is, tone, width of the melody, brightness in decibels, takes
 MOODS = {
     "calm": (1.0, 0.7, 1.0, 1.15, 0, 3),
@@ -92,6 +99,45 @@ def act(sound, tone, width):
     middle = np.exp(np.median(np.log(f0[voiced])))
     f0[voiced] = np.clip(middle * tone * (f0[voiced] / middle) ** width, 65, 560)
     return pyworld.synthesize(f0, envelope, breath, RATE).astype(np.float32)
+
+
+def another(sound, tone, throat, pace):
+    """The same sentence said by somebody else: the tone, the resonances of the throat and the pace change, each on its own."""
+    x, f0, t = melody(sound)
+    envelope = pyworld.cheaptrick(x, f0, t, RATE)
+    breath = pyworld.d4c(x, f0, t, RATE)
+    bins = np.arange(envelope.shape[1])
+    warp = lambda rows: np.array([np.interp(bins / throat, bins, row) for row in rows])
+    said = pyworld.synthesize(np.where(f0 > 0, np.clip(f0 * tone, 60, 560), 0), warp(envelope).copy(order="C"), warp(breath).copy(order="C"), RATE, 5.0 / pace)
+    return said.astype(np.float32)
+
+
+def heard_from(piece):
+    """The samples of one sentence of an MP3."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", "-", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-"], input=piece, capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32)
+
+
+def characters(index, sentences):
+    for name, (whose, tone, throat, pace) in CHARACTERS.items():
+        for part, list_ in sentences.items():
+            sound = (OUT / f"{whose}-{part}.mp3").read_bytes()
+            whole = b""
+            places = {}
+            before, there = said_before(f"{name}-{part}")
+            for sentence in list_:
+                text = sentence["text"]
+                start, length = there.get(text) or index[f"{whose}-{part}"][text]
+                piece = (before if text in there else sound)[start : start + length]
+                if text not in there:
+                    with tempfile.NamedTemporaryFile(suffix=".mp3") as file:
+                        finish(another(heard_from(piece), tone, throat, pace), 0, file.name)
+                        piece = Path(file.name).read_bytes()
+                places[text] = [len(whole), len(piece)]
+                whole += piece
+            (OUT / f"{name}-{part}.mp3").write_bytes(whole)
+            index[f"{name}-{part}"] = places
+            print(name, part, len(whole) // 1000, "KB", flush=True)
 
 
 def finish(sound, bright, file):
@@ -161,6 +207,8 @@ def main(folder, only):
                     print(name, part, n, len(whole) // 1000, "KB", flush=True)
             (OUT / f"{name}-{part}.mp3").write_bytes(whole)
             index[f"{name}-{part}"] = places
+    if not only:
+        characters(index, sentences)
     file = OUT / "voices.json"
     known = json.loads(file.read_text()) if file.exists() else {}
     file.write_text(json.dumps({**known, **index}, ensure_ascii=False, separators=(",", ":")) + "\n")

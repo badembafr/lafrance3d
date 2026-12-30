@@ -28,3 +28,11 @@ public/materials/wear.webp,La France 3D contributors,Own work,
 public/zones/93-seine-saint-denis/saint-denis/canal/quay-facade*,Seine-Saint-Denis department (Panoramax),Licence Ouverte 2.0,https://panoramax.fr
 public/zones/*,IGN and OpenStreetMap contributors,ODbL 1.0,https://www.openstreetmap.org/copyright
 public/surroundings/*,IGN (LiDAR HD; BD ORTHO; BD TOPO),Licence Ouverte 2.0,https://cartes.gouv.fr
+public/sounds/voices/woman-1-*.mp3,SIWIS French Speech Synthesis Database (Honnet / Lazaridis / Garner / Yamagishi) and Piper,CC BY 4.0,https://datashare.ed.ac.uk/handle/10283/2353
+public/sounds/voices/woman-2-*.mp3,UPMC Jessica corpus for MaryTTS and Piper,CC BY-SA 4.0,https://github.com/marytts/upmc-jessica-data
+public/sounds/voices/man-1-*.mp3,UPMC Pierre corpus for MaryTTS and Piper,CC BY-SA 4.0,https://github.com/marytts/upmc-pierre-data
+public/sounds/voices/voices.json,La France 3D contributors,Own work,
+public/sounds/voices/woman-4-*.mp3,SIWIS French Speech Synthesis Database (Honnet / Lazaridis / Garner / Yamagishi) and Piper,CC BY 4.0,https://datashare.ed.ac.uk/handle/10283/2353
+public/sounds/voices/woman-3-*.mp3,UPMC Jessica corpus for MaryTTS and Piper,CC BY-SA 4.0,https://github.com/marytts/upmc-jessica-data
+public/sounds/voices/man-2-*.mp3,UPMC Pierre corpus for MaryTTS and Piper,CC BY-SA 4.0,https://github.com/marytts/upmc-pierre-data
+public/sounds/voices/man-3-*.mp3,UPMC Pierre corpus for MaryTTS and Piper,CC BY-SA 4.0,https://github.com/marytts/upmc-pierre-data

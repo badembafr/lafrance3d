@@ -116,7 +116,7 @@ const FASTER = 6;
 /** People leap away from a vehicle this long before it reaches them, in seconds: earlier, they would seem to know what the player is about to do. */
 const REFLEX = 0.85;
 /** They step aside from a slow one, leap from a fast one, and dive if there is no time left; in m/s. */
-const LEAP = { calm: 1.9, usual: 3.4, most: 5.4, slow: 3 };
+const LEAP = { calm: 1.9, usual: 3.4, most: 4.3, slow: 3 };
 /** Nobody walks back to where a car nearly hit them: they wait this long, in seconds, as long as it rolls this close, in meters. */
 const WARY = { waits: 2.2, near: 9 };
 /** Faster than this, in m/s, whoever runs into somebody makes them stagger, then fall. */
@@ -137,13 +137,17 @@ const KNOCKS = { from: 2.2, cost: 0.3, body: 0.24 };
 /** After a fall, people limp for this long, in seconds, at this share of their pace. */
 const LIMPS = { time: 22, pace: 0.62 };
 /** Hit faster than this, in m/s, people do not get up while somebody is there: they stay down this long at least, in seconds. */
-const OUT = { from: 7.5, least: 30, beaten: 14 };
+const OUT = { from: 3.4, least: 40, beaten: 18 };
+/** Nobody gets up in front of whoever knocked them down: not while they are this close, in meters. */
+const DARES = 16;
 /** Height of the seat of a bike above the feet of whoever falls from it, in meters. */
 const SADDLE = 0.35;
 /** Those who sit or wait near a fight and stand up to run away, at most. */
 const RISE = 3;
 /** Who sees an accident from this close, in meters, runs away or stops to look; so many of them run. */
-const SHOCK = { reach: 18, runs: 0.55, fight: 0.8 };
+const SHOCK = { reach: 18, runs: 0.55, fight: 0.8, beside: 8 };
+/** Farther than this from their path, in meters, people walk back to it; farther than that, they belong somewhere else. */
+const ASTRAY = { from: 0.45, most: 40 };
 /** Nobody moves in the instant they see a car come: this long at least, and at most, in seconds. From behind, half of them notice nothing; on the phone, nobody does. */
 const SURPRISE = { least: 0.22, most: 0.6, behind: 0.5 };
 /** One in so many talks on the phone while walking, and one in so many reads it. */
@@ -511,6 +515,7 @@ export class Crowd {
       dt,
       { ground, push: (p, radius) => walls.pushOut(p, radius, true) },
       near.map((o) => bumperOf(o, ground(o.x, o.z))),
+      this.rush !== null && d2([this.rush.x, this.rush.z], [x, z]) < DARES,
     );
     const { position: p } = m.human.group;
     m.human.detail(0);
@@ -548,7 +553,14 @@ export class Crowd {
   /** Those around an accident run away from it, or stop and look, some of them through their phone. */
   private shock(victim: Walker, speed: number) {
     const at = position(victim);
+    // Whoever walked with them is on their own now.
+    for (const m of this.walkers)
+      if (m.follow === victim) {
+        m.follow = null;
+        this.backOnPath(m, position(m));
+      }
     this.panic(victim, at, SHOCK.runs);
+    this.rouse(at, SHOCK.beside);
     if (speed > LEAP.slow) {
       const witness = this.walkers.find((m) => m !== victim && m.stares && d2(position(m), at) < SHOCK.reach);
       if (witness) this.around.says(witness, "shocked");
@@ -557,7 +569,11 @@ export class Crowd {
   /** Somebody has just been hit: most of those who see it run away from whoever did it, those who sat or waited too. */
   alarm(victim: Walker, from: V2) {
     this.panic(victim, from, SHOCK.fight);
-    const near = this.frozen.filter(({ x, z }) => d2([x, z], from) < SHOCK.reach).sort((a, b) => d2([a.x, a.z], from) - d2([b.x, b.z], from));
+    this.rouse(from, SHOCK.reach);
+  }
+  /** Those who sat or waited stand up and run away. */
+  private rouse(from: V2, reach: number) {
+    const near = this.frozen.filter(({ x, z }) => d2([x, z], from) < reach).sort((a, b) => d2([a.x, a.z], from) - d2([b.x, b.z], from));
     for (const resident of near.slice(0, RISE)) {
       const m = this.uproot(resident);
       if (!m) return;
@@ -565,12 +581,13 @@ export class Crowd {
       this.runFrom(m, from);
     }
   }
-  /** `runs`: share of those who run. */
+  /** `runs`: share of those who run; right beside, everybody does. */
   private panic(victim: Walker, at: V2, runs: number) {
     for (const m of this.walkers) {
       if (m === victim || m.follow || this.falls.has(m) || this.held.has(m)) continue;
-      if (d2(position(m), at) > SHOCK.reach || !m.human.group.visible) continue;
-      if (this.random() < runs) this.runFrom(m, at);
+      const d = d2(position(m), at);
+      if (d > SHOCK.reach || !m.human.group.visible) continue;
+      if (d < SHOCK.beside || this.random() < runs) this.runFrom(m, at);
       else if (!m.passage?.road) {
         Object.assign(m, { pause: 5 + this.random() * 5, stares: at });
         m.human.pastime = SHOCKED[Math.floor(this.random() * SHOCKED.length)];
@@ -731,9 +748,9 @@ export class Crowd {
     m.side = m.aim = m.shifted;
     m.v = Math.abs(m.v) * (random() < 0.68 ? toFocus : -toFocus);
     m.heading = q.heading + (m.v < 0 ? Math.PI : 0);
-    m.human.group.position.set(q.x, 0, q.z);
     // Whoever left the street does not come back: somebody else does.
     for (const one of this.walkers.filter((o) => o === m || o.follow === m)) {
+      one.human.group.position.set(q.x, 0, q.z);
       const { name, look } = this.someone(this.walkers.filter((o) => d2(position(o), [q.x, q.z]) < 25).map((o) => o.human.name));
       one.human.become(name, look);
       const dice = random();
@@ -1091,8 +1108,12 @@ export class Crowd {
     // Around a corner, people walk to their new path instead of jumping onto it.
     const jump = d2([x, z], [px, pz]);
     const { leap } = m.follow ?? m;
-    const stride = (leap.t > 0 ? leap.v * 1.3 : paceOf(m) + SIDEWAYS) * dt;
-    if (jump > stride && jump < 3) [x, z] = [px + ((x - px) * stride) / jump, pz + ((z - pz) * stride) / jump];
+    const astray = leap.t <= 0 && jump > ASTRAY.from && jump < ASTRAY.most;
+    const back: V2 = [x - px, z - pz];
+    // Pushed far from it, they walk back on their own feet, once they have seen enough.
+    const speed = leap.t > 0 ? leap.v : astray ? (m.pause > 0 || m.listening ? 0 : Math.max(paceOf(m), m.hurry > 0 ? 2.6 : 1.3)) : paceOf(m);
+    const stride = (leap.t > 0 ? leap.v * 1.3 : astray ? speed : speed + SIDEWAYS) * dt;
+    if (jump > stride && jump < ASTRAY.most) [x, z] = [px + (back[0] * stride) / jump, pz + (back[1] * stride) / jump];
     const y = this.place.ground(x, z);
     group.position.set(x, y, z);
     const dodging = m.pace > 0.2 ? clamp((m.aim - m.side) * 0.9, -0.6, 0.6) : 0;
@@ -1104,7 +1125,9 @@ export class Crowd {
       ? Math.atan2(leap.z, leap.x)
       : looks
         ? Math.atan2(looks[1] - z, looks[0] - x)
-        : q.heading + (m.v < 0 ? Math.PI - dodging : dodging);
+        : astray
+          ? Math.atan2(back[1], back[0])
+          : q.heading + (m.v < 0 ? Math.PI - dodging : dodging);
     m.heading += wrapAngle(wanted - m.heading) * Math.min(1, dt * (runs ? 14 : 5));
     group.rotation.y = -m.heading;
     m.shadow.position.set(group.position.x, y + 0.03, group.position.z);
@@ -1123,7 +1146,7 @@ export class Crowd {
       m.hurt -= dt * every;
       m.human.limps = m.hurt > 0;
     }
-    m.human.walk(leap.t > 0 ? leap.v : paceOf(m), dt * every);
+    m.human.walk(speed, dt * every);
     if (m.sways && distance < DETAILS[1]) m.human.spar({ guard: 0, blow: null, reach: 0, recoil: m.sways });
   }
 }
