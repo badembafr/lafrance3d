@@ -150,10 +150,10 @@ export async function loadZone(id: string): Promise<Zone | null> {
 /** Rectangle of a district of a chain, as the list of the home page gives it. */
 export const frameOfEntry = ({ frame }: Entry): Frame | null => (frame ? { x0: frame[0], z0: frame[1], x1: frame[2], z1: frame[3] } : null);
 
-/** The other districts of the same chain. */
+/** The districts of the same chain, this one too: the player leaves it and comes back. */
 export const linked = (entries: Entry[], id: string) => {
   const chain = entries.find((e) => e.id === id)?.chain;
-  return chain ? entries.filter((e) => e.chain === chain && e.id !== id) : [];
+  return chain ? entries.filter((e) => e.chain === chain) : [];
 };
 
 /** Several districts that touch, as one. What crosses their common side is in the files of both: the one that holds its middle is right. */

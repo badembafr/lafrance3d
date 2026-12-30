@@ -310,6 +310,10 @@
   font-weight: 700;
   font-size: 15px;
 }
+.scene.urgent .prompts kbd {
+  border-color: rgb(23 17 10 / 0.55);
+  color: inherit;
+}
 .scene.urgent .prompts button:nth-child(2) {
   display: none;
 }

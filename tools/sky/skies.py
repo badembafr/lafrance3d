@@ -71,4 +71,5 @@ for name, el, az, co, g, n in (
         a[max(0, y - 6) : y + 6, max(0, x - 6) : x + 6, 3].mean().round(3),
     )
     Image.fromarray(np.round(np.clip(im, 0, 255)).astype(np.uint8)).save(O + f"sky-{name}.webp", quality=86, method=5)
+    Image.open(O + f"sky-{name}.webp").resize((3072, 768), Image.LANCZOS).save(O + f"sky-{name}-small.webp", quality=86, method=6)  # for phones
     print(os.path.getsize(O + f"sky-{name}.webp") // 1000, "KB")

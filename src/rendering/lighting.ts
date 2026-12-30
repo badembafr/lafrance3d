@@ -243,6 +243,16 @@ export class PlaceLight {
     return mine;
   }
   /** Frees the memory of the graphics card. */
+  /** Gives back the volumes of the other times of day. */
+  keepOnly(m: TimeOfDay) {
+    if (!this.ready.has(m)) return;
+    for (const [other, texture] of this.ready) {
+      if (other === m) continue;
+      texture.dispose();
+      this.ready.delete(other);
+      this.volumes.delete(other);
+    }
+  }
   dispose() {
     for (const texture of this.ready.values()) texture.dispose();
     this.uniforms.lamps.value?.dispose();

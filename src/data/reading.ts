@@ -1,11 +1,36 @@
 /** A phone loses its network in a tunnel and finds it back: a file that did not come is asked again after these waits, in seconds. */
 const WAITS = [0.6, 1.5, 3.5];
 
+/** Nothing comes any more for so many milliseconds: the network was lost without a word, as when a phone wakes up. It is asked again. */
+const SILENCE = 12_000;
+
+/** Reads a file to its end, and gives up as soon as nothing comes any more. */
+async function whole(path: string, priority: RequestPriority): Promise<Response> {
+  const quit = new AbortController();
+  let silence = setTimeout(() => quit.abort(), SILENCE);
+  try {
+    const response = await fetch(path, { priority, signal: quit.signal });
+    if (!response.ok || !response.body) return response;
+    const pieces: Uint8Array<ArrayBuffer>[] = [];
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      pieces.push(value);
+      clearTimeout(silence);
+      silence = setTimeout(() => quit.abort(), SILENCE);
+    }
+    return new Response(new Blob(pieces, { type: response.headers.get("content-type") ?? "" }));
+  } finally {
+    clearTimeout(silence);
+  }
+}
+
 /** The only place in the project that reads files, always on this site: an outside address is refused. */
 async function read(path: string, priority: RequestPriority = "auto"): Promise<Response> {
   if (!/^[a-z0-9][\w./-]*$/i.test(path) || path.includes("..")) throw new Error(`path refused: ${path}`);
   for (let k = 0; ; k++) {
-    const response = await fetch(path, { priority }).catch((e) => {
+    const response = await whole(path, priority).catch((e) => {
       if (k === WAITS.length) throw e;
     });
     if (response?.ok) return response;

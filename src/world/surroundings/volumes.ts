@@ -49,15 +49,18 @@ export class Volumes {
   clear(taken: (p: V2) => boolean) {
     for (const { mesh, triangles, pieces } of this.batches) {
       const index = mesh.geometry.index!;
+      // The page has given its copy back to save memory: a new one is written, whole.
+      const kept = new Uint32Array(triangles.length);
       let n = 0;
       for (const { marks, from, count, walls } of pieces) {
         const area = marks.reduce((t, m) => t + m.area, 0);
         const gone = marks.reduce((t, m) => t + (taken(m.p) ? m.area : 0), 0) > area / 2;
         for (const k of walls) this.walls.lift(k, !gone);
         if (gone) continue;
-        (index.array as Uint32Array).set(triangles.subarray(from, from + count), n);
+        kept.set(triangles.subarray(from, from + count), n);
         n += count;
       }
+      index.array = kept;
       index.needsUpdate = true;
       mesh.geometry.setDrawRange(0, n);
       mesh.userData.empty = n === 0;

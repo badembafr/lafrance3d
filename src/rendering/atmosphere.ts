@@ -34,11 +34,11 @@ const FRAG = `
 const skies: Partial<Record<TimeOfDay, THREE.Texture>> = {};
 const underway = new Map<TimeOfDay, Promise<void>>();
 
-/** Loads the sky of a time of day; only once, even if asked again. */
+/** Loads the sky of a time of day; only once, even if asked again. A phone has its own small pictures: opening a large one takes 64 MB, enough to lose the page. */
 function loadSky(timeOfDay: TimeOfDay, lite: boolean) {
   const already = underway.get(timeOfDay);
   if (already) return already;
-  const load = readTexture(`materials/sky-${timeOfDay}.webp`, lite ? 3072 : 0).then((texture) => {
+  const load = readTexture(`materials/sky-${timeOfDay}${lite ? "-small" : ""}.webp`, lite ? 3072 : 0).then((texture) => {
     texture.colorSpace = THREE.NoColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -47,6 +47,16 @@ function loadSky(timeOfDay: TimeOfDay, lite: boolean) {
   load.catch(() => underway.delete(timeOfDay)); // a network failure does not rule out this time of day: it can be tried again
   underway.set(timeOfDay, load);
   return load;
+}
+
+/** Gives back every other sky. */
+function keepOnly(timeOfDay: TimeOfDay) {
+  for (const m of Object.keys(skies) as TimeOfDay[]) {
+    if (m === timeOfDay) continue;
+    skies[m]?.dispose();
+    delete skies[m];
+    underway.delete(m);
+  }
 }
 
 /** Sun shadows: the near zone follows each frame, the far zone is redrawn from time to time. */
@@ -306,7 +316,11 @@ export class Atmosphere {
     this.scene.environment = target.texture;
     this.target?.dispose();
     this.target = target;
+    // A phone keeps one time of day at once: the others come back in an instant from its own storage.
     this.rain.visible = r.rain > 0;
+    if (!this.mobile || !skies[m]) return;
+    keepOnly(m);
+    for (const place of this.places) place.keepOnly(m);
   }
   /** Range of the sharp shadows: short in the street, long from the sky. */
   range(d0: number) {

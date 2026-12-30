@@ -1,6 +1,7 @@
 import { reachable } from "./data/reading.ts";
 import { type Entry, loadIndex, loadZone } from "./data/zone.ts";
-import type { Bookmark, Session } from "./game/session.ts";
+import { type Bookmark, forget, interrupted } from "./game/bookmark.ts";
+import type { Session } from "./game/session.ts";
 import { Home } from "./home/home.ts";
 import { PROJECT } from "./project.ts";
 import { painted } from "./shared/pacing.ts";
@@ -94,7 +95,10 @@ async function attempt(id: string): Promise<unknown> {
     if (session.stopped) session = await prepare(id); // the graphics card failed behind the home page
     if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
     await session.refresh();
-    session.begin();
+    // The phone had closed the page by itself: the player goes on from the same place.
+    const place = interrupted();
+    if (place?.id === id) session.resume(place);
+    else session.begin();
     home?.fadeOut();
     home = null;
     opened(session);
@@ -107,6 +111,7 @@ async function attempt(id: string): Promise<unknown> {
 function opened(session: Session) {
   current = session;
   close = () => {
+    forget();
     session.stop();
     game.replaceChildren();
     preparation = current = null;
@@ -178,8 +183,14 @@ async function navigate() {
   const zones = await loadIndex();
   const requested = decodeURIComponent(location.hash.slice(1));
   const asPlan = requested.endsWith("-plan");
-  const id = asPlan ? requested.slice(0, -5) : requested;
+  let id = asPlan ? requested.slice(0, -5) : requested;
   const known = zones.some((z) => z.id === id);
+  // They may have walked into the next district since.
+  const lost = known && !asPlan && !home && !preparation ? interrupted() : null;
+  if (lost && lost.id !== id && zones.some((z) => z.id === lost.id)) {
+    id = lost.id;
+    history.replaceState(null, "", `#${id}`);
+  }
   if (!known && home) return; // plain anchor of the home page
   if (known && !asPlan && preparation?.id === id && !home) return;
   close();
@@ -199,4 +210,6 @@ async function navigate() {
 
 addEventListener("hashchange", () => void navigate());
 addEventListener("popstate", () => void navigate());
+// Leaving on purpose is not an accident.
+addEventListener("pagehide", forget);
 await navigate();

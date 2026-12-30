@@ -270,9 +270,9 @@
 }
 .home .row {
   display: grid;
-  grid-template-columns: 104px 1fr auto;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-height: 54px;
   padding: 6px 10px 6px 22px;
   font-size: 14px;
@@ -315,13 +315,13 @@
   white-space: nowrap;
 }
 .home .choice.colors {
-  gap: 9px;
-  padding: 3px 6px;
+  gap: 7px;
+  padding: 3px 4px;
   background: none;
 }
 .home .choice.colors span {
-  width: 26px;
-  min-height: 26px;
+  width: 24px;
+  min-height: 24px;
   padding: 0;
   border: 1px solid rgb(255 255 255 / 0.3);
   border-radius: 50%;
@@ -741,7 +741,7 @@
 /* The settings of the menu, on any phone. */
 @media (max-width: 860px), (max-height: 480px) {
   .home .row {
-    grid-template-columns: 76px 1fr auto;
+    grid-template-columns: 76px minmax(0, 1fr) auto;
     gap: 6px;
     min-height: 47px;
     padding: 3px 4px 3px 14px;

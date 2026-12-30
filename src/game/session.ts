@@ -44,6 +44,7 @@ import { closest, streets } from "../world/street/network.ts";
 import { puddleAt } from "../world/street/puddles.ts";
 import { Surroundings } from "../world/surroundings/surroundings.ts";
 import { Bike, shadow } from "./bike.ts";
+import { type Bookmark, remember } from "./bookmark.ts";
 import { Brawl } from "./brawl.ts";
 import { GameCamera } from "./camera.ts";
 import { Canal } from "./canal.ts";
@@ -74,6 +75,8 @@ import { sayAloud } from "./voice.ts";
 const PAUSE_MS = 1500;
 const MAX_STEP = 0.05;
 const DASHBOARD_REFRESH_MS = 100;
+/** The place of the player is written down this often, in case the phone closes the page. */
+const NOTES_MS = 2500;
 /** Behind the home page, long work stops this often to let the page move, in milliseconds. */
 const LOADING_MS = 40;
 /** In meters. */
@@ -102,16 +105,6 @@ const remembered = <T extends string>(key: string, list: [T, string][], fallback
   const v = storage.read(key) as T;
   return list.some(([x]) => x === v) ? v : fallback;
 };
-
-/** Where the player was when the district had to be rebuilt. */
-export interface Bookmark {
-  mode: Mode;
-  x: number;
-  z: number;
-  heading: number;
-  bare: boolean;
-  panel: boolean;
-}
 
 /** Loading progress, from 0 to 1. */
 export type Progress = (part: number) => void;
@@ -154,7 +147,7 @@ export async function prepareSession(root: HTMLElement, zone: Zone, progress: Pr
   const atmosphere = new Atmosphere(scene, renderer, mobile, lite);
   const timeOfDay = remembered("timeOfDay", TIMES_OF_DAY, "golden");
   const links = linked(await loadIndex(), zone.id);
-  const neighbors = links.flatMap((entry) => frameOfEntry(entry) ?? []);
+  const neighbors = links.flatMap((entry) => (entry.id === zone.id ? [] : (frameOfEntry(entry) ?? [])));
   const pace = () => LOADING_MS;
   const around = Surroundings.around(zone.frame, { origin: zone.origin, districts: [zone.frame, ...neighbors], lite: mobile }, pace);
   const [scenery, car] = await Promise.all([
@@ -659,7 +652,7 @@ export class Session {
 
   private enter(district: Scenery) {
     this.country.enter(district);
-    this.dashboard.announce(district.zone.name);
+    this.dashboard.enter(district.zone.place);
   }
 
   /** The map has grown or shrunk: streets, maps and names follow. */
@@ -1205,7 +1198,13 @@ export class Session {
     this.journey.watch(this.mode === "flyover" ? [target.x, target.z] : [this.player.x, this.player.z], this.time);
     if (this.mode !== "flyover") this.show();
     this.listening();
+    if (instant - this.noted < NOTES_MS) return;
+    this.noted = instant;
+    // Whoever rides, sails or swims comes back on foot, on the nearest ground.
+    if (this.mode !== "flyover" && this.mode !== "tour" && !this.elsewhere) remember(this.country.here.zone.id, this.bookmark());
   }
+  /** Last time the place of the player was written down. */
+  private noted = 0;
 
   /** Lets `dt` seconds go by in the city. */
   advance(dt: number) {

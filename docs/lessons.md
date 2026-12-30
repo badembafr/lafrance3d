@@ -116,3 +116,7 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | A car hit a bus and a moped the same way | everything that moves was a wall | `met` in `riding.ts`, `shoving.ts`: two bodies share a blow according to their weight |
 | Somebody who got up beside a tram was knocked down again | the tram left at the same moment | `SHIELD` in `session.ts` |
 | A test that moves the car elsewhere loses all its speed | the change of height is taken for a curb | set `wheelHeights` to `null` when a script places the car |
+| On a phone, the district one had left never came back, and then no other opened | the page had given its lists back to save memory, and a district that opens wrote in one of them; the first district was missing from the list of those to open again | `volumes.ts` writes a new list; `linked` in `zone.ts` holds every district of the chain. Tests `give-back`, `journey` |
+| Loading stopped for ever after the network was lost | a request that gets no answer never fails by itself | `reading.ts` gives up after 12 seconds of silence and asks again |
+| Changing the time of day closed the page on a phone | four skies of 64 MB each stayed in memory | small skies on phones, one at a time: `keepOnly` in `atmosphere.ts` |
+| A phone short of memory opens the page again from the sky | nothing was written down | `bookmark.ts`: the player goes on from the same place |
