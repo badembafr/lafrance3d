@@ -34,6 +34,7 @@ import { forgetPictures, morePeople } from "../world/life/human.ts";
 import { PlayerOnFoot } from "../world/life/player-on-foot.ts";
 import { Shards } from "../world/life/shards.ts";
 import { findSidewalks } from "../world/life/sidewalks.ts";
+import { Sparks } from "../world/life/sparks.ts";
 import { MODULES } from "../world/life/tramset.ts";
 import { loadMaterialMaps, MATERIAL_FILES } from "../world/material-maps.ts";
 import { Spray } from "../world/nature/spray.ts";
@@ -63,6 +64,7 @@ import { Places } from "./places.ts";
 import { Rides } from "./rides.ts";
 import { type Circle, climb, fall, followCircuit, ride, type Terrain, walk } from "./riding.ts";
 import { defaultSettings, keep, readSettings, type Settings, withQuality } from "./settings.ts";
+import { Soundness } from "./soundness.ts";
 import { Sounds } from "./sounds.ts";
 import { planeOf, underWheels } from "./stance.ts";
 import { lean, type Mode, newCyclist, newWalker, SEEDS, WHEELBASE } from "./state.ts";
@@ -285,6 +287,7 @@ export class Session {
   private readonly spray = new Spray();
   private readonly clouds = new Clouds();
   private readonly shards: Shards;
+  private readonly sparks: Sparks;
   private readonly blocks: Shards;
   /** Puffs of a hurt motor still to come. */
   private fumes = 0;
@@ -314,6 +317,7 @@ export class Session {
   private readonly pace = new Pace();
   /** Ground under the front and rear axles at the last step, while driving. */
   private wheelHeights: [number, number] | null = null;
+  private readonly sound = { car: new Soundness("car"), bike: new Soundness("bike"), body: new Soundness("walker") };
   private lastDashboard = 0;
   private lastStep = 0.016;
   private turn = 0;
@@ -545,8 +549,18 @@ export class Session {
     );
     this.marks = new TireMarks(() => car.dimensions, this.terrain.ground, this.clouds, country.grass);
     this.shards = new Shards(mobile, country.street);
+    this.sparks = new Sparks(mobile, country.street);
     this.blocks = new Shards(mobile, country.street, true);
-    scene.add(this.lights.glints.mesh, this.marks.group, this.torn.mesh, this.spray.group, this.clouds.points, this.shards.mesh, this.blocks.mesh);
+    scene.add(
+      this.lights.glints.mesh,
+      this.marks.group,
+      this.torn.mesh,
+      this.spray.group,
+      this.clouds.points,
+      this.shards.mesh,
+      this.sparks.mesh,
+      this.blocks.mesh,
+    );
     this.studio = this.preparePhoto();
     this.outOfReflections = this.objectsOutOfReflections();
     this.image.sun = atmosphere.sun;
@@ -867,7 +881,7 @@ export class Session {
     await this.car.become(next);
     if (this.stopped) return;
     // Another car, without the blows of the first one.
-    this.driver.damage = 0;
+    this.driver.damage = this.driver.bent = 0;
     this.driver.worn = [0, 0, 0, 0];
     this.configure(this.settings);
     this.takeSeat();
@@ -946,7 +960,7 @@ export class Session {
   /** The horn, the bell and the headlights say the same thing to everybody ahead: here I come. */
   private warn() {
     if (this.mode === "flyover") return;
-    this.traffic.warn(this.player);
+    this.traffic.warn(this.player, this.time);
     this.crowd.warn(this.player);
   }
 
@@ -1234,7 +1248,13 @@ export class Session {
     if (mode === "bike") pedal = ride(c, this.controls.read(), dt, this.terrain);
     else if (mode === "tour") followCircuit(c, this.circuit, dt, this.time, this.terrain);
     else c.v = 0;
-    if (mode === "car") this.rollOn(dt);
+    if (mode === "car") {
+      this.sound.car.check(this.driver);
+      this.rollOn(dt);
+      if (this.sound.car.check(this.driver)) this.wheelHeights = null;
+    }
+    this.sound.bike.check(c);
+    this.sound.body.check(p);
     this.marks.animate(mode === "car" ? this.driver : null, dt);
     const { aboard } = this.encounters;
     this.view.yaw += this.rides.hang(p);
@@ -1257,6 +1277,7 @@ export class Session {
     this.spray.animate(dt);
     this.clouds.animate(dt);
     this.shards.animate(dt);
+    this.sparks.animate(dt);
     this.blocks.animate(dt);
     const { x, z } = this.player;
     for (const list of [this.breakables, this.crumbling]) for (const b of list.values()) b.animate(dt, this.player);
@@ -1615,7 +1636,18 @@ export class Session {
     const [vx, vz] = [(c * dx - s * dz) * (1 + 5 * hard), (s * dx + c * dz) * (1 + 5 * hard)];
     const many = (n: number) => Math.round(n * (0.25 + hard));
     if (hard > 0.12) shards.burst("glass", many(16), ...at3(at, y + 0.1), vx, vz);
-    shards.burst("plastic", many(9), ...at3(at, y), vx, vz);
+    shards.burst("plastic", many(12), ...at3(at, y), vx, vz);
+    if (hard > 0.12) this.sparks.burst(many(narrow ? 60 : 110), ...at3(at, y - 0.1), vx * 1.3, vz * 1.3);
+    // A big one tears pieces off, bursts the radiator, and is felt in the whole view.
+    if (hard > 0.4) {
+      const { color } = this.car;
+      shards.burst("metal", many(16), ...at3(at, y), vx * 1.2, vz * 1.2);
+      shards.burst("panel", Math.round(hard * 5), ...at3(at, y), vx, vz);
+      shards.burst("panel", Math.round(hard * 4), ...at3(at, y), vx, vz, color);
+      for (let k = 0; k < 5 + hard * 9; k++)
+        clouds.puff("rubber", at[0], y + Math.random() * 0.4, at[1], 0.6 + hard, vx * 0.3, 0.9 + Math.random(), vz * 0.3);
+      this.view.shaken = Math.max(this.view.shaken, hard * 2.2);
+    }
     const tree = narrow ? this.treeAt([at[0] - (c * dx - s * dz) * 0.4, at[1] - (s * dx + c * dz) * 0.4]) : null;
     if (tree) {
       const [tx, ty, tz, tall, radius] = tree;
@@ -1651,7 +1683,7 @@ export class Session {
   private heal() {
     const { driver: a } = this;
     if (!a.damage && a.worn.every((w) => !w)) return;
-    a.damage = 0;
+    a.damage = a.bent = 0;
     a.worn = [0, 0, 0, 0];
     this.car.repair();
   }
@@ -1974,6 +2006,7 @@ export class Session {
       this.torn.mesh,
       this.spray.group,
       this.clouds.points,
+      this.sparks.mesh,
       this.shards.mesh,
       this.blocks.mesh,
       skyDome,

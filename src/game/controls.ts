@@ -153,6 +153,8 @@ export class Controls {
   }
 
   private turnHead(dx: number, dy: number) {
+    // Some browsers send a move without its size when the mouse is handed over: once added, it would never leave the view.
+    if (!Number.isFinite(dx + dy)) return;
     const speed = (this.captured ? 0.0024 : 0.005) * this.sensitivity;
     this.look.dx += dx * speed;
     this.look.dy = clamp(this.look.dy + dy * speed, -0.45, 1.15);
@@ -257,7 +259,7 @@ export class Controls {
     }
     if (e.pointerId === this.thumb.id) {
       const b = this.stick.getBoundingClientRect();
-      const reach = b.width * REACH;
+      const reach = Math.max(1, b.width * REACH);
       const x = (e.clientX - b.left - b.width / 2) / reach;
       const y = (e.clientY - b.top - b.height / 2) / reach;
       const l = Math.max(1, Math.hypot(x, y));

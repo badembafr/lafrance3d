@@ -12,6 +12,8 @@ const KINDS = {
   glass: { colors: [0xd3e6e8, 0xaccbd0, 0x8fb2b8], size: 0.024, bounces: 0.35, falls: 60 },
   plastic: { colors: [0x15161a, 0x24262b, 0x15161a, 0xa52a1f, 0xc9772a], size: 0.055, bounces: 0.4, falls: 60 },
   metal: { colors: [0x8c9196, 0x5f6468, 0xb4b9bd], size: 0.045, bounces: 0.45, falls: 60 },
+  /** Pieces of bumper and wing, large enough to be told apart. */
+  panel: { colors: [0x17181b, 0x2a2c30, 0x8f9498], size: 0.17, bounces: 0.32, falls: 60 },
   plaster: { colors: [0xd8cfbe, 0xb9ae9c, 0x8f877a], size: 0.05, bounces: 0.2, falls: 60 },
   bark: { colors: [0x5b4636, 0x43342a, 0x7a604a], size: 0.06, bounces: 0.25, falls: 60 },
   wood: { colors: [0x9a7748, 0xb08a58, 0x7c5d38], size: 0.09, bounces: 0.3, falls: 60 },

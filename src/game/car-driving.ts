@@ -12,6 +12,8 @@ export interface Handling {
   rear: number;
   /** Grip of the tires, in g. */
   grip: number;
+  /** What the brakes can do with a foot to the floor, in m/s², if the tires hold. */
+  brakes?: number;
   /** In m/s. */
   topSpeed: number;
   /** Speed reached at the redline in each gear, in m/s; none for an electric car. */
@@ -20,6 +22,11 @@ export interface Handling {
   mass?: number;
 }
 const USUAL_MASS = 1600;
+const USUAL_BRAKES = 19;
+/** A wreck keeps this share of its brakes, and pulls to the side that was hit, in radians of steering. */
+const WRECK = { brakes: 0.45, pulls: 0.075 };
+/** How fast the foot reaches the pedal, then leaves it, per second. */
+const FOOT = { presses: 16, lifts: 22 };
 
 /** The player's car. `v` is its speed along its axis, `drift` across it, `spin` around itself. */
 export interface Driver extends Mobile {
@@ -48,6 +55,8 @@ export interface Driver extends Mobile {
   impact: number;
   /** From 0, as new, to 1, a wreck that still limps home. */
   damage: number;
+  /** Which way the bent front pulls, from -1, left, to 1. */
+  bent: number;
   /** Tires, front left, front right, rear left, rear right: from 0, as new, to 1, flat. Each hard edge wears them. */
   worn: [number, number, number, number];
   /** Blows of the last step, in the frame of the car, for whoever dents it: where, which way it pushes, speed in m/s, and whether a trunk or a post digs in. */
@@ -112,6 +121,7 @@ export const newDriver = (): Driver => ({
   heaveSpeed: 0,
   impact: 0,
   damage: 0,
+  bent: 0,
   worn: [0, 0, 0, 0],
   blows: [],
 });
@@ -171,13 +181,16 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, peop
   const reversing = k.brake > 0.1 && p.v < 0.8 && !k.advance && !emergency;
   const goal = emergency ? 0 : reversing ? k.brake * 0.6 : k.advance;
   p.throttle += (goal - p.throttle) * Math.min(1, dt * (goal > p.throttle ? 9 : 16));
-  p.brake = emergency ? 1 : reversing ? 0 : k.brake;
+  const pressed = emergency ? 1 : reversing ? 0 : k.brake;
+  p.brake += (pressed - p.brake) * Math.min(1, dt * (pressed > p.brake ? FOOT.presses : FOOT.lifts));
+  if (p.brake < 0.01) p.brake = 0;
 
   // Steering: full lock when parking, a few degrees on the highway, and quicker to straighten than to turn. It helps catch a slide.
   const lock = clamp(0.7 / (1 + (Math.abs(p.v) / 19) ** 1.7), 0.07, 0.7);
   const catching = Math.abs(p.v) > 6 ? clamp(Math.atan2(p.drift, Math.abs(p.v)) * 0.75, -0.42, 0.42) : 0;
   // A flat tire drags the car to its side.
-  const drags = (fr - fl + (rr - rl) * 0.4) * 0.055 * clamp(p.v / 6, 0, 1);
+  const bent = p.bent * p.damage * (0.25 + p.brake) * WRECK.pulls;
+  const drags = ((fr - fl + (rr - rl) * 0.4) * 0.055 + bent) * clamp(p.v / 6, 0, 1);
   const wanted = clamp(k.turn, -1, 1) * lock + catching + drags;
   const quick = Math.sign(wanted - p.steering) === Math.sign(p.steering) ? 9.5 : 15;
   p.steering += (wanted - p.steering) * Math.min(1, dt * quick);
@@ -207,7 +220,7 @@ export function driver(p: Driver, k: Command, dt: number, terrain: Terrain, peop
   const spring = (angle: number, speed: number, rest: number) => speed + ((rest - angle) * 95 - speed * 11) * dt;
   p.rollSpeed = spring(p.bodyRoll, p.rollSpeed, clamp(felt[1] * 0.0052, -0.075, 0.075));
   p.bodyRoll += p.rollSpeed * dt;
-  p.pitchSpeed = spring(p.pitch, p.pitchSpeed, clamp(felt[0] * 0.0031, -0.045, 0.04));
+  p.pitchSpeed = spring(p.pitch, p.pitchSpeed, clamp(felt[0] * (felt[0] < 0 ? 0.0042 : 0.0034), -0.075, 0.045));
   p.pitch = clamp(p.pitch + p.pitchSpeed * dt, -0.16, 0.16);
   p.heaveSpeed = spring(p.heave, p.heaveSpeed, 0);
   p.heave = clamp(p.heave + p.heaveSpeed * dt, -0.07, 0.16);
@@ -232,7 +245,7 @@ function roll(p: Driver, handbrake: boolean, reversing: boolean, dt: number, car
   const limitFront = Math.max(1, (G * REAR) / WHEELBASE - lean) * car.grip * HOLD;
   const limitRear = Math.max(1, (G * FRONT) / WHEELBASE + lean) * car.grip * HOLD;
 
-  const brakes = p.brake * 19;
+  const brakes = p.brake * (car.brakes ?? USUAL_BRAKES) * (1 - (1 - WRECK.brakes) * p.damage);
   let alongFront = motor * (1 - car.rear) - way * Math.min(brakes * 0.62, limitFront * 0.96) * Math.min(1, fast / 0.4);
   let alongRear = motor * car.rear - way * Math.min(brakes * 0.38, limitRear * 0.9) * Math.min(1, fast / 0.4);
   if (handbrake) alongRear = -way * limitRear * 0.62 * Math.min(1, fast / 0.4);
@@ -275,7 +288,9 @@ function roll(p: Driver, handbrake: boolean, reversing: boolean, dt: number, car
 
   const scrub = (angle: number) => clamp((Math.abs(angle) - 0.13) / 0.3, 0, 1) * clamp(fast / 6, 0, 1);
   const fade = Math.min(1, dt * 20);
-  p.slip[0] += (scrub(angleFront) - p.slip[0]) * fade;
+  // Asked for more than they hold, the front tires cry.
+  const locks = clamp((brakes * 0.62) / limitFront - 0.9, 0, 0.5) * clamp(fast / 8, 0, 1) * 1.4;
+  p.slip[0] += (Math.max(scrub(angleFront), locks) - p.slip[0]) * fade;
   p.slip[1] += (Math.max(scrub(angleRear), handbrake ? clamp(fast / 5, 0, 1) * 0.9 : 0, Math.min(1, spinning * 1.6)) - p.slip[1]) * fade;
   return [along, across];
 }
@@ -319,6 +334,7 @@ function collide(p: Driver, terrain: Terrain, dt: number, mass: number) {
     if (toward > 3) {
       // In the frame of the car: ahead, and to the right.
       const [ahead, right] = [nx * cx + nz * cz, nz * cx - nx * cz];
+      if (d > 0) p.bent = clamp(p.bent - Math.sign(right || d) * toward * 0.06, -1, 1);
       p.blows.push({
         x: d - ahead * (Math.abs(d) > 1 ? 0.85 : 0.2),
         z: -right * HALF_WIDTH,

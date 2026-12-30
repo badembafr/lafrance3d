@@ -111,6 +111,19 @@ export const TERMINUS = Infinity;
 const OVER_THE_ROOFS = 3.2;
 /** Sideways, in meters: to pass a stopped obstacle, the closest first. */
 const DETOURS = [-1.6, 1.6, -2.4, 2.4, -3.1, 3.1];
+/** Asked to let somebody pass, a driver moves aside, to the right first; a bus only a little. */
+const ASIDE = { car: [1.5, 2.1, 2.7, -1.6, -2.4, -3.1], bus: [2.5, 2, 1.5], facing: [0.8, 1.4, 2, 2.6] };
+/** Calls heard within so many seconds add up, to three: asked, asked again, not asked any more. From this speed, in m/s, a chase counts for one. */
+const URGES = { memory: 5, most: 3, chase: 16 };
+/** How long a driver stays aside, in seconds, how slowly meanwhile, in m/s, and how long they may cross at a red light. */
+const GIVES = { lasts: 6, pace: 3.2, crosses: 4 };
+/** Whoever comes this close to a crossing, in meters, faster than a walk, keeps the others from going through the red light. */
+const CROSSING = { reach: 24, tram: 45 };
+/** A cyclist rides on the right of the lane, in meters from its middle, and even closer to the curb when asked. */
+const KEEPS_RIGHT = 1.15;
+const SQUEEZES = [2.4, 1.9, 1.5];
+/** Out of patience, in seconds, they get off, then step aside or back with the bike, in m/s. */
+const ON_FOOT = { after: 1.4, pace: 0.8 };
 /** Beside a bike that rolls: always on the left, and wide. */
 const PASSING = [-2, -2.5, -3];
 /** The door of a car slower than this can be opened, in m/s; and an empty car is forgotten this far away, in meters. */
@@ -125,6 +138,8 @@ const STRAIGHTENS = 2.6;
 /** A car faster than this throws a cyclist off, in m/s; and the bike slides to a halt, in m/s². */
 const UNSEATS = 2.2;
 const SCRAPES = 5.5;
+/** How far from the middle of the lane a fallen bike comes to rest, in meters. */
+const BESIDE = 2.6;
 /** Nobody moves a tram, in kilograms; and it only matters this close, in meters. */
 const TRAM = 48000;
 const TRAM_NEAR = 60;
@@ -174,6 +189,10 @@ export interface DrivingCar {
   /** Still in a hurry because somebody behind asked for it, and headlights that answer, in seconds. */
   hurry: number;
   answer: number;
+  /** How hard somebody asks them to move over, from 1 to 3, the seconds left to do it, and those left to go through a red light. */
+  urged: number;
+  giving: number;
+  crosses: number;
   /** Nobody is in it any more: it stays where it was left, until the player is far. */
   empty: boolean;
   /** It was parked: it goes away for good once it is out of sight. */
@@ -197,6 +216,8 @@ export interface RidingCyclist {
   side: number;
   aim: number;
   stuck: number;
+  /** Seconds left close to the curb, because somebody asked. */
+  giving: number;
   /** Knocked down: the bike lies there, and slides at first, in m/s. Its rider belongs to the crowd until nobody looks. */
   down: { vx: number; vz: number; way: 1 | -1 } | null;
 }
@@ -293,6 +314,9 @@ export class Traffic {
         behind: 0,
         hurry: 0,
         answer: 0,
+        urged: 0,
+        giving: 0,
+        crosses: 0,
         empty: false,
         slide: null,
         shaken: 0,
@@ -313,7 +337,20 @@ export class Traffic {
       const underBike = shadow(2.1, 0.75, 0.55);
       bike.group.rotation.order = "YZX";
       scene.add(bike.group, underBike);
-      this.cyclists.push({ itinerary, habits, bike, shadow: underBike, d: 12 + i * 40, v: 4, steering: 0, side: 0, aim: 0, stuck: 0, down: null });
+      this.cyclists.push({
+        itinerary,
+        habits,
+        bike,
+        shadow: underBike,
+        d: 12 + i * 40,
+        v: 4,
+        steering: 0,
+        side: 0,
+        aim: 0,
+        stuck: 0,
+        giving: 0,
+        down: null,
+      });
     });
   }
 
@@ -432,19 +469,81 @@ export class Traffic {
   }
 
   /** The player honks or flashes: those ahead hurry up or find a way around, those who come the other way answer. */
-  warn({ x, z, heading }: { x: number; z: number; heading: number }) {
+  warn({ x, z, heading, v: pace = 0 }: { x: number; z: number; heading: number; v?: number }, time = 0) {
     const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    this.calls = [...this.calls.filter((t) => time - t < URGES.memory), time];
+    const urged = Math.min(URGES.most, this.calls.length + Number(pace > URGES.chase));
+    const where = (o: { x: number; z: number }) => {
+      const [dx, dz] = [o.x - x, o.z - z];
+      return { ahead: dx * c + dz * s, aside: Math.abs(dz * c - dx * s) };
+    };
     for (const [v, box] of this.boxes) {
-      const [dx, dz] = [box.x - x, box.z - z];
-      const ahead = dx * c + dz * s;
-      if (ahead < 0 || ahead > 45 || Math.abs(dz * c - dx * s) > 5) continue;
+      const { ahead, aside } = where(box);
+      if (ahead < 0 || ahead > 45 || aside > 5) continue;
       const turn = Math.abs(wrapAngle(box.heading - heading));
       if (turn > 2.4) v.answer = 0.5;
-      else if (turn < 0.7 && ahead < 26) {
-        v.hurry = 5;
-        if (v.v < 0.4) v.stuck = Math.max(v.stuck, PATIENCE.around);
-      }
+      else if (turn > 0.7 || ahead > 32) continue;
+      v.hurry = 5;
+      Object.assign(v, { urged, giving: GIVES.lasts });
     }
+    for (const rider of this.cyclists) {
+      const { ahead, aside } = where(rider.bike.group.position);
+      if (ahead > 0 && ahead < 32 && aside < 4) rider.giving = GIVES.lasts;
+    }
+  }
+  /** When the player last called, in seconds of play. */
+  private calls: number[] = [];
+
+  /**
+   * Somebody behind, or face to face, wants to pass. In turn: move over where there is room, over the curb if they insist and nobody walks there;
+   * go through the red light if the crossing is empty; back up when nose to nose. Failing that, drive on faster.
+   */
+  private giveWay(v: DrivingCar, list: Box[], time: number) {
+    const here = this.boxes.get(v)!;
+    const player = this.others[0];
+    const [c, s] = [Math.cos(here.heading), Math.sin(here.heading)];
+    const [dx, dz] = [player.x - here.x, player.z - here.z];
+    const [ahead, line] = [dx * c + dz * s, dz * c - dx * s + v.side];
+    const facing = Math.abs(wrapAngle(player.heading - here.heading)) > 2.4;
+    // Behind them, or already past: over.
+    if (facing ? ahead < -2 : ahead > 5) {
+      v.giving = 0;
+      return;
+    }
+    // Whoever drives a bus does what they can.
+    const apart = v.model.wide + player.wide + (v.stops.length ? -0.7 : 0.3);
+    if (Math.abs(v.aim - line) >= apart && Math.abs(v.aim) > 0.5) return;
+    const over = v.urged > 1;
+    const rests = list.filter((o) => o !== player);
+    const fits = (aim: number) => {
+      if (Math.abs(aim - line) < apart || this.room(v, aim, rests, 9) < 5) return false;
+      for (let k = 1.5; k < 9; k += 1.5) {
+        const box = this.boxAhead(v, k, v.side + clamp(aim - v.side, -SWERVE * k, SWERVE * k));
+        if (over ? this.street.walls.pushOut(box, box.wide + 0.1).hit : !this.drivable(box)) return false;
+      }
+      return true;
+    };
+    const aim = ASIDE[facing ? "facing" : v.stops.length ? "bus" : "car"].find(fits);
+    if (aim !== undefined) {
+      [v.aim, v.stuck] = [aim, 0];
+      return;
+    }
+    if (!facing && over && this.redLight(v, time) < 16 && this.crossingIsFree(v)) v.crosses = GIVES.crosses;
+    else if (facing && v.urged > 2 && ahead < 10 && v.v < 0.6 && !v.back) v.back = 2.5;
+  }
+
+  /** Nobody drives, rides or rolls toward the crossing ahead of this car. */
+  private crossingIsFree(v: DrivingCar) {
+    const middle = this.boxAhead(v, 12, 0);
+    const comes = (o: Box, reach: number) => {
+      const [dx, dz] = [middle.x - o.x, middle.z - o.z];
+      const turn = Math.abs(wrapAngle(o.heading - middle.heading));
+      return Math.hypot(dx, dz) < reach && turn > 0.5 && turn < 2.7 && dx * Math.cos(o.heading) + dz * Math.sin(o.heading) > -3;
+    };
+    for (const [o, box] of this.boxes) if (o !== v && o.v > 1 && comes(box, CROSSING.reach)) return false;
+    for (const t of this.street.tramsets())
+      if (Math.abs(t.v) > 0.5) for (const m of t.modules) if (m.visible && comes(tramBox(m), CROSSING.tram)) return false;
+    return true;
   }
 
   /** The car whose driver's door is the closest to somebody on foot, slow enough to be opened. */
@@ -716,6 +815,8 @@ export class Traffic {
     let from = v.d;
     v.hurry = Math.max(0, v.hurry - dt);
     v.answer = Math.max(0, v.answer - dt);
+    v.giving = Math.max(0, v.giving - dt);
+    v.crosses = Math.max(0, v.crosses - dt);
     if (v.back > 0) {
       v.back -= dt;
       const behind = this.boxOf(v, v.d - 0.9, v.side);
@@ -727,12 +828,16 @@ export class Traffic {
       const slowed = this.bikes.has(blocker!) && v.v < SLOW;
       v.behind = slowed ? v.behind + dt : Math.max(0, v.behind - dt);
       const bend = Math.abs(wrapAngle(this.boxAhead(v, 7, 0).heading - v.itinerary.en(v.d).heading));
-      const pace = CRUISE * v.nerve * (v.hurry > 0 ? 1.35 : 1);
+      if (v.giving) this.giveWay(v, list, time);
+      const pace = CRUISE * v.nerve * (v.hurry > 0 ? 1.2 + 0.15 * v.urged : 1);
+      // Once aside, they let the other one go first.
+      const waits = v.giving > 0 && Math.abs(v.aim) > 0.5 && Math.abs(v.aim - v.side) < 0.5 ? GIVES.pace : Infinity;
       const cruise = clamp(pace - bend * 6, 2.8, pace) * (Math.abs(v.aim - v.side) > 0.3 && v.v < 3 ? 0.6 : 1);
       const speed = Math.min(
         cruise,
         stopping(free < SIGHT ? free - GAP : Infinity),
-        stopping(this.redLight(v, time)),
+        waits,
+        v.crosses ? GIVES.pace + 1 : stopping(this.redLight(v, time)),
         this.nextStop(v, dt),
         this.cushionAhead(v),
         Math.max(0.5, stopping(v.lineEnd - v.d)),
@@ -750,7 +855,9 @@ export class Traffic {
       const here = this.boxes.get(v)!;
       const clear = (side: number) => {
         const box = this.boxOf(v, v.d + step, side);
-        return !list.some((o) => touch(box, o) && !touch(here, o)) && (side === toward || this.drivable(box));
+        // Side by side for too long, two bodies may brush past each other.
+        const slack = v.stuck > 5 ? -0.18 : 0;
+        return !list.some((o) => touch(box, o, slack) && !touch(here, o, slack)) && (side === toward || this.drivable(box));
       };
       // Whatever happens above, two bodies never overlap: beside somebody, straight on, or a little further away, until there is room.
       const toward = v.side + clamp(v.aim - v.side, -SWERVE * step, SWERVE * step);
@@ -798,7 +905,8 @@ export class Traffic {
     if (s === undefined) return Infinity;
     if (s - v.d > 0.4) return Math.max(0.5, stopping(s - v.d - 0.2));
     v.halt ||= between(v.model.refuse ? BINS.wait : AT_STOP.wait);
-    v.halt = Math.max(0, v.halt - dt);
+    // Asked to leave, a bus closes its doors.
+    v.halt = Math.max(0, v.halt - dt * (v.giving && v.halt !== TERMINUS ? 4 : 1));
     if (!v.halt) v.served = s;
     return 0;
   }
@@ -834,9 +942,9 @@ export class Traffic {
 
   /** Passes beside what does not move, then comes back to its lane as soon as there is room. */
   private goAround(v: DrivingCar, list: Box[]) {
+    if (v.aim !== 0 && !v.giving && this.room(v, 0, list, 12) >= 12) v.aim = 0;
     // Twelve meters do not slip past anything: a bus waits.
-    if (v.stops.length) return;
-    if (v.aim !== 0 && this.room(v, 0, list, 12) >= 12) v.aim = 0;
+    if (v.stops.length || (v.giving && v.aim !== 0)) return;
     const overtakes = v.behind > 1 && v.aim === 0;
     if ((v.stuck < PATIENCE.around / v.nerve && !overtakes) || Math.abs(v.aim - v.side) > 0.3) return;
     if (overtakes && this.oncoming(v)) return;
@@ -887,7 +995,22 @@ export class Traffic {
     const box = this.boxOf(v, d, 0);
     for (const [o, other] of this.boxes) if (o !== v && touch(box, other, 3)) return false;
     if (this.others.some((o) => touch(box, o, 3))) return false;
-    Object.assign(v, { slide: null, skew: 0, d, v: 4, side: 0, aim: 0, stuck: 0, back: 0, waiting: 0, behind: 0, halt: 0, served: -1 });
+    Object.assign(v, {
+      slide: null,
+      skew: 0,
+      d,
+      v: 4,
+      side: 0,
+      aim: 0,
+      stuck: 0,
+      back: 0,
+      waiting: 0,
+      behind: 0,
+      halt: 0,
+      served: -1,
+      giving: 0,
+      crosses: 0,
+    });
     v.model.going.value = 0;
     v.object.rotation.y = -box.heading;
     v.model.refuse?.back();
@@ -910,7 +1033,9 @@ export class Traffic {
       if (c.down || !group.visible || Math.hypot(dx, dz) > radius + 0.6 || dx * vx + dz * vz <= 0) continue;
       const heading = -group.rotation.y;
       const v = c.v;
-      c.down = { vx: vx * 0.55, vz: vz * 0.55, way: Math.sin(heading) * vx - Math.cos(heading) * vz > 0 ? -1 : 1 };
+      // Even a gentle knock sends it a few meters away.
+      const thrown = Math.max(0.55, 4.5 / speed);
+      c.down = { vx: vx * thrown, vz: vz * thrown, way: Math.sin(heading) * vx - Math.cos(heading) * vz > 0 ? -1 : 1 };
       c.v = 0;
       c.bike.mount(false);
       return { at: group.position.clone(), heading, v, who: c.bike.cyclist!.name };
@@ -924,6 +1049,12 @@ export class Traffic {
     const kept = speed > 0 ? Math.max(0, 1 - (SCRAPES * dt) / speed) : 0;
     [down.vx, down.vz] = [down.vx * kept, down.vz * kept];
     const p = { x: group.position.x + down.vx * dt, z: group.position.z + down.vz * dt };
+    // It ends up beside the lane: left in the middle, it would hold the whole street.
+    const q = c.itinerary.en(c.d);
+    const aside = (p.z - q.z) * Math.cos(q.heading) - (p.x - q.x) * Math.sin(q.heading);
+    const off = Math.abs(aside) < BESIDE ? Math.sign(aside || 1) * Math.min(1.6, BESIDE - Math.abs(aside)) * dt * (speed > 0.1 ? 1 : 0) : 0;
+    p.x -= Math.sin(q.heading) * off;
+    p.z += Math.cos(q.heading) * off;
     const out = this.street.walls.pushOut(p, 0.5, true);
     group.position.set(p.x + out.x, this.street.ground(p.x, p.z) + 0.06, p.z + out.z);
     group.rotation.x += (down.way * 1.42 - group.rotation.x) * Math.min(1, dt * 7);
@@ -953,19 +1084,33 @@ export class Traffic {
         if (list.some((o) => touch(at(c.d + k, c.side + clamp(aim - c.side, -0.4 * k, 0.4 * k)), o, 0.15))) return k - 0.7;
       return 7;
     };
+    const { walls } = this.street;
+    const passes = (side: number) => room(side) >= 7 && [0, 2, 4, 6].every((k) => !walls.pushOut(at(c.d + k, side), 0.4).hit);
+    const onRoad = (side: number) => passes(side) && [0, 3, 6].every((k) => this.street.road(...middle(at(c.d + k, side))) > 0.5);
     const free = room(c.aim);
     c.stuck = free < 1.6 ? c.stuck + dt : 0;
-    if (c.aim !== 0 && room(0) >= 7) c.aim = 0;
-    else if (c.stuck > 1) {
+    c.giving = Math.max(0, c.giving - dt);
+    // Now and then only: the place to ride does not change at each image.
+    if (Math.random() < dt * 4 || c.stuck > 1) {
+      const aim = c.giving ? SQUEEZES.find(passes) : [KEEPS_RIGHT, KEEPS_RIGHT * 0.5].find(onRoad);
       // A bike slips past what is stopped, on the side where there is room.
-      const { walls } = this.street;
-      const passes = (side: number) => room(side) >= 7 && [2, 4, 6].every((k) => !walls.pushOut(at(c.d + k, side), 0.4).hit);
-      c.aim = [-1, 1, -1.7, 1.7, -2.4, 2.4].find(passes) ?? c.aim;
+      if (aim !== undefined) c.aim = aim;
+      else if (c.stuck > 1) c.aim = [0, -1, 1, -1.7, 1.7, -2.4, 2.4].find(passes) ?? c.aim;
+      else if (room(0) >= 7) c.aim = 0;
+    }
+    // Too close to what blocks the way to steer around it: off the saddle, aside with the bike, or back.
+    if (c.stuck > ON_FOOT.after) {
+      const step = ON_FOOT.pace * dt;
+      const fits = (d: number, side: number) => !list.some((o) => touch(at(d, side), o, 0.1)) && !walls.pushOut(at(d, side), 0.4).hit;
+      const goal = [1, -1, 1.6, -1.6, 2.2, -2.2].find((way) => fits(c.d, c.side + Math.sign(way) * 0.3) && fits(c.d + 1.6, c.side + way));
+      if (goal) c.side += Math.sign(goal) * step;
+      else if (c.d > 3 && fits(c.d - 0.6, c.side)) c.d -= step;
     }
     const bend = Math.abs(wrapAngle(itinerary.en(c.d + 4).heading - here.heading));
     const aim = free < 7 ? Math.min(5, stopping(free - 0.8)) : clamp(5 - bend * 3, 2.2, 5);
     c.v += clamp(aim - c.v, -6 * dt, 1.4 * dt);
-    if (c.v < 0.05) c.v = 0;
+    // Only when stopping: the first push on the pedals is smaller than that, and it would be lost at each image.
+    if (c.v < 0.05 && aim < 0.3) c.v = 0;
     const step = c.v * dt;
     c.d += step;
     c.side += clamp(c.aim - c.side, -0.4 * step, 0.4 * step);
@@ -994,6 +1139,7 @@ export class Traffic {
   }
 }
 
+const middle = ({ x, z }: Box): V2 => [x, z];
 const busStops = (zone: Zone) => zone.osm.filter((o) => o.tags.highway === "bus_stop" && o.pts.length === 1).map((o) => o.pts[0]);
 
 /** A vehicle that goes the same way, beside or behind. */

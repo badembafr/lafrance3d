@@ -151,3 +151,16 @@ test("a flat tire pulls to its side and holds the car back; hard curbs end up bu
   assert.equal(hit.worn[0], FLAT);
   assert.equal(hit.worn[1], 0);
 });
+
+test("driving: good brakes stop shorter, a load needs more room, and a wreck pulls to its side", () => {
+  const stops = (brakes: number, damage = 0, bent = 0) => {
+    const car = Object.assign(newDriver(), { v: 27.8, damage, bent });
+    drive(car, { brake: 1 }, 20, (c) => c.v < 0.1, { ...GEARED, brakes });
+    return { long: car.x, aside: car.z };
+  };
+  const [sport, truck, wreck] = [stops(21), stops(7), stops(21, 1, 0.8)];
+  assert.ok(sport.long < 25 && sport.long > 17, `${sport.long.toFixed(1)} m`);
+  assert.ok(truck.long > sport.long * 1.9, `${truck.long.toFixed(1)} m`);
+  assert.ok(wreck.long > sport.long * 1.3, `${wreck.long.toFixed(1)} m`);
+  assert.ok(wreck.aside > 0.5 && Math.abs(sport.aside) < 0.1, `${wreck.aside.toFixed(1)} m aside`);
+});

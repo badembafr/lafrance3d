@@ -4,6 +4,7 @@ import { clamp, wrapAngle } from "../shared/geometry.ts";
 import type { Driver } from "./car-driving.ts";
 import type { Controls } from "./controls.ts";
 import type { Terrain } from "./riding.ts";
+import { brokenFields } from "./soundness.ts";
 import { type Cyclist, lean, type Mobile, type Mode } from "./state.ts";
 
 /** Animated move between the sky and the street. */
@@ -148,6 +149,35 @@ export class GameCamera {
   }
 
   advance(dt: number, mode: Mode, player: Mobile, time: number, tourStart: number) {
+    this.move(dt, mode, player, time, tourStart);
+    if (this.isSound()) return;
+    // Whatever broke is forgotten, and the view starts again behind the player: a gray screen must never last.
+    console.warn(
+      `The camera was lost: ${mode}, seen from ${this.seat ? "the seat" : "behind"}, aspect ${this.camera.aspect}, view ${brokenFields(this)}`,
+    );
+    const { look } = this.controls();
+    look.dx = Number.isFinite(look.dx) ? look.dx : 0;
+    look.dy = Number.isFinite(look.dy) ? look.dy : 0;
+    if (!Number.isFinite(this.camera.aspect) || !this.camera.aspect) this.camera.aspect = innerWidth / innerHeight || 1;
+    this.flight = null;
+    this.placed = false;
+    Object.assign(this, { fov: 52, bodyRoll: 0, chase: player.heading, shifted: 0, highest: Math.PI / 2, room: 1, shaken: 0 });
+    if (mode === "foot" && !Number.isFinite(this.yaw)) this.yaw = player.heading;
+    this.camera.fov = 52;
+    this.center.set(player.x, player.y, player.z);
+    for (const key of ["aside", "standoff", "height", "aimH", "advance", "shoulder"] as const)
+      if (!Number.isFinite(this.framing[key])) this.framing[key] = 1;
+    this.move(dt, mode, player, time, tourStart);
+    this.camera.updateProjectionMatrix();
+  }
+
+  private isSound() {
+    const { position: p, quaternion: q, fov, aspect, projectionMatrix } = this.camera;
+    const [wide, , , , , high] = projectionMatrix.elements;
+    return Number.isFinite(wide + high + p.x + p.y + p.z + q.x + q.y + q.z + q.w + fov) && aspect > 0 && Number.isFinite(aspect);
+  }
+
+  private move(dt: number, mode: Mode, player: Mobile, time: number, tourStart: number) {
     if (mode !== "flyover") return this.follow(dt, mode, player, time, tourStart);
     this.placed = false;
     if (!this.flight) {
@@ -272,7 +302,7 @@ export class GameCamera {
       camera.updateProjectionMatrix();
     }
     this.shaken *= Math.exp(-dt * 6);
-    const shake = onFoot ? this.shaken * 0.05 : pace * 0.0042 + (inCar ? Math.min(0.09, (player as Driver).impact * 0.008) : 0);
+    const shake = this.shaken * 0.05 + (onFoot ? 0 : pace * 0.0042 + (inCar ? Math.min(0.09, (player as Driver).impact * 0.008) : 0));
     camera.position.y += shake * (Math.sin(time * 31) + 0.6 * Math.sin(time * 47.3 + 1));
     camera.up.set(-Math.sin(angle + Math.PI) * Math.sin(this.bodyRoll), Math.cos(this.bodyRoll), Math.cos(angle + Math.PI) * Math.sin(this.bodyRoll));
     camera.lookAt(this.target);

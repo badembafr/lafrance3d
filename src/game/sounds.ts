@@ -271,6 +271,32 @@ export class Sounds {
       hit.connect(filter).connect(volume).connect(this.output);
       hit.start(now, Math.random() * 3, length + 0.02);
     }
+    if (strength > 0.4) this.wreckage(audio, strength);
+  }
+
+  /** A big one: a blow felt in the chest, sheet metal that folds in several times, and glass that rains long after. */
+  private wreckage(audio: AudioContext, strength: number) {
+    const now = audio.currentTime;
+    const blow = new OscillatorNode(audio, { type: "sine", frequency: 74 });
+    blow.frequency.exponentialRampToValueAtTime(27, now + 0.42);
+    const chest = new GainNode(audio, { gain: 0.95 * strength });
+    chest.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+    blow.connect(chest).connect(this.output);
+    blow.start(now);
+    blow.stop(now + 0.65);
+    const grain = (at: number, frequency: number, Q: number, length: number, loud: number) => {
+      const bit = new AudioBufferSourceNode(audio, { buffer: this.white, playbackRate: 0.7 + Math.random() * 0.6 });
+      const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency, Q });
+      const volume = new GainNode(audio, { gain: 0.0001 });
+      volume.gain.setValueAtTime(0.0001, now + at);
+      volume.gain.exponentialRampToValueAtTime(loud * strength, now + at + 0.004);
+      volume.gain.exponentialRampToValueAtTime(0.0001, now + at + length);
+      bit.connect(filter).connect(volume).connect(this.output);
+      bit.start(now + at, Math.random() * 3, length + 0.02);
+    };
+    for (let k = 0; k < 9; k++)
+      grain(0.02 + Math.random() ** 1.6 * 0.5, 260 + Math.random() * 1500, 3 + Math.random() * 6, 0.06 + Math.random() * 0.16, 0.75 - k * 0.05);
+    for (let k = 0; k < 16; k++) grain(0.12 + Math.random() * 1.1, 4200 + Math.random() * 5200, 14, 0.03 + Math.random() * 0.07, 0.3 * Math.random());
   }
 
   /** A gate starts to move, `d` meters away: the click of its lock, then the hum of its motor. */

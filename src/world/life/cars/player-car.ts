@@ -48,22 +48,32 @@ const SURFACES: [number, number, number, number][] = [
 ];
 /** Characters. Real engines of this size do about the same: 0 to 100 km/h in a little over 3 seconds. */
 const HANDLING: Record<Exclude<Motor, "own">, Handling> = {
-  electric: { mass: 2100, power: 270, pull: 10.4, rear: 0.6, grip: 1.12, topSpeed: 72, gears: null },
-  inline6: { mass: 1650, power: 225, pull: 9.6, rear: 0.78, grip: 1.12, topSpeed: 81, gears: [14, 21, 29, 38, 48, 59, 70, 82] },
-  straight6: { mass: 1560, power: 220, pull: 9.4, rear: 0.7, grip: 1.12, topSpeed: 82, gears: [17, 27, 38, 50, 64, 82] },
-  boxer4: { mass: 1500, power: 205, pull: 9.8, rear: 0.5, grip: 1.16, topSpeed: 73, gears: [15, 24, 34, 45, 58, 74] },
-  v8: { mass: 1750, power: 235, pull: 10, rear: 0.6, grip: 1.1, topSpeed: 84, gears: [15, 23, 31, 40, 51, 62, 73, 85] },
+  electric: { mass: 2100, brakes: 16.5, power: 270, pull: 10.4, rear: 0.6, grip: 1.12, topSpeed: 72, gears: null },
+  inline6: { mass: 1650, brakes: 21, power: 225, pull: 9.6, rear: 0.78, grip: 1.12, topSpeed: 81, gears: [14, 21, 29, 38, 48, 59, 70, 82] },
+  straight6: { mass: 1560, brakes: 18.5, power: 220, pull: 9.4, rear: 0.7, grip: 1.12, topSpeed: 82, gears: [17, 27, 38, 50, 64, 82] },
+  boxer4: { mass: 1500, brakes: 20, power: 205, pull: 9.8, rear: 0.5, grip: 1.16, topSpeed: 73, gears: [15, 24, 34, 45, 58, 74] },
+  v8: { mass: 1750, brakes: 19, power: 235, pull: 10, rear: 0.6, grip: 1.1, topSpeed: 84, gears: [15, 23, 31, 40, 51, 62, 73, 85] },
 };
 /** An ordinary car, taken in the street: it was not made to race. */
-const EVERYDAY: Handling = { power: 95, pull: 4.6, rear: 0, grip: 0.98, topSpeed: 50, gears: [12, 20, 29, 38, 51] };
+const EVERYDAY: Handling & { brakes: number } = {
+  brakes: 13.5,
+  power: 95,
+  pull: 4.6,
+  rear: 0,
+  grip: 0.98,
+  topSpeed: 50,
+  gears: [12, 20, 29, 38, 51],
+};
 /** The one that EVERYDAY describes, in kilograms: a small old car is nimble and slow, a loaded truck is slow in everything. */
 const FAMILY = 1450;
 const ordinary = (mass: number): Handling => {
   const light = Math.min(1.25, FAMILY / mass);
-  const { power, pull, grip } = EVERYDAY;
+  const { power, pull, grip, brakes } = EVERYDAY;
   return {
     ...EVERYDAY,
     mass,
+    // Small brakes and a heavy load: a truck needs twice the room of a family car.
+    brakes: brakes * light ** 0.6,
     power: power * light ** 0.4,
     pull: pull * light ** 0.5,
     grip: grip * light ** 0.15,
@@ -359,6 +369,10 @@ export class PlayerCar {
   get beam() {
     if (this.borrowed) return 1;
     return (Number(this.dents.lit[0]) + Number(this.dents.lit[1])) / 2;
+  }
+  /** Color of its paint, as a number. */
+  get color() {
+    return new THREE.Color(this.finish.paint).getHex();
   }
   repair() {
     this.dents.repair();
