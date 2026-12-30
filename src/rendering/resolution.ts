@@ -97,10 +97,11 @@ export class Resolution {
     this.fit();
   }
 
-  fit() {
+  /** Returns true when the size has changed: the screen is then empty, and has to be drawn again at once. */
+  fit(): boolean {
     const l = this.frame.clientWidth;
     const h = this.frame.clientHeight;
-    if (!l || !h) return;
+    if (!l || !h) return false;
     const { image, renderer } = this;
     const fineness = this.forced ?? this.rung.fineness;
     const shown = Math.max(fineness, Math.min(devicePixelRatio, this.settings.quality === "high" ? 2 : 1.6));
@@ -109,12 +110,13 @@ export class Resolution {
     // The images are only made again when their size changes: the previous one would be lost for nothing.
     const sized = `${sizes},${l},${h},${image.level.taa},${image.level.msaa}`;
     // What is prepared out of sight is drawn on a tiny image: it must not stay tiny.
-    if (sized === this.sized && image.isSized(sizes[0], sizes[1])) return;
+    if (sized === this.sized && image.isSized(sizes[0], sizes[1])) return false;
     this.sized = sized;
     renderer.setPixelRatio(1);
     renderer.setSize(sizes[2], sizes[3], false);
     image.size(...sizes);
     this.onSize(l, h);
+    return true;
   }
 
   /** Duration of the last frame, in milliseconds. */

@@ -3,6 +3,7 @@ import { openCompressed } from "../data/compressed.ts";
 import { type Entry, frameOfEntry, linked, loadIndex, loadZone, type Zone } from "../data/zone.ts";
 import { PROJECT } from "../project.ts";
 import { Atmosphere, shared, type TimeOfDay } from "../rendering/atmosphere.ts";
+import { free } from "../rendering/free.ts";
 import type { Source } from "../rendering/glints.ts";
 import { ImagePipeline, type Mobile as Moving, Probe } from "../rendering/image-pipeline.ts";
 import { fineness } from "../rendering/lighting.ts";
@@ -12,7 +13,7 @@ import { TIMES_OF_DAY } from "../rendering/times-of-day.ts";
 import { type Box, touch } from "../shared/boxes.ts";
 import type { V2 } from "../shared/coordinates.ts";
 import { clamp, wrapAngle } from "../shared/geometry.ts";
-import { between, cardReady, painted } from "../shared/pacing.ts";
+import { atMost, between, cardReady, painted } from "../shared/pacing.ts";
 import { screenRate } from "../shared/screen.ts";
 import { storage } from "../shared/storage.ts";
 import { Curtain } from "../ui/curtain.ts";
@@ -93,6 +94,15 @@ const COMPILED = 0.72;
 const BUILT_AWAY = 0.85;
 /** The city is drawn for the first time in this many groups of objects. */
 const FIRST_DRAWINGS = 24;
+/** In milliseconds: the first drawings go on for `enough` when everything in sight is ready, and stop anyway after `most`; none is waited for longer than `wait`. */
+const WARM_UP = { enough: 3000, most: 12_000, wait: 3000 };
+/** What is left is prepared during the game, one object out of so many images. */
+const LATER = 4;
+interface Drawn {
+  object: THREE.Object3D;
+  mask: number;
+  material: string;
+}
 /** Size of the image while nobody sees it, in pixels. */
 const TINY = [64, 64] as const;
 /** Where nobody is in the way. */
@@ -206,14 +216,6 @@ const SHIELD = 3;
 /** A tram driver held up for this long, in seconds, stops ringing; then calls the tow truck for an empty car. */
 const GONG = 9;
 const TOWED = 22;
-/** Gives back the memory of a district that nobody can see any more. What other districts share stays. */
-function free(stage: THREE.Object3D) {
-  stage.traverse((o) => {
-    const { geometry } = o as THREE.Mesh;
-    geometry?.dispose();
-    if (o instanceof THREE.InstancedMesh) o.dispose();
-  });
-}
 /** How the camera shows someone who does not walk: seen from the tram, from the tiller, from the wheelhouse of a barge, or at the surface. */
 const SHOTS = {
   tram: { standoff: 11, height: 4.6, aimH: 1.7, advance: 0 },
@@ -639,6 +641,8 @@ export class Session {
   private shrink(district: Scenery) {
     const { country } = this;
     country.close(district);
+    // Before its light goes, which forgets what its materials read.
+    free(district.stage, this.scene, this.renderer);
     for (const list of [this.breakables, this.crumbling]) {
       list.get(district)?.group.removeFromParent();
       list.delete(district);
@@ -647,7 +651,6 @@ export class Session {
     this.atmosphere.forget(district.light);
     this.crowd.shrink(country.zone, district.zone.frame);
     this.spread();
-    free(district.stage);
   }
 
   private enter(district: Scenery) {
@@ -704,7 +707,9 @@ export class Session {
     await this.setTimeOfDay(timeOfDay);
     this.pass("flyover", false);
     this.frameDistrict();
-    this.size = new ResizeObserver(() => this.resolution.fit());
+    this.size = new ResizeObserver(() => {
+      if (this.resolution.fit() && this.lastFrame) this.draw();
+    });
     this.size.observe(this.dashboard.scene);
     await this.warmUp(progress);
   }
@@ -1070,7 +1075,10 @@ export class Session {
   /** A light change applies at once. A heavy one takes a second or two: the choice shows right away, then a curtain hides the preparation. */
   private async choose(settings: Settings) {
     keep(settings);
-    if (!this.wantedImage && !this.heavy(settings)) return this.configure(settings);
+    if (!this.wantedImage && !this.heavy(settings)) {
+      this.configure(settings);
+      return this.draw();
+    }
     const busy = this.wantedImage !== null;
     this.wantedImage = settings;
     this.panel.show(settings, this.atmosphere.timeOfDay);
@@ -1189,9 +1197,11 @@ export class Session {
     const duration = Math.max(0, instant - this.lastFrame);
     this.lastFrame = instant;
     this.advance(Math.min(MAX_STEP, duration / 1000));
+    // A new size empties the screen: it is only changed right before drawing, or the player would see black until the next image.
+    this.resolution.measure(duration);
     this.draw();
     this.rescue.monitor();
-    this.resolution.measure(duration);
+    if (this.unprepared.length && ++this.images % LATER === 0) this.rehearseOne();
     if (instant - this.lastDashboard < DASHBOARD_REFRESH_MS) return;
     this.lastDashboard = instant;
     const { target } = this.view.orbit;
@@ -1978,49 +1988,93 @@ export class Session {
     ];
   }
 
-  /** Prepares every graphics program and shows each time of day once, out of sight: nothing is left to freeze the game later. */
+  /** Prepares the graphics programs and shows each time of day once, out of sight: nothing is left to freeze the game later. */
   private async warmUp(progress: Progress) {
-    await this.unseen(() => this.renderer.compileAsync(this.scene, this.camera).catch(() => {}));
+    await this.unseen(() =>
+      atMost(
+        this.renderer.compileAsync(this.scene, this.camera).catch(() => {}),
+        WARM_UP.most,
+      ),
+    );
     progress(COMPILED);
     // Sun shadows on one side, rain and lamps on the other: without this rehearsal, changing the time of day would freeze the image.
     const timeOfDay = this.atmosphere.timeOfDay;
     this.atmosphere.configure("golden");
     this.advance(0.016);
-    await this.drawByParts((part) => progress(COMPILED + (0.97 - COMPILED) * part));
+    const left = await this.drawByParts((part) => progress(COMPILED + (0.97 - COMPILED) * part));
     this.image.size(...TINY);
     for (const m of ["night", timeOfDay] as const) {
       this.atmosphere.configure(m);
       this.advance(0.016);
       this.draw();
-      await cardReady(this.gl);
+      await cardReady(this.gl, WARM_UP.wait);
     }
     this.resolution.fit();
     this.image.cut();
     this.probe?.forget();
+    this.unprepared = left.reverse();
   }
+  /** What the graphics card has not drawn yet: see `rehearseOne`. */
+  private unprepared: THREE.Object3D[] = [];
+  private images = 0;
 
-  /** Draws the whole city once, a few objects at a time: the graphics card prepares them without freezing the page. */
-  private drawByParts(progress: Progress) {
-    return this.unseen(async () => {
-      const drawn: { object: THREE.Object3D; mask: number; material: string }[] = [];
-      this.scene.traverse((object) => {
-        const { material } = object as THREE.Mesh;
-        if (material) drawn.push({ object, mask: object.layers.mask, material: [material].flat()[0].uuid });
-      });
-      drawn.sort((a, b) => a.material.localeCompare(b.material)); // one preparation per material
+  /**
+   * Draws the whole city once, a few objects at a time: the graphics card prepares them without freezing the page.
+   * What shows at the start comes first. When that has taken long enough, the player enters; what is left is returned, for later.
+   */
+  private async drawByParts(progress: Progress) {
+    const start = performance.now();
+    const spent = () => performance.now() - start;
+    const frustum = this.look();
+    const shown: Drawn[] = [];
+    const others: Drawn[] = [];
+    const visit = (object: THREE.Object3D, visible: boolean) => {
+      visible &&= object.visible;
+      const { material, geometry } = object as THREE.Mesh;
+      if (material) {
+        const seen = visible && (!object.frustumCulled || !geometry?.boundingSphere || frustum.intersectsObject(object));
+        (seen ? shown : others).push({ object, mask: object.layers.mask, material: [material].flat()[0].uuid });
+      }
+      for (const child of object.children) visit(child, visible);
+    };
+    visit(this.scene, true);
+    // One preparation per material.
+    for (const list of [shown, others]) list.sort((a, b) => a.material.localeCompare(b.material));
+    const drawn = [...shown, ...others];
+    let k = 0;
+    await this.unseen(async () => {
       for (const { object } of drawn) object.layers.mask = 0;
       const size = Math.ceil(drawn.length / FIRST_DRAWINGS);
-      for (let k = 0; k < drawn.length && !this.stopped; k += size) {
+      while (k < drawn.length && !this.stopped && spent() < (k < shown.length ? WARM_UP.most : WARM_UP.enough)) {
         const part = drawn.slice(k, k + size);
         for (const { object, mask } of part) object.layers.mask = mask;
         this.draw();
         for (const { object } of part) object.layers.mask = 0;
-        await cardReady(this.gl);
-        progress(Math.min(1, (k + size) / drawn.length));
+        await cardReady(this.gl, WARM_UP.wait);
+        k += size;
+        progress(Math.min(1, Math.max(k / drawn.length, spent() / WARM_UP.most)));
         await painted();
       }
       for (const { object, mask } of drawn) object.layers.mask = mask;
     });
+    const ready = new Set(drawn.slice(0, k).map((d) => d.material));
+    const later: THREE.Object3D[] = [];
+    for (const { object, material } of drawn.slice(k)) {
+      if (!ready.has(material)) later.push(object);
+      ready.add(material);
+    }
+    return later;
+  }
+
+  /** Hands one more object to the graphics card, out of sight, while the player already plays: tiny pauses rather than a long wait. */
+  private rehearseOne() {
+    const object = this.unprepared.pop();
+    if (!object) return;
+    const hidden: THREE.Object3D[] = [];
+    for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) hidden.push(o);
+    for (const o of hidden) o.visible = true;
+    this.image.rehearse([object]);
+    for (const o of hidden) o.visible = false;
   }
 
   /** Runs `work` with every object shown, even hidden or behind the camera, on a tiny image: what is prepared does not depend on its size. */

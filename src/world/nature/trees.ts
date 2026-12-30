@@ -94,8 +94,9 @@ export interface Plantation {
   /** Bends the bushes around whoever goes through, `reach` meters wide. Returns how deep they are in the leaves, from 0 to 1. */
   part: (at: { x: number; z: number }, reach: number, dt: number) => number;
 }
-/** Trees: x, ground, z, height, radius, canopy base, species (-1: assumed from the silhouette). Bushes: x, ground, z, height. Positions, sizes and canopy shapes come from the LiDAR. */
-export async function plantTrees(d: { trees: number[][]; bushes: number[][]; canopies?: Canopies }, lite: boolean): Promise<Plantation> {
+type Leaves = Awaited<ReturnType<typeof readLeaves>>;
+/** Leaves and twigs: the same pictures for every district. */
+export async function readLeaves(lite: boolean) {
   const image = async (u: string, l = 0) => {
     const texture = await readTexture(u, lite ? l : 0);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -112,6 +113,14 @@ export async function plantTrees(d: { trees: number[][]; bushes: number[][]; can
     orient.colorSpace = THREE.NoColorSpace;
     orient.anisotropy = 4;
   }
+  return { map, crown, orient };
+}
+/** Trees: x, ground, z, height, radius, canopy base, species (-1: assumed from the silhouette). Bushes: x, ground, z, height. Positions, sizes and canopy shapes come from the LiDAR. */
+export async function plantTrees(
+  d: { trees: number[][]; bushes: number[][]; canopies?: Canopies },
+  { map, crown, orient }: Leaves,
+  lite: boolean,
+): Promise<Plantation> {
   const { group, fineness, watch } = plantCanopies(d.trees, d.canopies, crown, orient, lite);
   const random = rand(93201);
   const matrix = new THREE.Matrix4();

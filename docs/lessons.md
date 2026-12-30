@@ -120,3 +120,6 @@ Every bug seen by a player becomes one line here **and** something that finds it
 | Loading stopped for ever after the network was lost | a request that gets no answer never fails by itself | `reading.ts` gives up after 12 seconds of silence and asks again |
 | Changing the time of day closed the page on a phone | four skies of 64 MB each stayed in memory | small skies on phones, one at a time: `keepOnly` in `atmosphere.ts` |
 | A phone short of memory opens the page again from the sky | nothing was written down | `bookmark.ts`: the player goes on from the same place |
+| Memory grew by 120 MB each time one left a district and came back | only its shapes were given back, never its pictures | `free.ts` gives back those that nothing else shows, before the light of the district goes; leaves and furniture are read once |
+| The screen went black for a second on a phone | the size of the image changed after drawing, which empties the screen, and the next image was slow to prepare | the size only changes right before drawing: `loop` in `session.ts` |
+| Loading seemed stuck at 75% or 93%, 27 seconds on a good computer | the graphics card prepared the whole city before letting the player in | `drawByParts`: what shows first, then the player enters and `rehearseOne` does the rest. Nothing is waited for without a limit |

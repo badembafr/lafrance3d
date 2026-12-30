@@ -22,7 +22,7 @@ import { loadMaterialMaps, MATERIAL_FILES } from "./material-maps.ts";
 import { buildGrass, type Carpet } from "./nature/grass.ts";
 import { drawLadders, type Ladder, placeLadders } from "./nature/ladders.ts";
 import { Lock } from "./nature/lock.ts";
-import { type Plantation, plantTrees } from "./nature/trees.ts";
+import { type Plantation, plantTrees, readLeaves } from "./nature/trees.ts";
 import type { Waterway } from "./nature/waterway.ts";
 import { leafyMask, type Plants, realignTrees, sortBushes } from "./plantings.ts";
 import { furnishCarPark } from "./street/car-parks.ts";
@@ -101,6 +101,16 @@ export interface SceneryOptions {
   pace: Pace;
 }
 
+/** One game reads the leaves once, for all its districts. */
+const leaves = new WeakMap<Atmosphere, ReturnType<typeof readLeaves>>();
+const leavesOf = (game: Atmosphere, lite: boolean) => {
+  const pictures = leaves.get(game) ?? readLeaves(lite);
+  leaves.set(game, pictures);
+  // After a lost network, the next district asks again.
+  pictures.catch(() => leaves.delete(game));
+  return pictures;
+};
+
 /** Loads the files of a zone and builds the city, the street, the tracks and the vegetation. */
 export async function buildScenery(
   zone: Zone,
@@ -134,7 +144,7 @@ export async function buildScenery(
     step(loadCity(`${base}city.json`, photo, bareGround, zone, mobile, light, pace, pendingPlants)),
     step(pendingPlants),
     joins ? undefined : loadMaterialMaps(lite, () => step(undefined)),
-    step(loadFurniture(lite)),
+    step(joins ? undefined : loadFurniture(lite)),
     step(loadPeople()),
     step(atmosphere.prepare(timeOfDay)),
   ]);
@@ -215,7 +225,9 @@ export async function buildScenery(
     plants.bushes.filter(([, , , high]) => high > 0.8).map(([x, , z]): Disc => [x, z, 0.4]),
     true,
   );
-  const wood = await step(plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.nearby(zone.frame) ?? []) }, mobile));
+  const wood = await step(
+    plantTrees({ ...plants, trees: plants.trees.concat(surroundings?.nearby(zone.frame) ?? []) }, await leavesOf(atmosphere, mobile), mobile),
+  );
   const grass = (x: number, z: number) => (outside(x, z) || city.stairs.some((deck) => !Number.isNaN(deck.height(x, z))) ? 0 : city.grass(x, z));
   const carpet = await step(buildGrass(grass, city.wild, groundEverywhere, plants.trees, mobile, city.grassed));
   stage.add(wood.group, carpet.group);

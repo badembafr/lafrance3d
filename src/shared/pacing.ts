@@ -2,9 +2,20 @@
 
 const delay = (ms: number) => new Promise<void>((proceed) => setTimeout(proceed, ms));
 
-/** Lets the browser show what has just changed. A hidden tab shows nothing and slows timers down: it goes straight on. */
+/** A tab behind another one only gets one timer per second, then one per minute: messages are not slowed down, and the loading goes on. */
+const soon = () =>
+  new Promise<void>((proceed) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      proceed();
+    };
+    port2.postMessage(null);
+  });
+
+/** Lets the browser show what has just changed. A hidden tab shows nothing: it goes straight on. */
 export function painted(): Promise<void> {
-  if (document.hidden) return delay(0);
+  if (document.hidden) return soon();
   return new Promise((proceed) => {
     const late = setTimeout(proceed, 200); // the tab may be hidden in between
     requestAnimationFrame(() => {
@@ -25,6 +36,9 @@ export function atOnce<T>(work: Work<T>): T {
   }
 }
 
+/** Waits for some work, but never longer than so many milliseconds: what is only useful must not block what is needed. */
+export const atMost = (work: Promise<unknown>, ms: number) => Promise.race([work, delay(ms)]);
+
 /** Milliseconds that long work may take at a time: it changes when the player is in a hurry. */
 export type Pace = () => number;
 
@@ -41,13 +55,13 @@ export async function between<T>(work: Work<T>, pace: Pace): Promise<T> {
 }
 
 const LONGEST_WAIT = 10_000;
-/** Waits for the graphics card to finish what it was given, without freezing the page. */
-export async function cardReady(gl: WebGL2RenderingContext) {
+/** Waits for the graphics card to finish what it was given, without freezing the page, and never longer than `most` milliseconds. */
+export async function cardReady(gl: WebGL2RenderingContext, most = LONGEST_WAIT) {
   const work = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  if (!work || document.hidden) return delay(0);
+  if (!work || document.hidden) return soon();
   gl.flush();
   const start = performance.now();
   do await delay(8);
-  while (gl.clientWaitSync(work, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - start < LONGEST_WAIT);
+  while (gl.clientWaitSync(work, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - start < most);
   gl.deleteSync(work);
 }
